@@ -2,15 +2,6 @@
 @attribute [Authorize]
 @inject IConnectedUserList ConnectedUserList
 
-@code {
-    private IPivotedData _usersPivotData = new List<IConnectedUser>().ToPivotData();
-
-    protected override void OnInitialized()
-    {
-        _usersPivotData = ConnectedUserList.Users.ToPivotData();
-    }
-}
-
 @*
  *                                dbMango
  *
@@ -36,3 +27,13 @@
     <TableColumnControl Name="Connected Since (UTC)" Field="ConnectedAtUtc" />
     <TableColumnControl Name="User ID" Field="Name" />
 </TableControl>
+
+ 
+@code {
+    private IPivotedData _usersPivotData = new List<IConnectedUser>().ToPivotData();
+
+    protected override void OnInitialized()
+    {
+        _usersPivotData = ConnectedUserList.Users.ToPivotData();
+    }
+}
