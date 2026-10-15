@@ -34,7 +34,9 @@ public class TempFolderHelperTests
     {
         var file = TempFolderHelper.GetTempFileName("dbMango-test");
 
-        Assert.That(Path.GetDirectoryName(file), Is.EqualTo(TempFolderHelper.GetTempFolder()));
+        Assert.That(
+            Path.TrimEndingDirectorySeparator(Path.GetDirectoryName(file)!),
+            Is.EqualTo(Path.TrimEndingDirectorySeparator(TempFolderHelper.GetTempFolder())));
         Assert.That(Path.GetExtension(file), Is.EqualTo(".tmp"));
     }
 
