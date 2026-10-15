@@ -157,7 +157,9 @@ public class DrilldownSupport(List<GroupedCollection> _collections)
                 var v = getValue( Rename(keyColumn.Replace( ".", " " ), realToDisplayNameMap) );
                 var val = v == null
                     ? "null"
-                    : $"\"{v}\"";
+                    : isSql
+                        ? $"\"{v}\""
+                        : JsonQuote(v.ToString());
 
                 if ( fieldTypes.TryGetValue( keyColumn, out var desc ) )
                 {
@@ -212,7 +214,13 @@ public class DrilldownSupport(List<GroupedCollection> _collections)
         }
     }
 
-    private static string GetFilterConcatenationString(string collectionName) => collectionName.StartsWith("Forge:") ? "," : "\n\tAND ";
+    private static string JsonQuote(string? s) =>
+        System.Text.Json.JsonSerializer.Serialize(s ?? "", new System.Text.Json.JsonSerializerOptions
+        {
+            Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+        });
+
+    private static string GetFilterConcatenationString(string collectionName) =>
 
     private async Task<Tuple<string, PivotDefinition>?> TryCustomDrilldown(
         IPivotTableDataSource dataSource,
@@ -285,7 +293,7 @@ public class DrilldownSupport(List<GroupedCollection> _collections)
             return null;
         }
 
-        destPivot.DrilldownFilter = string.Concat(keys.Select(x => $"{{ \"{x.Key}\" : \"{x.Value}\" }}, ")) // other keys
+        destPivot.DrilldownFilter = string.Concat(keys.Select(x => $"{{ {JsonQuote(x.Key)} : {JsonQuote(x.Value)} }}, "))
           + PrepareDrilldownCondition(allHeaders, rec.DrilldownCondition, column, getValue); // drilldown condition
 
         return Tuple.Create(destCollection, destPivot);
@@ -305,7 +313,7 @@ public class DrilldownSupport(List<GroupedCollection> _collections)
     {
         var drill = basePivot.Clone();
 
-        drill.DrilldownFilter = string.Concat(keys.Select(x => $"{{ \"{x.Key}\" : \"{x.Value}\" }}, ")) // other keys
+        drill.DrilldownFilter = string.Concat(keys.Select(x => $"{{ {JsonQuote(x.Key)} : {JsonQuote(x.Value)} }}, "))
           + PrepareDrilldownCondition(allHeaders, rec.DrilldownCondition, column, getValue); // drilldown condition
 
         drill.Name  = PivotDefinition.CurrentPivotName;
