@@ -220,7 +220,7 @@ public class DrilldownSupport(List<GroupedCollection> _collections)
             Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
         });
 
-    private static string GetFilterConcatenationString(string collectionName) =>
+    private static string GetFilterConcatenationString(string collectionName) => collectionName.StartsWith("Forge:") ? "," : "\n\tAND ";
 
     private async Task<Tuple<string, PivotDefinition>?> TryCustomDrilldown(
         IPivotTableDataSource dataSource,
