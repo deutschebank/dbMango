@@ -18,7 +18,6 @@
  */
 ﻿using System.Net;
 using System.Net.Security;
-using System.Reflection;
 using System.Security.Authentication;
 using System.Security.Claims;
 using System.Security.Cryptography.X509Certificates;
@@ -35,7 +34,7 @@ namespace Rms.Service.Bootstrap.Security;
 /// </summary>
 public static class CertificateHelper
 {
-    private static readonly ILogger _log = Logging.Logging.GetLogger(MethodBase.GetCurrentMethod()?.DeclaringType ?? typeof(int));
+    private static ILogger _log => Logging.Logging.GetLogger(typeof(CertificateHelper));
 
     private static List<(string Fingerprint, string CN)> _allowedRootCA = [];
 
