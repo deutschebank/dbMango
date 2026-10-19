@@ -1,0 +1,447 @@
+@page "/admin/db-health"
+@page "/admin/db-health/{DatabaseStr}"
+@page "/admin/db-health/{DatabaseStr}/{DatabaseInstanceStr}"
+@attribute [Authorize]
+@implements IDisposable
+@using Rms.Risk.Mango.Services.Security
+@using pax.BlazorChartJs
+
+@inject NavigationManager NavigationManager
+@inject IUserSession UserSession
+@inject IJSRuntime JsRuntime
+@inject IAuthorizationService Authorization
+@inject ILogger<Health> Logger
+
+@*
+ *                                dbMango
+ *
+ * Copyright 2025 Deutsche Bank AG
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *@
+
+<AuthorizedOnly Policy="ReadAccess" Resource="@UserSession.Database">
+    
+    <div class="flex-stack-horizontal mt-2 m-0 p-0">
+        <h2 class="flex-1 flex-align-start align-content-start">MongoDB health</h2>
+        <div class="align-content-end">
+            <div class="flex-stack-horizontal">
+                <div class="form-group">
+                    <FormButton Name="Refresh" Class="btn btn-secondary" Icon="icon-reload-sm" Enabled="@(!_loading)" OnClick="RefreshAsync" IsPrimary="false" />
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+    @if (_loading)
+    {
+        <div class="alert alert-info" role="status">Checking database health...</div>
+    }
+    @if (_error != null)
+    {
+        <div class="alert alert-warning" role="alert">The health check could not be completed. Please try again.</div>
+    }
+    @if (_snapshot is { } snapshot)
+    {
+        <div class="d-flex align-items-center flex-wrap mb-3">
+            <span class="health-badge @(snapshot.EndpointResponding ? "health-ok" : "health-unknown")">@(snapshot.EndpointResponding ? "MongoDB responding" : "Connection not confirmed")</span>
+            @if (snapshot.CanViewTopology)
+            {
+                <span class="health-badge ml-2 @BadgeClass(snapshot.TopologyState)">@TopologyLabel(snapshot)</span>
+            }
+            <span class="text-muted ml-2">Checked @snapshot.CheckedAtUtc.ToString("yyyy-MM-dd HH:mm:ss") UTC · Manual refresh</span>
+        </div>
+        @if (snapshot.DatabaseMetrics is { } database)
+        {
+            <section aria-label="Selected database statistics">
+                <h3 class="health-title">Selected database · @UserSession.DatabaseInstance</h3>
+                <div class="mb-2" aria-label="Database access">
+                    <span class="health-badge @BadgeClass(snapshot.CanRead ? HealthState.Healthy : HealthState.Unknown)">Read @(snapshot.CanRead ? "allowed" : "unavailable")</span>
+                    <span class="health-badge @BadgeClass(snapshot.CanWrite ? HealthState.Healthy : HealthState.Unknown)">Write @(snapshot.CanWrite ? "allowed" : "not granted")</span>
+                    <span class="health-badge @BadgeClass(snapshot.CanViewTopology ? HealthState.Healthy : HealthState.Unknown)">Admin @(snapshot.CanViewTopology ? "allowed" : "not granted")</span>
+                </div>
+                <div class="card health-panel health-group-database mb-3">
+                    <div class="card-body">
+                        <div class="health-stats" role="list" aria-label="Database metrics">
+                            <div role="listitem"><span>Collections</span><strong>@database.Collections.ToString("N0")</strong></div>
+                            <div role="listitem"><span>Views</span><strong>@database.Views.ToString("N0")</strong></div>
+                            <div role="listitem"><span>Documents</span><strong>@database.Objects.ToString("N0")</strong></div>
+                            <div role="listitem"><span>Indexes</span><strong>@database.Indexes.ToString("N0")</strong></div>
+                            <div role="listitem"><span>Average document</span><strong>@Size(database.AverageObjectBytes)</strong></div>
+                        </div>
+                        @if (database.CountsFromShards)
+                        {
+                            <small class="text-muted">Collection, view, and index counts are summed from shards and may include the same namespace more than once.</small>
+                        }
+                    </div></div>
+            </section>
+        }
+        else
+        {
+            <div class="alert alert-secondary">@snapshot.DatabaseError</div>
+        }
+
+        <section aria-label="Storage size and breakdown">
+            <h3 class="health-title">Storage size · @UserSession.DatabaseInstance</h3>
+            @if (snapshot.DatabaseMetrics is { } storage)
+            {
+                <div class="card health-panel health-group-storage mb-3">
+                    <div class="card-body">
+                        <div class="health-stats" role="list" aria-label="Storage metrics">
+                            <div role="listitem"><span>Logical data</span><strong>@Size(storage.DataBytes)</strong></div>
+                            <div role="listitem"><span>Allocated storage</span><strong>@Size(storage.StorageBytes)</strong></div>
+                            <div role="listitem"><span>Indexes allocated</span><strong>@Size(storage.IndexBytes)</strong></div>
+                            <div role="listitem"><span>Total allocated</span><strong>@Size(storage.TotalBytes)</strong></div>
+                            <div role="listitem"><span>Free storage</span><strong>@(storage.FreeStorageReported ? Size(storage.FreeStorageBytes) : "Not reported")</strong></div>
+                            <div role="listitem"><span>Free index space</span><strong>@(storage.FreeIndexReported ? Size(storage.FreeIndexBytes) : "Not reported")</strong></div>
+                            @if (storage.FileBytes is { } fileBytes)
+                            {
+                                <div role="listitem"><span>Database files</span><strong>@Size(fileBytes)</strong></div>
+                            }
+                            @if (storage.FileSystemUsedBytes is { } diskUsed)
+                            {
+                                <div role="listitem"><span>Filesystem used</span><strong>@Size(diskUsed)</strong></div>
+                            }
+                            @if (storage.FileSystemTotalBytes is { } diskTotal)
+                            {
+                                <div role="listitem"><span>Filesystem capacity</span><strong>@Size(diskTotal)</strong></div>
+                            }
+                        </div>
+                        @if (snapshot.StorageBreakdown.Count > 0)
+                        {
+                            <div class="health-storage" aria-label="Storage breakdown by shard">
+                                <h4>Storage and index breakdown @(_storageUnit)</h4>
+                                <div class="health-chart" style="min-width: @(Math.Max(480, snapshot.StorageBreakdown.Count * 82))px">
+                                    <ChartComponent @key="snapshot.CheckedAtUtc" ChartJsConfig="@_storageChart"/>
+                                </div>
+                            </div>
+                            @if (snapshot.StorageBreakdown.Any(x => x.FreeStorageBytes is null || x.FreeIndexBytes is null))
+                            {
+                                <small class="text-muted">Free space was not reported for some bars; allocated size is shown in place of measured used size.</small>
+                            }
+                        }
+                    </div></div>
+            }
+            else
+            {
+                <div class="alert alert-secondary">Storage statistics are unavailable.</div>
+            }
+        </section>
+
+        <section aria-label="Connected server statistics">
+            <h3 class="health-title">Connected server / router</h3>
+            <div class="card health-panel health-group-server mb-3">
+                <div class="card-body">
+                    <div class="health-stats" role="list" aria-label="Server metrics">
+                        <div role="listitem"><span>MongoDB version</span><strong>@(snapshot.InstanceMetrics?.Version ?? snapshot.ServerVersion ?? "Unavailable")</strong></div>
+                        <div role="listitem"><span>Feature compatibility</span><strong>@(snapshot.FeatureCompatibilityVersion ?? "Unavailable")</strong></div>
+                        @if (snapshot.InstanceMetrics is { } instance)
+                        {
+                            <div role="listitem"><span>Uptime</span><strong>@TimeSpan.FromSeconds(instance.UptimeSeconds).ToString(@"d\:hh\:mm\:ss")</strong></div>
+                            <div role="listitem"><span>Open connections</span><strong>@instance.Connections.ToString("N0")</strong></div>
+                            <div role="listitem"><span>Available connections</span><strong>@instance.AvailableConnections.ToString("N0")</strong></div>
+                            @if (instance.TotalConnections is { } totalConnections)
+                            {
+                                <div role="listitem"><span>Connections opened since start</span><strong>@totalConnections.ToString("N0")</strong></div>
+                            }
+
+                            @if (instance.ResidentMemoryMiB is { } memory)
+                            {
+                                <div role="listitem"><span>Resident memory</span><strong>@memory.ToString("N0") MiB</strong></div>
+                            }
+
+                            @if (instance.BytesIn is { } bytesIn)
+                            {
+                                <div role="listitem"><span>Network received since start</span><strong>@Size(bytesIn)</strong></div>
+                            }
+
+                            @if (instance.BytesOut is { } bytesOut)
+                            {
+                                <div role="listitem"><span>Network sent since start</span><strong>@Size(bytesOut)</strong></div>
+                            }
+
+                            @if (instance.Requests is { } requests)
+                            {
+                                <div role="listitem"><span>Requests since start</span><strong>@requests.ToString("N0")</strong></div>
+                            }
+
+                            @if (instance.InsertOps is { } inserts)
+                            {
+                                <div role="listitem"><span>Insert ops since start</span><strong>@inserts.ToString("N0")</strong></div>
+                            }
+
+                            @if (instance.QueryOps is { } queries)
+                            {
+                                <div role="listitem"><span>Query ops since start</span><strong>@queries.ToString("N0")</strong></div>
+                            }
+
+                            @if (instance.UpdateOps is { } updates)
+                            {
+                                <div role="listitem"><span>Update ops since start</span><strong>@updates.ToString("N0")</strong></div>
+                            }
+
+                            @if (instance.DeleteOps is { } deletes)
+                            {
+                                <div role="listitem"><span>Delete ops since start</span><strong>@deletes.ToString("N0")</strong></div>
+                            }
+
+                            @if (instance.CommandOps is { } commands)
+                            {
+                                <div role="listitem"><span>Command ops since start</span><strong>@commands.ToString("N0")</strong></div>
+                            }
+                        }
+                    </div>
+                    @if (snapshot.InstanceError is not null)
+                    {
+                        <small class="text-muted">@snapshot.InstanceError</small>
+                    }
+                    @if (snapshot.ServerVersionError is not null)
+                    {
+                        <small class="text-muted d-block">@snapshot.ServerVersionError</small>
+                    }
+                    @if (snapshot.FeatureCompatibilityError is not null)
+                    {
+                        <small class="text-muted d-block">@snapshot.FeatureCompatibilityError</small>
+                    }
+                </div></div>
+        </section>
+
+        @if (snapshot.CanViewTopology)
+        {
+            <section aria-label="Cluster topology">
+                <h3 class="health-title">@snapshot.Deployment</h3>
+                <p class="text-muted">@snapshot.TopologyDetail</p>
+                @if (snapshot.Replica is { } replica)
+                {
+                    <div class="card health-panel mb-3">
+                        <div class="card-body">
+                            <h4>@replica.Name <span class="health-badge @BadgeClass(replica.State)">@replica.State</span></h4>
+                            <p>@replica.Detail</p>
+                            <div class="row">
+                                @foreach (var member in replica.Members)
+                                {
+                                    <div class="col-md-4 mb-2">
+                                        <div class="health-member">
+                                            <strong>@member.Name</strong><br/>
+                                            <span class="health-badge @BadgeClass(member.State)">@member.Role · @member.State</span>
+                                            <small class="d-block">@member.Detail</small>
+                                        </div></div>
+                                }
+                            </div>
+                        </div></div>
+                }
+                @if (snapshot.Shards.Any(x => x.State == HealthState.Unknown))
+                {
+                    <div class="card health-panel mb-3">
+                        <div class="card-body">
+                            <strong>Unverified shards (@snapshot.Shards.Count(x => x.State == HealthState.Unknown))</strong>
+                            <p class="text-muted mb-1">@(UserSession.DatabaseConfig.DirectConnection ? "Member status could not be retrieved." : "Router lists these shards, but direct member checks are disabled for this database.")</p>
+                            <div class="health-shard-names">@string.Join(", ", snapshot.Shards.Where(x => x.State == HealthState.Unknown).Select(x => x.Name))</div>
+                        </div></div>
+                }
+                @foreach (var shard in snapshot.Shards.Where(x => x.State != HealthState.Unknown))
+                {
+                    <details class="health-shard mb-2">
+                        <summary><strong>@shard.Name</strong> <span class="health-badge @BadgeClass(shard.State)">@shard.State</span> · @shard.Detail</summary>
+                        @if (shard.Replica is { } shardReplica)
+                        {
+                            <div class="row mt-2">
+                                @foreach (var member in shardReplica.Members)
+                                {
+                                    <div class="col-md-4 mb-2">
+                                        <div class="health-member">
+                                            <strong>@member.Name</strong><br/>
+                                            <span class="health-badge @BadgeClass(member.State)">@member.Role · @member.State</span>
+                                            <small class="d-block">@member.Detail</small>
+                                        </div></div>
+                                }
+                            </div>
+                        }
+                    </details>
+                }
+            </section>
+        }
+    }
+</AuthorizedOnly>
+
+@code {
+    [Parameter] public string? DatabaseStr { get; set; }
+    [Parameter] public string? DatabaseInstanceStr { get; set; }
+
+    private HealthSnapshot? _snapshot;
+    private CancellationTokenSource? _loadCts;
+    private bool _loading;
+    private bool _settingRoute;
+    private bool _disposed;
+    private Exception? _error;
+    private string _storageUnit = "MiB";
+    private readonly ChartJsConfig _storageChart = new()
+    {
+        Type = ChartType.bar,
+        Data = new()
+        {
+            Labels = [],
+            Datasets =
+            [
+                new BarDataset { Label = "Index used", BackgroundColor = "#6610f2", BorderColor = "#6610f2", Data = [] },
+                new BarDataset { Label = "Index free", BackgroundColor = "#994d15", BorderColor = "#994d15", Data = [] },
+                new BarDataset { Label = "Storage used", BackgroundColor = "#1d5dc7", BorderColor = "#1d5dc7", Data = [] },
+                new BarDataset { Label = "Storage free", BackgroundColor = "#147285", BorderColor = "#147285", Data = [] }
+            ]
+        },
+        Options = new()
+        {
+            Responsive = true,
+            MaintainAspectRatio = false,
+            Color = "#FFFFFF",
+            Plugins = new() { Legend = new() { Display = true, Position = "bottom" } },
+            Scales = new()
+            {
+                X = new LinearAxis { Stacked = true },
+                Y = new LinearAxis { Stacked = true, BeginAtZero = true }
+            }
+        }
+    };
+
+    private void UpdateStorageChart(IReadOnlyList<HealthStorageSlice> slices)
+    {
+        _storageChart.Data.Labels = slices.Select(x => x.Name).ToList();
+        var max = slices.Count == 0 ? 0 : slices.Max(x => x.StorageBytes + x.IndexBytes);
+        var divider = max >= 1073741824 ? 1073741824d : max >= 1048576 ? 1048576d : 1024d;
+        _storageUnit = divider == 1073741824d ? "GiB" : divider == 1048576d ? "MiB" : "KiB";
+
+        ((BarDataset)_storageChart.Data.Datasets[0]).Data = slices.Select(x => (object)(x.UsedIndexBytes / divider)).ToList();
+        ((BarDataset)_storageChart.Data.Datasets[1]).Data = slices.Select(x => (object)((x.FreeIndexBytes ?? 0) / divider)).ToList();
+        ((BarDataset)_storageChart.Data.Datasets[2]).Data = slices.Select(x => (object)(x.UsedStorageBytes / divider)).ToList();
+        ((BarDataset)_storageChart.Data.Datasets[3]).Data = slices.Select(x => (object)((x.FreeStorageBytes ?? 0) / divider)).ToList();
+
+        if (_storageChart.Options?.Scales?.Y is LinearAxis yAxis)
+            yAxis.Title = new() { Display = true, Text = $"Size {_storageUnit}" };
+    }
+
+    private static string BadgeClass(HealthState state) => state switch
+    {
+        HealthState.Healthy => "health-ok",
+        HealthState.Warning => "health-warning",
+        HealthState.Critical => "health-critical",
+        _ => "health-unknown"
+    };
+
+    private static string TopologyLabel(HealthSnapshot snapshot) => snapshot.TopologyState switch
+    {
+        HealthState.Healthy => snapshot.Deployment == "Standalone" ? "Standalone server responding" : "Members healthy",
+        HealthState.Warning => "Members degraded",
+        HealthState.Critical => "Shard/member issue detected",
+        _ => "Shard/member checks unavailable"
+    };
+
+    private static string Size(double bytes) => bytes < 1024 ? $"{bytes:N0} B"
+        : bytes < 1048576 ? $"{bytes / 1024:N1} KiB"
+        : bytes < 1073741824 ? $"{bytes / 1048576:N1} MiB"
+        : $"{bytes / 1073741824:N1} GiB";
+
+    protected override void OnInitialized() => UserSession.DatabaseChanged += OnDatabaseChanged;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _settingRoute = true;
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(DatabaseStr))
+                UserSession.Database = DatabaseStr;
+            if (!string.IsNullOrWhiteSpace(DatabaseInstanceStr))
+                UserSession.DatabaseInstance = DatabaseInstanceStr;
+        }
+        finally
+        {
+            _settingRoute = false;
+        }
+
+        await RefreshAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+            await SyncUrlAsync();
+    }
+
+    private void OnDatabaseChanged()
+    {
+        if (_settingRoute || _disposed)
+            return;
+
+        _ = InvokeAsync(async () =>
+        {
+            if (_disposed) return;
+            await SyncUrlAsync();
+            await RefreshAsync();
+        });
+    }
+
+    private async Task RefreshAsync()
+    {
+        _loadCts?.Cancel();
+        var cts = new CancellationTokenSource();
+        _loadCts = cts;
+        _snapshot = null;
+        _error = null;
+        _loading = true;
+        try
+        {
+            var result = await new HealthProbe(UserSession, Authorization).CheckAsync(UserSession.Database, UserSession.DatabaseInstance, cts.Token);
+            if (!cts.IsCancellationRequested && !_disposed)
+            {
+                UpdateStorageChart(result.StorageBreakdown);
+                _snapshot = result;
+            }
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+        }
+        catch (Exception e)
+        {
+            if (!cts.IsCancellationRequested && !_disposed)
+            {
+                Logger.LogWarning(e, "Health check failed for selected database");
+                _error = e;
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_loadCts, cts))
+            {
+                _loading = false;
+                _loadCts = null;
+            }
+            cts.Dispose();
+        }
+    }
+
+    private async Task SyncUrlAsync()
+    {
+        var url = NavigationManager.BaseUri + $"admin/db-health/{Uri.EscapeDataString(UserSession.Database)}";
+        if (!string.IsNullOrWhiteSpace(UserSession.DatabaseInstance))
+            url += $"/{Uri.EscapeDataString(UserSession.DatabaseInstance)}";
+        await JsRuntime.InvokeVoidAsync("DashboardUtils.ChangeUrl", url);
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        UserSession.DatabaseChanged -= OnDatabaseChanged;
+        _loadCts?.Cancel();
+    }
+}

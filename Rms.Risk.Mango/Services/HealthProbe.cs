@@ -1,0 +1,374 @@
+using Microsoft.AspNetCore.Authorization;
+using MongoDB.Bson;
+using MongoDB.Driver;
+using Rms.Risk.Mango.Interfaces;
+using Rms.Risk.Mango.Pivot.Core.MongoDb;
+using Rms.Risk.Mango.Services.Security;
+
+namespace Rms.Risk.Mango.Services;
+
+public enum HealthState { Healthy, Warning, Critical, Unknown }
+
+public sealed record HealthMember(string Name, string Role, HealthState State, string Detail);
+public sealed record HealthReplica(string Name, HealthState State, IReadOnlyList<HealthMember> Members, string Detail);
+public sealed record HealthShard(string Name, HealthState State, HealthReplica? Replica, string Detail);
+
+public sealed record HealthStorageSlice(string Name, double StorageBytes, double? FreeStorageBytes, double IndexBytes, double? FreeIndexBytes)
+{
+    public double UsedStorageBytes => Math.Max(0, StorageBytes - Math.Clamp(FreeStorageBytes ?? 0, 0, StorageBytes));
+    public double UsedIndexBytes => Math.Max(0, IndexBytes - Math.Clamp(FreeIndexBytes ?? 0, 0, IndexBytes));
+}
+
+public sealed record HealthDatabaseMetrics(long Collections, long Objects, long Indexes, double DataBytes, double StorageBytes, double IndexBytes)
+{
+    public long Views { get; init; }
+    public double AverageObjectBytes { get; init; }
+    public double FreeStorageBytes { get; init; }
+    public double FreeIndexBytes { get; init; }
+    public bool FreeStorageReported { get; init; }
+    public bool FreeIndexReported { get; init; }
+    public double TotalBytes { get; init; }
+    public double? FileBytes { get; init; }
+    public double? FileSystemUsedBytes { get; init; }
+    public double? FileSystemTotalBytes { get; init; }
+    public bool CountsFromShards { get; init; }
+
+    public static HealthDatabaseMetrics FromBson(BsonDocument result)
+    {
+        var shards = result.TryGetValue("raw", out var raw) && raw.IsBsonDocument
+            ? raw.AsBsonDocument.Elements.Where(x => x.Value.IsBsonDocument).Select(x => x.Value.AsBsonDocument).ToList()
+            : [];
+
+        double Total(string key) => Number(result, key) ?? shards.Sum(x => Number(x, key) ?? 0);
+
+        var objects = (long)Total("objects");
+        var dataBytes = Total("dataSize");
+        var storageBytes = Total("storageSize");
+        var indexBytes = Total("indexSize");
+        return new HealthDatabaseMetrics((long)Total("collections"), objects, (long)Total("indexes"), dataBytes, storageBytes, indexBytes)
+        {
+            Views = (long)Total("views"),
+            AverageObjectBytes = Number(result, "avgObjSize") ?? (objects > 0 ? dataBytes / objects : 0),
+            FreeStorageBytes = Total("freeStorageSize"),
+            FreeIndexBytes = Total("indexFreeStorageSize"),
+            FreeStorageReported = Number(result, "freeStorageSize") is not null || shards.Count > 0 && shards.All(x => Number(x, "freeStorageSize") is not null),
+            FreeIndexReported = Number(result, "indexFreeStorageSize") is not null || shards.Count > 0 && shards.All(x => Number(x, "indexFreeStorageSize") is not null),
+            TotalBytes = Number(result, "totalSize") ?? (storageBytes + indexBytes),
+            FileBytes = Number(result, "fileSize"),
+            FileSystemUsedBytes = Number(result, "fsUsedSize"),
+            FileSystemTotalBytes = Number(result, "fsTotalSize"),
+            CountsFromShards = shards.Count > 0 && Number(result, "collections") is null
+        };
+    }
+
+    /// <summary>Returns a per-shard storage breakdown when raw stats are available, or one database-wide entry otherwise.</summary>
+    public static IReadOnlyList<HealthStorageSlice> StorageFromBson(BsonDocument result)
+    {
+        if (result.TryGetValue("raw", out var raw) && raw.IsBsonDocument && raw.AsBsonDocument.ElementCount > 0)
+        {
+            var slices = raw.AsBsonDocument.Elements
+                .Where(x => x.Value.IsBsonDocument)
+                .Select(x => Slice(x.Name.Split('/')[0], x.Value.AsBsonDocument))
+                .ToList();
+            if (slices.Count > 0)
+                return slices;
+        }
+
+        return Number(result, "storageSize") is not null || Number(result, "indexSize") is not null
+            ? [Slice("Selected database", result)]
+            : [];
+    }
+
+    private static HealthStorageSlice Slice(string name, BsonDocument doc) => new(
+        name, Number(doc, "storageSize") ?? 0, Number(doc, "freeStorageSize"),
+        Number(doc, "indexSize") ?? 0, Number(doc, "indexFreeStorageSize"));
+
+    private static double? Number(BsonDocument doc, string key) => doc.TryGetValue(key, out var value) &&
+        value.BsonType is BsonType.Int32 or BsonType.Int64 or BsonType.Double or BsonType.Decimal128
+        ? value.ToDouble() : null;
+}
+
+public sealed record HealthInstanceMetrics(string Version, long UptimeSeconds, long Connections, long AvailableConnections)
+{
+    public long? TotalConnections { get; init; }
+    public long? BytesIn { get; init; }
+    public long? BytesOut { get; init; }
+    public long? Requests { get; init; }
+    public long? ResidentMemoryMiB { get; init; }
+    public long? InsertOps { get; init; }
+    public long? QueryOps { get; init; }
+    public long? UpdateOps { get; init; }
+    public long? DeleteOps { get; init; }
+    public long? CommandOps { get; init; }
+
+    public static HealthInstanceMetrics FromBson(BsonDocument result)
+    {
+        static BsonDocument Section(BsonDocument doc, string key) =>
+            doc.TryGetValue(key, out var value) && value.IsBsonDocument ? value.AsBsonDocument : new BsonDocument();
+
+        static long? Number(BsonDocument doc, string key) => doc.TryGetValue(key, out var value) &&
+            value.BsonType is BsonType.Int32 or BsonType.Int64 or BsonType.Double
+            ? value.ToInt64() : null;
+
+        var connections = Section(result, "connections");
+        var network = Section(result, "network");
+        var memory = Section(result, "mem");
+        var ops = Section(result, "opcounters");
+        return new HealthInstanceMetrics(
+            result.GetValue("version", "Unknown").ToString() ?? "Unknown",
+            Number(result, "uptime") ?? 0,
+            Number(connections, "current") ?? 0,
+            Number(connections, "available") ?? 0)
+        {
+            TotalConnections = Number(connections, "totalCreated"),
+            BytesIn = Number(network, "bytesIn"),
+            BytesOut = Number(network, "bytesOut"),
+            Requests = Number(network, "numRequests"),
+            ResidentMemoryMiB = Number(memory, "resident"),
+            InsertOps = Number(ops, "insert"),
+            QueryOps = Number(ops, "query"),
+            UpdateOps = Number(ops, "update"),
+            DeleteOps = Number(ops, "delete"),
+            CommandOps = Number(ops, "command")
+        };
+    }
+}
+
+public sealed class HealthSnapshot
+{
+    public DateTime CheckedAtUtc { get; init; } = DateTime.UtcNow;
+    public bool CanRead { get; init; }
+    public bool CanWrite { get; init; }
+    public bool CanViewTopology { get; init; }
+    public string? FeatureCompatibilityVersion { get; set; }
+    public string? FeatureCompatibilityError { get; set; }
+    public string? ServerVersion { get; set; }
+    public string? ServerVersionError { get; set; }
+    public string Deployment { get; set; } = "Unknown";
+    public HealthState TopologyState { get; set; } = HealthState.Unknown;
+    public string TopologyDetail { get; set; } = "Topology could not be checked.";
+    public string? DatabaseError { get; set; }
+    public string? InstanceError { get; set; }
+    public BsonDocument? DatabaseStats { get; set; }
+    public BsonDocument? ServerStatus { get; set; }
+    public bool RouterResponding { get; set; }
+    public bool EndpointResponding => DatabaseStats is not null || ServerStatus is not null || RouterResponding;
+    public HealthDatabaseMetrics? DatabaseMetrics => DatabaseStats is null ? null : HealthDatabaseMetrics.FromBson(DatabaseStats);
+    public IReadOnlyList<HealthStorageSlice> StorageBreakdown => DatabaseStats is null ? [] : HealthDatabaseMetrics.StorageFromBson(DatabaseStats);
+    public HealthInstanceMetrics? InstanceMetrics => ServerStatus is null ? null : HealthInstanceMetrics.FromBson(ServerStatus);
+    public List<HealthShard> Shards { get; } = [];
+    public HealthReplica? Replica { get; set; }
+}
+
+public sealed class HealthProbe(IUserSession session, IAuthorizationService authorization)
+{
+    public async Task<HealthSnapshot> CheckAsync(string database, string instance, CancellationToken token)
+    {
+        if (!await session.CanAccess(authorization, DatabaseAccessPolicyExtensions.ReadAccessPolicy, database))
+            throw new UnauthorizedAccessException("Read access to this database is required.");
+
+        var canWrite = await session.CanAccess(authorization, DatabaseAccessPolicyExtensions.WriteAccessPolicy, database);
+        var canViewTopology = await session.CanAccess(authorization, DatabaseAccessPolicyExtensions.AdminAccessPolicy, database);
+        var snapshot = new HealthSnapshot { CanRead = true, CanWrite = canWrite, CanViewTopology = canViewTopology };
+        var db = session.GetCustomAdmin(database, instance);
+        var admin = session.GetCustomAdmin(database, "admin");
+
+        try
+        {
+            snapshot.DatabaseStats = await ExecuteAsync(db, new BsonDocument { { "dbStats", 1 }, { "freeStorage", 1 } }, token);
+        }
+        catch (Exception e) when (IsProbeFailure(e, token))
+        {
+            snapshot.DatabaseError = "Database statistics are unavailable.";
+        }
+
+        try
+        {
+            snapshot.ServerStatus = await ExecuteAsync(admin, new BsonDocument("serverStatus", 1), token);
+        }
+        catch (Exception e) when (IsProbeFailure(e, token))
+        {
+            snapshot.InstanceError = "Instance statistics are unavailable or access was denied.";
+        }
+
+        if (snapshot.ServerStatus is null)
+        {
+            try
+            {
+                var buildInfo = await ExecuteAsync(admin, new BsonDocument("buildInfo", 1), token);
+                snapshot.ServerVersion = buildInfo.GetValue("version", BsonNull.Value).IsString
+                    ? buildInfo["version"].AsString : null;
+            }
+            catch (Exception e) when (IsProbeFailure(e, token))
+            {
+                snapshot.ServerVersionError = "Server version is unavailable or access was denied.";
+            }
+        }
+
+        try
+        {
+            var parameter = await ExecuteAsync(admin, new BsonDocument { { "getParameter", 1 }, { "featureCompatibilityVersion", 1 } }, token);
+            if (parameter.TryGetValue("featureCompatibilityVersion", out var fcv) && fcv.IsBsonDocument &&
+                fcv.AsBsonDocument.TryGetValue("version", out var version) && version.IsString)
+                snapshot.FeatureCompatibilityVersion = version.AsString;
+        }
+        catch (Exception e) when (IsProbeFailure(e, token))
+        {
+            snapshot.FeatureCompatibilityError = "Feature compatibility is unavailable or access was denied.";
+        }
+
+        if (!canViewTopology)
+            return snapshot;
+
+        try
+        {
+            var hello = await ExecuteAsync(admin, new BsonDocument("hello", 1), token);
+            if (!hello.TryGetValue("ok", out var ok) || ok.ToDouble() != 1)
+                throw new InvalidOperationException("Server did not acknowledge the hello command.");
+            snapshot.RouterResponding = true;
+            if (hello.GetValue("msg", "").ToString() == "isdbgrid")
+            {
+                snapshot.Deployment = "Sharded cluster";
+                await CheckShardsAsync(session, admin, snapshot, token);
+            }
+            else if (hello.Contains("setName"))
+            {
+                snapshot.Deployment = "Replica set";
+                snapshot.Replica = await CheckReplicaAsync(admin, hello["setName"].AsString, token);
+                snapshot.TopologyState = snapshot.Replica.State;
+                snapshot.TopologyDetail = snapshot.Replica.Detail;
+            }
+            else
+            {
+                snapshot.Deployment = "Standalone";
+                snapshot.TopologyState = HealthState.Healthy;
+                snapshot.TopologyDetail = "Standalone server is responding; no shards or replica set apply.";
+            }
+        }
+        catch (Exception e) when (IsProbeFailure(e, token))
+        {
+            snapshot.TopologyState = HealthState.Unknown;
+            snapshot.TopologyDetail = "Topology could not be checked or access was denied.";
+        }
+
+        return snapshot;
+    }
+
+    private static async Task CheckShardsAsync(IUserSession session, IMongoDbDatabaseAdminService admin, HealthSnapshot snapshot, CancellationToken token)
+    {
+        var result = await ExecuteAsync(admin, new BsonDocument("listShards", 1), token);
+        if (!result.TryGetValue("shards", out var entries) || !entries.IsBsonArray || entries.AsBsonArray.Count == 0)
+        {
+            snapshot.TopologyDetail = "No shards were returned by the router.";
+            return;
+        }
+
+        foreach (var item in entries.AsBsonArray)
+        {
+            token.ThrowIfCancellationRequested();
+            if (!item.IsBsonDocument)
+                continue;
+
+            var shard = item.AsBsonDocument;
+            var name = shard.GetValue("_id", "Unknown").ToString() ?? "Unknown";
+            if (shard.TryGetValue("state", out var shardState) && shardState.IsNumeric && shardState.ToInt32() == 0)
+            {
+                snapshot.Shards.Add(new HealthShard(name, HealthState.Critical, null, "Shard is inactive according to the router."));
+                continue;
+            }
+
+            if (!session.DatabaseConfig.DirectConnection)
+            {
+                snapshot.Shards.Add(new HealthShard(name, HealthState.Unknown, null,
+                    "Registered with the router; member health cannot be verified because direct connections are disabled."));
+                continue;
+            }
+
+            var host = shard.GetValue("host", "").ToString() ?? "";
+            var isReplicaSet = host.Contains('/');
+            var hosts = isReplicaSet ? host[(host.IndexOf('/') + 1)..].Split(',') : host.Split(',');
+            HealthReplica? replica = null;
+            var state = HealthState.Unknown;
+            var detail = "Shard status is unavailable.";
+            foreach (var address in hosts)
+            {
+                var separator = address.LastIndexOf(':');
+                if (separator < 1 || !int.TryParse(address[(separator + 1)..], out var port))
+                    continue;
+
+                try
+                {
+                    var connection = session.GetShardConnection(address[..separator], port, "admin");
+                    if (isReplicaSet)
+                    {
+                        replica = await CheckReplicaAsync(connection, name, token);
+                        state = replica.State;
+                        detail = replica.Detail;
+                    }
+                    else
+                    {
+                        var hello = await ExecuteAsync(connection, new BsonDocument("hello", 1), token);
+                        if (!hello.TryGetValue("ok", out var ok) || ok.ToDouble() != 1)
+                            continue;
+                        state = HealthState.Healthy;
+                        detail = "Standalone shard is responding.";
+                    }
+                    break;
+                }
+                catch (Exception e) when (IsProbeFailure(e, token))
+                {
+                    // Other advertised members may still be reachable.
+                }
+            }
+
+            snapshot.Shards.Add(new HealthShard(name, state, replica, detail));
+        }
+
+        snapshot.TopologyState = snapshot.Shards.Count == 0 ? HealthState.Unknown
+            : snapshot.Shards.Any(x => x.State == HealthState.Critical) ? HealthState.Critical
+            : snapshot.Shards.Any(x => x.State == HealthState.Warning) ? HealthState.Warning
+            : snapshot.Shards.Any(x => x.State == HealthState.Unknown) ? HealthState.Unknown
+            : HealthState.Healthy;
+        snapshot.TopologyDetail = $"{snapshot.Shards.Count(x => x.State == HealthState.Healthy)} healthy, " +
+            $"{snapshot.Shards.Count(x => x.State == HealthState.Warning)} degraded, " +
+            $"{snapshot.Shards.Count(x => x.State == HealthState.Critical)} unhealthy, " +
+            $"{snapshot.Shards.Count(x => x.State == HealthState.Unknown)} unverified of {snapshot.Shards.Count} shards.";
+    }
+
+    private static async Task<HealthReplica> CheckReplicaAsync(IMongoDbDatabaseAdminService admin, string name, CancellationToken token)
+    {
+        var result = await ExecuteAsync(admin, new BsonDocument("replSetGetStatus", 1), token);
+        if (!result.TryGetValue("members", out var entries) || !entries.IsBsonArray || entries.AsBsonArray.Count == 0)
+            return new HealthReplica(name, HealthState.Unknown, [], "Replica members were not returned.");
+
+        var members = entries.AsBsonArray.Where(x => x.IsBsonDocument).Select(x =>
+        {
+            var doc = x.AsBsonDocument;
+            var role = doc.GetValue("stateStr", "UNKNOWN").ToString() ?? "UNKNOWN";
+            var state = role is "PRIMARY" or "SECONDARY" or "ARBITER" ? HealthState.Healthy : role == "UNKNOWN" ? HealthState.Unknown : HealthState.Critical;
+            var detail = doc.GetValue("health", 0).ToDouble() == 1 ? role : "Unreachable";
+            if (detail == "Unreachable") state = HealthState.Critical;
+            return new HealthMember(doc.GetValue("name", "Unknown").ToString() ?? "Unknown", role, state, detail);
+        }).ToList();
+
+        var primaryCount = members.Count(x => x.Role == "PRIMARY" && x.State == HealthState.Healthy);
+        var state = members.Count == 0 ? HealthState.Unknown
+            : primaryCount != 1 ? HealthState.Critical
+            : members.Any(x => x.State == HealthState.Critical) ? HealthState.Warning
+            : members.Any(x => x.State == HealthState.Unknown) ? HealthState.Unknown
+            : HealthState.Healthy;
+        var detail = primaryCount == 1 ? $"Primary available; {members.Count(x => x.State == HealthState.Healthy)} of {members.Count} members healthy."
+            : "A healthy primary is not available.";
+        return new HealthReplica(name, state, members, detail);
+    }
+
+    private static async Task<BsonDocument> ExecuteAsync(IMongoDbDatabaseAdminService admin, BsonDocument command, CancellationToken token)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+        return await admin.RunCommand(command, null, timeout.Token);
+    }
+
+    private static bool IsProbeFailure(Exception error, CancellationToken token) =>
+        !token.IsCancellationRequested && error is MongoException or TimeoutException or OperationCanceledException or UnauthorizedAccessException or InvalidOperationException or ApplicationException;
+}

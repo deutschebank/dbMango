@@ -1,0 +1,74 @@
+.health-header {
+    padding: 1.5rem;
+    border-radius: 1rem;
+    color: #FFFFFF;
+    background: linear-gradient(115deg, #121c29, #1d5dc7 55%, #147285);
+    gap: 1rem;
+}
+
+.health-title {
+    font-size: 1.3rem;
+    font-weight: 700;
+    margin: 1.5rem 0 1rem;
+}
+
+.health-panel, .health-member, .health-shard {
+    color: #FFFFFF;
+    background: #1d2a3b;
+    border: 1px solid #43556a;
+    border-radius: .85rem;
+    box-shadow: 0 3px 14px rgba(9, 18, 31, .25);
+}
+
+.health-group-database { border-top: .25rem solid #1d5dc7; }
+.health-group-storage { border-top: .25rem solid #6610f2; }
+.health-group-server { border-top: .25rem solid #147285; }
+
+.health-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+    gap: .7rem;
+    margin-bottom: .7rem;
+}
+
+.health-stats > div {
+    padding: .55rem .75rem;
+    border-left: .2rem solid #1d5dc7;
+    background: #27394f;
+    min-width: 0;
+}
+
+.health-group-storage .health-stats > div { border-left-color: #6610f2; }
+.health-group-server .health-stats > div { border-left-color: #147285; }
+
+.health-stats span {
+    display: block;
+    color: rgba(255, 255, 255, .75);
+    margin-bottom: .2rem;
+}
+
+.health-stats strong { font-size: 1.05rem; overflow-wrap: anywhere; }
+
+.health-panel .text-muted { color: rgba(255, 255, 255, .75) !important; }
+
+.health-badge {
+    display: inline-block;
+    border-radius: 1rem;
+    padding: .24rem .75rem;
+    font-size: .85rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.health-ok { background: #016603; color: #FFFFFF; }
+.health-warning { background: #994d15; color: #FFFFFF; }
+.health-critical { background: #a10b0b; color: #FFFFFF; }
+.health-unknown { background: #586d85; color: #FFFFFF; }
+.health-storage { border-top: 1px solid #43556a; padding-top: .7rem; overflow-x: auto; }
+.health-storage h4 { font-size: 1rem; margin-bottom: .4rem; }
+.health-chart { height: 215px; width: 100%; }
+.health-member { padding: 1rem; background: #27394f; height: 100%; overflow-wrap: anywhere; }
+.health-member .health-badge { margin: .5rem 0; }
+.health-shard { padding: .65rem 1rem; }
+.health-shard summary { cursor: pointer; overflow-wrap: anywhere; }
+.health-shard-names { overflow-wrap: anywhere; color: #FFFFFF; }

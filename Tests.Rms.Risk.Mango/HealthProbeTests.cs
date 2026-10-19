@@ -1,0 +1,319 @@
+using Microsoft.AspNetCore.Authorization;
+using MongoDB.Bson;
+using Moq;
+using NUnit.Framework;
+using Rms.Risk.Mango.Interfaces;
+using Rms.Risk.Mango.Pivot.Core.MongoDb;
+using Rms.Risk.Mango.Services;
+using Rms.Risk.Mango.Services.Security;
+
+namespace Tests.Rms.Risk.Mango;
+
+[TestFixture]
+public class HealthProbeTests
+{
+    [Test]
+    public void WhenDatabaseStatsAreUnshardedThenTopLevelValuesAreRead()
+    {
+        var stats = HealthDatabaseMetrics.FromBson(BsonDocument.Parse("{ collections: 3, objects: 10, indexes: 4, dataSize: 100, storageSize: 200, indexSize: 30 }"));
+
+        Assert.That(stats.Collections, Is.EqualTo(3));
+    }
+
+    [Test]
+    public void WhenDatabaseStatsHaveShardRawValuesThenShardValuesAreAggregatedOnce()
+    {
+        var stats = HealthDatabaseMetrics.FromBson(BsonDocument.Parse("{ collections: 99, raw: { 'shard1/host': { collections: 2, objects: 4, dataSize: 10 }, 'shard2/host': { collections: 3, objects: 6, dataSize: 20 } } }"));
+
+        Assert.That(stats.Objects, Is.EqualTo(10));
+    }
+
+    [Test]
+    public void WhenTopLevelStatsAndShardStatsArePresentThenTopLevelCountsTakePrecedence()
+    {
+        var stats = HealthDatabaseMetrics.FromBson(BsonDocument.Parse("{ collections: 3, raw: { a: { collections: 3 }, b: { collections: 3 } } }"));
+
+        Assert.That(stats.Collections, Is.EqualTo(3));
+    }
+
+    [Test]
+    public void WhenStorageFreeSpaceIsReportedThenItIsAvailable()
+    {
+        var stats = HealthDatabaseMetrics.FromBson(BsonDocument.Parse("{ freeStorageSize: 1024, storageSize: 4096 }"));
+
+        Assert.That(stats.FreeStorageBytes, Is.EqualTo(1024));
+    }
+
+    [Test]
+    public void WhenRawStatsHaveShardHostsThenOnlyShardNamesAreShown()
+    {
+        var slices = HealthDatabaseMetrics.StorageFromBson(BsonDocument.Parse("{ raw: { 'shard0/host:27017': { storageSize: 2048, freeStorageSize: 512, indexSize: 1024, indexFreeStorageSize: 256 } } }"));
+
+        Assert.That(slices[0].Name, Is.EqualTo("shard0"));
+    }
+
+    [Test]
+    public void WhenRawStatsHaveFreeStorageThenUsedStorageIsAllocatedMinusFree()
+    {
+        var slices = HealthDatabaseMetrics.StorageFromBson(BsonDocument.Parse("{ raw: { shard0: { storageSize: 2048, freeStorageSize: 512 } } }"));
+
+        Assert.That(slices[0].UsedStorageBytes, Is.EqualTo(1536));
+    }
+
+    [Test]
+    public void WhenRawStatsHaveFreeIndexThenUsedIndexIsAllocatedMinusFree()
+    {
+        var slices = HealthDatabaseMetrics.StorageFromBson(BsonDocument.Parse("{ raw: { shard0: { indexSize: 1024, indexFreeStorageSize: 256 } } }"));
+
+        Assert.That(slices[0].UsedIndexBytes, Is.EqualTo(768));
+    }
+
+    [Test]
+    public void WhenStatsAreUnshardedThenStorageHasOneDatabaseSlice()
+    {
+        var slices = HealthDatabaseMetrics.StorageFromBson(BsonDocument.Parse("{ storageSize: 2048, indexSize: 256 }"));
+
+        Assert.That(slices[0].Name, Is.EqualTo("Selected database"));
+    }
+
+    [Test]
+    public void WhenFreeStorageIsOmittedThenItIsNotReportedAsZero()
+    {
+        var slices = HealthDatabaseMetrics.StorageFromBson(BsonDocument.Parse("{ storageSize: 2048 }"));
+
+        Assert.That(slices[0].FreeStorageBytes, Is.Null);
+    }
+
+    [Test]
+    public void WhenTopLevelFreeStorageExistsButShardFreeStorageIsMissingThenTotalIsReported()
+    {
+        var stats = HealthDatabaseMetrics.FromBson(BsonDocument.Parse("{ freeStorageSize: 128, raw: { shard0: { storageSize: 2048 } } }"));
+
+        Assert.That(stats.FreeStorageReported, Is.True);
+    }
+
+    [Test]
+    public void WhenSomeShardsOmitFreeIndexSpaceThenTheTotalIsNotReported()
+    {
+        var stats = HealthDatabaseMetrics.FromBson(BsonDocument.Parse("{ raw: { shard0: { indexFreeStorageSize: 16 }, shard1: { indexSize: 128 } } }"));
+
+        Assert.That(stats.FreeIndexReported, Is.False);
+    }
+
+    [Test]
+    public async Task WhenRouterRespondsButMembersCannotBeCheckedThenEndpointIsResponding()
+    {
+        var (probe, admin, _) = CreateProbe(true, false);
+        SetupShardedRouter(admin, 1);
+        admin.Setup(x => x.RunCommand(It.Is<BsonDocument>(d => d.Contains("dbStats") || d.Contains("serverStatus")), null, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new TimeoutException());
+
+        var result = await probe.CheckAsync("app", "app", CancellationToken.None);
+
+        Assert.That(result.EndpointResponding, Is.True);
+    }
+
+    [Test]
+    public async Task WhenNoProbeRespondsThenConnectivityIsNotConfirmed()
+    {
+        var (probe, admin, _) = CreateProbe(false);
+        admin.Setup(x => x.RunCommand(It.Is<BsonDocument>(d => d.Contains("dbStats") || d.Contains("serverStatus")), null, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new TimeoutException());
+
+        var result = await probe.CheckAsync("app", "app", CancellationToken.None);
+
+        Assert.That(result.EndpointResponding, Is.False);
+    }
+
+    [Test]
+    public void WhenServerStatusHasTrafficThenReceivedBytesAreAvailable()
+    {
+        var stats = HealthInstanceMetrics.FromBson(BsonDocument.Parse("{ network: { bytesIn: 1234, numRequests: 7 }, mem: { resident: 128 }, opcounters: { insert: 4 } }"));
+
+        Assert.That(stats.BytesIn, Is.EqualTo(1234));
+    }
+
+    [Test]
+    public void WhenServerStatusHasOperationsThenInsertCountIsAvailable()
+    {
+        var stats = HealthInstanceMetrics.FromBson(BsonDocument.Parse("{ opcounters: { insert: 4 } }"));
+
+        Assert.That(stats.InsertOps, Is.EqualTo(4));
+    }
+
+    [Test]
+    public void WhenServerStatusOmitsTrafficThenReceivedBytesAreUnavailable()
+    {
+        var stats = HealthInstanceMetrics.FromBson(new BsonDocument());
+
+        Assert.That(stats.BytesIn, Is.Null);
+    }
+
+    [Test]
+    public async Task WhenFeatureCompatibilityIsAvailableThenItIsDisplayed()
+    {
+        var (probe, admin, _) = CreateProbe(false);
+        admin.Setup(x => x.RunCommand(It.Is<BsonDocument>(d => d.Contains("getParameter")), null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BsonDocument.Parse("{ featureCompatibilityVersion: { version: '8.0' } }"));
+
+        var result = await probe.CheckAsync("app", "app", CancellationToken.None);
+
+        Assert.That(result.FeatureCompatibilityVersion, Is.EqualTo("8.0"));
+    }
+
+    [Test]
+    public async Task WhenFeatureCompatibilityIsDeniedThenItIsMarkedUnavailable()
+    {
+        var (probe, admin, _) = CreateProbe(false);
+        admin.Setup(x => x.RunCommand(It.Is<BsonDocument>(d => d.Contains("getParameter")), null, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new UnauthorizedAccessException());
+
+        var result = await probe.CheckAsync("app", "app", CancellationToken.None);
+
+        Assert.That(result.FeatureCompatibilityError, Is.EqualTo("Feature compatibility is unavailable or access was denied."));
+    }
+
+    [Test]
+    public async Task WhenUserHasReadOnlyAccessThenWriteAccessIsNotShown()
+    {
+        var (probe, _, _) = CreateProbe(false);
+
+        var result = await probe.CheckAsync("app", "app", CancellationToken.None);
+
+        Assert.That(result.CanWrite, Is.False);
+    }
+
+    [Test]
+    public async Task WhenUserHasReadOnlyAccessThenTopologyIsNotProbed()
+    {
+        var (probe, admin, _) = CreateProbe(false);
+
+        var result = await probe.CheckAsync("app", "app", CancellationToken.None);
+
+        Assert.That(result.CanViewTopology, Is.False);
+        admin.Verify(x => x.RunCommand(It.Is<BsonDocument>(d => d.Contains("hello") || d.Contains("listShards") || d.Contains("replSetGetStatus")), null, It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Test]
+    public async Task WhenReplicaHasNoPrimaryThenTopologyIsCritical()
+    {
+        var (probe, admin, _) = CreateProbe(true);
+        admin.Setup(x => x.RunCommand(It.Is<BsonDocument>(d => d.Contains("hello")), null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BsonDocument.Parse("{ ok: 1, setName: 'rs0' }"));
+        admin.Setup(x => x.RunCommand(It.Is<BsonDocument>(d => d.Contains("replSetGetStatus")), null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BsonDocument.Parse("{ members: [{ name: 'node1', stateStr: 'SECONDARY', health: 1 }] }"));
+
+        var result = await probe.CheckAsync("app", "app", CancellationToken.None);
+
+        Assert.That(result.TopologyState, Is.EqualTo(HealthState.Critical));
+    }
+
+    [Test]
+    public async Task WhenShardedClusterHasUnreachableShardThenStatusIsUnknown()
+    {
+        var (probe, admin, session) = CreateProbe(true);
+        admin.Setup(x => x.RunCommand(It.Is<BsonDocument>(d => d.Contains("hello")), null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BsonDocument.Parse("{ ok: 1, msg: 'isdbgrid' }"));
+        admin.Setup(x => x.RunCommand(It.Is<BsonDocument>(d => d.Contains("listShards")), null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BsonDocument.Parse("{ shards: [{ _id: 'rs0', host: 'rs0/node1:27017' }] }"));
+        session.Setup(x => x.GetShardConnection("node1", 27017, "admin")).Throws(new TimeoutException());
+
+        var result = await probe.CheckAsync("app", "app", CancellationToken.None);
+
+        Assert.That(result.TopologyState, Is.EqualTo(HealthState.Unknown));
+    }
+
+    [Test]
+    public async Task WhenStandaloneIsResponsiveThenNoReplicaIsRequired()
+    {
+        var (probe, admin, _) = CreateProbe(true);
+        admin.Setup(x => x.RunCommand(It.Is<BsonDocument>(d => d.Contains("hello")), null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new BsonDocument("ok", 1));
+
+        var result = await probe.CheckAsync("app", "app", CancellationToken.None);
+
+        Assert.That(result.TopologyState, Is.EqualTo(HealthState.Healthy));
+    }
+
+    [Test]
+    public async Task WhenStandaloneShardRespondsThenShardIsHealthy()
+    {
+        var (probe, admin, session) = CreateProbe(true);
+        admin.Setup(x => x.RunCommand(It.Is<BsonDocument>(d => d.Contains("hello")), null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BsonDocument.Parse("{ ok: 1, msg: 'isdbgrid' }"));
+        admin.Setup(x => x.RunCommand(It.Is<BsonDocument>(d => d.Contains("listShards")), null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BsonDocument.Parse("{ shards: [{ _id: 'shard1', host: 'node1:27017' }] }"));
+        var shard = new Mock<IMongoDbDatabaseAdminService>();
+        shard.Setup(x => x.RunCommand(It.Is<BsonDocument>(d => d.Contains("hello")), null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new BsonDocument("ok", 1));
+        session.Setup(x => x.GetShardConnection("node1", 27017, "admin")).Returns(shard.Object);
+
+        var result = await probe.CheckAsync("app", "app", CancellationToken.None);
+
+        Assert.That(result.TopologyState, Is.EqualTo(HealthState.Healthy));
+    }
+
+    [Test]
+    public async Task WhenDirectConnectionIsDisabledThenShardHealthIsUnverified()
+    {
+        var (probe, admin, _) = CreateProbe(true, false);
+        SetupShardedRouter(admin, 1);
+
+        var result = await probe.CheckAsync("app", "app", CancellationToken.None);
+
+        Assert.That(result.Shards[0].State, Is.EqualTo(HealthState.Unknown));
+    }
+
+    [Test]
+    public async Task WhenDirectConnectionIsDisabledThenNoShardConnectionIsCreated()
+    {
+        var (probe, admin, session) = CreateProbe(true, false);
+        SetupShardedRouter(admin, 1);
+
+        await probe.CheckAsync("app", "app", CancellationToken.None);
+
+        session.Verify(x => x.GetShardConnection(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<string>()), Times.Never);
+    }
+
+    [Test]
+    public async Task WhenRouterMarksShardInactiveThenTopologyIsCriticalWithoutDirectConnection()
+    {
+        var (probe, admin, _) = CreateProbe(true, false);
+        SetupShardedRouter(admin, 0);
+
+        var result = await probe.CheckAsync("app", "app", CancellationToken.None);
+
+        Assert.That(result.TopologyState, Is.EqualTo(HealthState.Critical));
+    }
+
+    private static void SetupShardedRouter(Mock<IMongoDbDatabaseAdminService> admin, int state)
+    {
+        admin.Setup(x => x.RunCommand(It.Is<BsonDocument>(d => d.Contains("hello")), null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BsonDocument.Parse("{ ok: 1, msg: 'isdbgrid' }"));
+        admin.Setup(x => x.RunCommand(It.Is<BsonDocument>(d => d.Contains("listShards")), null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new BsonDocument("shards", new BsonArray
+            {
+                new BsonDocument { { "_id", "shard1" }, { "host", "node1:27017" }, { "state", state } }
+            }));
+    }
+
+    private static (HealthProbe Probe, Mock<IMongoDbDatabaseAdminService> Admin, Mock<IUserSession> Session) CreateProbe(bool isAdmin, bool directConnection = true)
+    {
+        var admin = new Mock<IMongoDbDatabaseAdminService>();
+        admin.Setup(x => x.RunCommand(It.Is<BsonDocument>(d => d.Contains("dbStats")), null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BsonDocument.Parse("{ collections: 2, objects: 5 }"));
+        admin.Setup(x => x.RunCommand(It.Is<BsonDocument>(d => d.Contains("serverStatus")), null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BsonDocument.Parse("{ version: '8.0', uptime: 100, connections: { current: 4, available: 50 } }"));
+        admin.Setup(x => x.RunCommand(It.Is<BsonDocument>(d => d.Contains("buildInfo")), null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new BsonDocument());
+        admin.Setup(x => x.RunCommand(It.Is<BsonDocument>(d => d.Contains("getParameter")), null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new BsonDocument());
+        var session = new Mock<IUserSession>();
+        session.Setup(x => x.GetCustomAdmin("app", It.IsAny<string>())).Returns(admin.Object);
+        session.SetupGet(x => x.DatabaseConfig).Returns(new MongoDbConfigRecord { DirectConnection = directConnection });
+        session.Setup(x => x.CanAccess(It.IsAny<IAuthorizationService>(), It.IsAny<string>(), "app"))
+            .ReturnsAsync((IAuthorizationService _, string policy, string _) => policy == DatabaseAccessPolicyExtensions.ReadAccessPolicy || isAdmin);
+        var authorization = new Mock<IAuthorizationService>();
+        return (new HealthProbe(session.Object, authorization.Object), admin, session);
+    }
+}
