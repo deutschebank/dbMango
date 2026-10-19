@@ -32,6 +32,7 @@ public class AfhStageCatalogTests
         {
             Assert.That(AfhStageCatalog.Stages.Keys, Is.EquivalentTo(expectedStages));
             Assert.That(AfhStageCatalog.Stages.Values, Is.All.Matches<AfhStageMetadata>(stage =>
+                stage != null &&
                 !string.IsNullOrWhiteSpace(stage.SyntaxPreview) &&
                 !string.IsNullOrWhiteSpace(stage.CompletionTemplate) &&
                 !string.IsNullOrWhiteSpace(stage.Description)));
@@ -41,6 +42,8 @@ public class AfhStageCatalogTests
     [Test]
     public void CatalogSupportsCaseInsensitiveStageLookup()
     {
-        Assert.That(AfhStageCatalog.Stages["join"].CompletionTemplate, Is.EqualTo("JOIN \""));
+        Assert.That(AfhStageCatalog.Stages.TryGetValue("join", out var stage), Is.True);
+        Assert.That(stage, Is.Not.Null);
+        Assert.That(stage!.CompletionTemplate, Is.EqualTo("JOIN \""));
     }
 }

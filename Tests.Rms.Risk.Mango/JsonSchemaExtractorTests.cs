@@ -134,7 +134,7 @@ public class JsonSchemaExtractorTests
         }
         current["value"] = 1;
 
-        Assert.DoesNotThrowAsync(async () =>
+        await Assert.DoesNotThrowAsync(async () =>
         {
             var schema = await JsonSchemaExtractor.InferJsonSchema(CreateService([root]), sampleSize: 10);
             Assert.IsNotNull(schema);
