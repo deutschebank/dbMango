@@ -174,17 +174,25 @@ public static class CertificateHelper
             }
         }
 
-        var cert = X509CertificateLoader.LoadPkcs12( File.ReadAllBytes(settings.CertificateFileName), settings.CertificatePassword);
-
-        if (!cert.HasPrivateKey)
+        try
         {
-            var m = $"Certificate must have private key attached. FileName=\"{settings.CertificateFileName}\"";
-            _log.LogCritical(m);
+            var cert = X509CertificateLoader.LoadPkcs12( File.ReadAllBytes(settings.CertificateFileName), settings.CertificatePassword);
 
-            throw new ApplicationException(m);
+            if (!cert.HasPrivateKey)
+            {
+                var m = $"Certificate must have private key attached. FileName=\"{settings.CertificateFileName}\"";
+                _log.LogCritical(m);
+
+                throw new ApplicationException(m);
+            }
+
+            return cert;
         }
-
-        return cert;
+        catch (Exception ex)
+        {
+            _log.LogCritical(ex, $"Failed to load certificate File=\"{settings.CertificateFileName}\": {ex.Message}");
+            throw;
+        }
     }
 
     /// <summary>
