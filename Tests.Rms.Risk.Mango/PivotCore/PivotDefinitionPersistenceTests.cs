@@ -1,0 +1,68 @@
+using MongoDB.Bson;
+using MongoDB.Bson.Serialization;
+using Newtonsoft.Json;
+using NUnit.Framework;
+using Rms.Risk.Mango.Pivot.Core;
+
+namespace Tests.Rms.Risk.Mango.PivotCore;
+
+[TestFixture]
+public class PivotDefinitionPersistenceTests
+{
+    [Test]
+    public void LegacyDefinitionHasNoModificationDate()
+    {
+        Assert.That(JsonConvert.DeserializeObject<PivotDefinition>("{\"Name\":\"Legacy\"}")!.LastModified, Is.Null);
+        Assert.That(BsonSerializer.Deserialize<PivotDefinition>(new BsonDocument("Name", "Legacy")).LastModified, Is.Null);
+    }
+
+    [Test]
+    public void UtcTimestampRoundTripsThroughJsonBsonAndClone()
+    {
+        var date = new DateTime(2026, 10, 26, 12, 30, 0, 123, DateTimeKind.Utc);
+        var definition = new PivotDefinition { Name = "Test", LastModified = date };
+        var json = JsonConvert.SerializeObject(definition);
+        Assert.That(json, Does.Contain("2026-10-26T12:30:00.123Z"));
+        Assert.That(JsonConvert.DeserializeObject<PivotDefinition>(json)!.LastModified, Is.EqualTo(date));
+        var fromBson = BsonSerializer.Deserialize<PivotDefinition>(definition.ToBsonDocument());
+        Assert.That(fromBson.LastModified, Is.EqualTo(date));
+        Assert.That(fromBson.LastModified!.Value.Kind, Is.EqualTo(DateTimeKind.Utc));
+        Assert.That(definition.Clone().LastModified, Is.EqualTo(date));
+    }
+
+    [Test]
+    public void SavingSharedPivotsSortsByNameNotGroupAndStampsOnlySavedItems()
+    {
+        var old = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var now = old.AddYears(6);
+        var unchanged = new PivotDefinition { Name = "z", Group = "A", LastModified = old };
+        var document = new PivotDefinitions
+        {
+            Pivots = [unchanged, new() { Name = "b", Group = "A" }, new() { Name = "a", Group = "Z" }]
+        };
+        var saved = new PivotDefinition { Name = "b", Group = "A" };
+        document.UpdatePivots([saved, new() { Name = "A", Group = "Z" }], "editor", now, true);
+        Assert.That(document.Pivots.Select(x => x.Name), Is.EqualTo(new[] { "A", "a", "b", "z" }));
+        Assert.That(saved.LastModified, Is.EqualTo(now));
+        Assert.That(saved.Owner, Is.EqualTo("editor"));
+        Assert.That(unchanged.LastModified, Is.EqualTo(old));
+        Assert.That(document.Pivots.Single(x => x.Name == "a").LastModified, Is.Null);
+    }
+
+    [Test]
+    public void PrivateSavesStampButRetainOrderAndExistingGroupNameIdentity()
+    {
+        var now = DateTime.UtcNow;
+        var document = new PivotDefinitions { Pivots = [new() { Name = "z" }, new() { Name = "a" }] };
+        var saved = new PivotDefinition { Name = "z", Group = "Other" };
+        document.UpdatePivots([saved], "user", now, false);
+        Assert.That(document.Pivots.Select(x => x.Name), Is.EqualTo(new[] { "z", "a", "z" }));
+        Assert.That(saved.LastModified, Is.EqualTo(now));
+    }
+
+    [Test]
+    public void SavingRejectsNonUtcTimestamp()
+    {
+        Assert.Throws<ArgumentException>(() => new PivotDefinitions().UpdatePivots([], "user", DateTime.Now, true));
+    }
+}

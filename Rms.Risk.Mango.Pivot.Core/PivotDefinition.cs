@@ -43,6 +43,12 @@ public class PivotDefinition : ICloneable, IComparable<PivotDefinition>, ICompar
     public const string CurrentPivotGroup     = "";
     public const string CurrentPivotName      = "<Current>";
 
+    public static IComparer<string> NameComparer { get; } = Comparer<string>.Create((left, right) =>
+    {
+        var comparison = StringComparer.OrdinalIgnoreCase.Compare(left, right);
+        return comparison != 0 ? comparison : StringComparer.Ordinal.Compare(left, right);
+    });
+
     public static Func<PivotDefinition, FilterExpressionTree.ExpressionGroup? /*extra filter*/, Dictionary<string, Type> /*fieldTypes = null*/, Func<string,string> /*getAggregationOperator*/, string> ConvertToJson { get; set; } 
         = (pivot, extraFilter, fieldTypes, getAggOperator) => pivot.DefaultConvertToJson(extraFilter, fieldTypes, getAggOperator);
 
@@ -201,6 +207,9 @@ public class PivotDefinition : ICloneable, IComparable<PivotDefinition>, ICompar
     public string Group { get; set; } = UserPivotsGroup;
     public bool   UserVisible { get; set; } = true;
 
+    [BsonDateTimeOptions(Kind = DateTimeKind.Utc)]
+    public DateTime? LastModified { get; set; }
+
     public string Owner { get; set; } = string.Empty;
 
     // aggregation
@@ -316,4 +325,24 @@ public class PivotDefinitions
 {
     [BsonId] public string                Id           { get; set; } = "";
     public          List<PivotDefinition> Pivots       { get; set; } = [];
+
+    public void UpdatePivots(IEnumerable<PivotDefinition> pivots, string userName, DateTime utcNow, bool predefined)
+    {
+        if (utcNow.Kind != DateTimeKind.Utc)
+            throw new ArgumentException("Modification time must be UTC.", nameof(utcNow));
+
+        foreach (var pivot in pivots)
+        {
+            var index = Pivots.FindIndex(x => x.Name == pivot.Name && x.Group == pivot.Group);
+            pivot.Owner = userName;
+            pivot.LastModified = utcNow;
+            if (index < 0)
+                Pivots.Add(pivot);
+            else
+                Pivots[index] = pivot;
+        }
+
+        if (predefined)
+            Pivots = Pivots.OrderBy(x => x.Name, PivotDefinition.NameComparer).ToList();
+    }
 }

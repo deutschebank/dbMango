@@ -37,6 +37,9 @@ public class AuditedMongoDbDatabaseAdminService(
 
     public async Task<BsonDocument> RunCommand(BsonDocument doc, string? originalCommand, CancellationToken token = default)
     {
+        var database = _session.Database;
+        var email = _session.User.GetEmail();
+        var ticket = _session.TaskNumber ?? "";
         _audit.PreCheck(doc);
 
         if ( !MongoDbCommandHelper.IsReadOnlyCommand(doc) && !await _session.HasValidTask())
@@ -49,10 +52,10 @@ public class AuditedMongoDbDatabaseAdminService(
 
             var message = $"Ticket check failed: {_session.TaskCheckError}";
             var rec = new AuditRecord(
-                _session.Database,
+                database,
                 DateTime.UtcNow,
-                _session.User.GetEmail(),
-                _session.TaskNumber ?? "",
+                email,
+                ticket,
                 false,
                 origCommand,
                 message
@@ -65,21 +68,24 @@ public class AuditedMongoDbDatabaseAdminService(
         {
             var ret = await _mongo.RunCommand(doc, originalCommand, token);
 
-            AuditRecord rec = ret.TryGetValue("ok", out var value) && !value.ToBoolean()
+            var failed = ret.TryGetValue("ok", out var value) && !value.ToBoolean()
+                || ret.Contains("writeConcernError")
+                || ret.TryGetValue("writeErrors", out var writeErrors) && writeErrors.AsBsonArray.Count != 0;
+            AuditRecord rec = failed
                 ? new(
-                    _session.Database,
+                    database,
                     DateTime.UtcNow,
-                    _session.User.GetEmail(),
-                    _session.TaskNumber ?? "",
+                    email,
+                    ticket,
                     false,
                     doc,
-                    ret["errmsg"]?.ToString()
+                    ret.ToJson()
                 )
                 : new (
-                    _session.Database,
+                    database,
                     DateTime.UtcNow,
-                    _session.User.GetEmail(),
-                    _session.TaskNumber ?? "",
+                    email,
+                    ticket,
                     true,
                     doc
                 );
@@ -90,10 +96,10 @@ public class AuditedMongoDbDatabaseAdminService(
         catch (Exception ex)
         {
             var rec = new AuditRecord(
-                _session.Database,
+                database,
                 DateTime.UtcNow,
-                _session.User.GetEmail(),
-                _session.TaskNumber ?? "",
+                email,
+                ticket,
                 false,
                 doc,
                 ex.ToString()

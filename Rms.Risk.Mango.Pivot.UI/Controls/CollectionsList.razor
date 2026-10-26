@@ -1,4 +1,6 @@
 ﻿@using Rms.Risk.Mango.Pivot.Core.MongoDb
+@using Rms.Risk.Mango.Interfaces
+@using System.Collections.Concurrent
 
 @implements IDisposable
 
@@ -49,17 +51,18 @@
     @if (ShowSearch)
     {
         <div class="mr-2">
-            <FormItemSearch @bind-Value="_filter.SearchString" Enabled="@_isReady" />
+            <FormItemSearch @bind-Value="_filter.SearchString" Enabled="@(Enabled && _isReady)" />
         </div>
     }
 
-    <FormItemList Enabled="@_isReady" Class="@Class" Name="@(ShowSearch ? "" : "Collection")" @bind-Value="Value" Values="@(_filter.Filter(_collections).ToList())" IsSelectable="IsSelectable">
+    <FormItemList T="string" Enabled="@(Enabled && _isReady)" Class="@Class" Name="@(ShowSearch ? "" : "Collection")"
+                  Value="@Value" ValueChanged="SetValue" Values="@(_filter.Filter(_collections).ToList())" IsSelectable="IsSelectable">
         <OptionTemplate>
             <div class="d-flex">
                 @if(Multiselect)
                 {
                     <label class="toggle-switch toggle-switch-xs input-group-text" style="display: inline-block">
-                        <input type="checkbox" checked="@(_selection.GetValueOrDefault(context))" onclick="@(() => SelectCollection(context))" />
+                        <input type="checkbox" disabled="@(!Enabled)" checked="@(_selection.GetValueOrDefault(context))" @onclick="@(() => SelectCollection(context))" />
                         <span class="slider" data-label-on="" data-label-off=""></span>
                     </label>
                 }
@@ -73,6 +76,10 @@
                     <div class="m-1 size">@NumbersUtils.ToHumanReadable(stat.Size)</div>
                 }
             </div>
+            @if (_error != null)
+            {
+                <div class="alert alert-danger" role="alert">@_error</div>
+            }
         </OptionTemplate>
     </FormItemList>
 </div>
@@ -81,18 +88,11 @@
     [Parameter] public string Class       { get; set; } = "";
     [Parameter] public bool   Multiselect { get; set; }
     [Parameter] public bool   ShowSearch  { get; set; } = true;
+    [Parameter] public bool   Enabled     { get; set; } = true;
+    [Parameter] public bool   ShowStats   { get; set; } = true;
+    [Parameter] public Func<string, string>? CollectionClass { get; set; }
 
-    [Parameter] public string Value
-    {
-        get;
-        set
-        {
-            if (field == value)
-                return;
-            field = value;
-            ValueChanged.InvokeAsync(field);
-        }
-    } = "";
+    [Parameter] public string Value { get; set; } = "";
 
     [Parameter] public EventCallback<string> ValueChanged { get; set; }
 
@@ -126,6 +126,9 @@
     private readonly StringFilter                                  _filter             = new();
 
     private string _loadedKey = "";
+    private string[]? _explicitCollections;
+    private string? _error;
+    private int _loadVersion;
 
 
     public void Dispose()
@@ -139,43 +142,35 @@
     public void SelectMeta()  => Selection = _collections.Where(x => IsSelectable(x) && x.EndsWith("-Meta",StringComparison.OrdinalIgnoreCase)).ToList();
     public void SelectCache() => Selection = _collections.Where(x => IsSelectable(x) && x.EndsWith("-Cache", StringComparison.OrdinalIgnoreCase)).ToList();
 
-    protected override void OnParametersSet()
+    protected override async Task OnParametersSetAsync()
     {
-        // Load (or reload) collections whenever the target database/instance becomes available or
-        // changes. The parent page (Browse) sets UserSession.Database/DatabaseInstance from the route
-        // parameters in its own OnAfterRenderAsync, which runs AFTER this component's first render.
-        // Reacting to parameter changes here avoids the race where we would otherwise query with a
-        // stale/empty session, hang on the timeout, and leave the list disabled until a page refresh.
-        TryLoadCollections();
-    }
-
-    private void TryLoadCollections()
-    {
-        // When an explicit list of collections is provided we don't depend on the session.
         var key = Collections != null
             ? "explicit"
             : $"{UserSession.Database}|{UserSession.DatabaseInstance}";
 
-        // Don't attempt to load until we have a valid target to query.
         if (Collections == null &&
             (string.IsNullOrWhiteSpace(UserSession.Database) || string.IsNullOrWhiteSpace(UserSession.DatabaseInstance)))
             return;
 
-        if (key == _loadedKey)
+        if (key == _loadedKey && (Collections == null || Collections.SequenceEqual(_explicitCollections ?? [], StringComparer.Ordinal)))
             return;
 
         _loadedKey = key;
-        _         = LoadCollectionsAsync();
+        _explicitCollections = Collections?.ToArray();
+        await LoadCollectionsAsync(++_loadVersion, _explicitCollections);
     }
 
-    private async Task LoadCollectionsAsync()
+    private async Task LoadCollectionsAsync(int version, string[]? explicitCollections)
     {
+        _isReady = false;
+        _error = null;
         try
         {
-            var admin = UserSession.MongoDbAdmin;
-
-            var cts2 = CancellationTokenSource.CreateLinkedTokenSource(_globalCancellation.Token, new CancellationTokenSource(TimeSpan.FromSeconds(5)).Token);
-            var collections = Collections ?? (await admin.ListCollections(cts2.Token));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(_globalCancellation.Token, timeout.Token);
+            var collections = explicitCollections ?? (await UserSession.MongoDbAdmin.ListCollections(linked.Token));
+            if (version != _loadVersion || _globalCancellation.IsCancellationRequested)
+                return;
             var grouped = collections
                .GroupBy(x =>
                             x.EndsWith("-Meta", StringComparison.OrdinalIgnoreCase)
@@ -203,59 +198,95 @@
             }
 
             if (!_collections.Contains(Value))
-                Value = _collections.FirstOrDefault( x => !x.StartsWith(" ")) ?? "";
+            {
+                Value = _collections.FirstOrDefault(x => !x.StartsWith(" ")) ?? "";
+                await ValueChanged.InvokeAsync(Value);
+            }
 
             _isReady = true;
             await InvokeAsync(StateHasChanged);
 
-            _ = Task.Run(LoadCollStats, _globalCancellation.Token);
+            if (ShowStats)
+                _ = LoadCollStats(version);
+        }
+        catch (OperationCanceledException) when (_globalCancellation.IsCancellationRequested)
+        {
+            // The component was disposed.
         }
         catch (Exception e)
         {
-            // Allow a subsequent parameter change to retry the load rather than staying stuck.
-            _loadedKey = "";
             Logger.LogError(e, "Failed to load collections");
+            if (version == _loadVersion)
+            {
+                _loadedKey = "";
+                _error = e.Message;
+            }
         }
     }
 
-    private static string GetCollectionClass(string collectionName) =>
-        collectionName.EndsWith("-Meta", StringComparison.OrdinalIgnoreCase) || collectionName.EndsWith("-Cache", StringComparison.OrdinalIgnoreCase)
+    private string GetCollectionClass(string collectionName) =>
+        CollectionClass?.Invoke(collectionName) ??
+        (collectionName.EndsWith("-Meta", StringComparison.OrdinalIgnoreCase) || collectionName.EndsWith("-Cache", StringComparison.OrdinalIgnoreCase)
             ? "meta"
             : collectionName.StartsWith("dbMango-", StringComparison.OrdinalIgnoreCase)
                 ? "audit"
-                : "";
+                : "");
 
     private static bool IsSelectable(string arg) => !arg.StartsWith(" ");
 
-    private async Task LoadCollStats()
+    private async Task LoadCollStats(int version)
     {
-        var stats = await CollectionStatsService.LoadCollStats(
-            UserSession, 
-            (state,_) =>
-            {
-                // per-collection update. for some reason the UI does not always reflect the changes until the final update at the end of LoadCollStats
-                _stats[state.Name] = state;
-                return InvokeAsync(StateHasChanged);
-            }, 
-            _globalCancellation.Token
-        );
-
-        // if served from cache there will be no per-collection updates, so update all at once
-        _stats.Clear();
-        foreach (var stat in stats)
+        try
         {
-            _stats[stat.Key] = stat.Value;
+            var stats = await CollectionStatsService.LoadCollStats(
+                UserSession,
+                (state, _) =>
+                {
+                    if (version != _loadVersion || _globalCancellation.IsCancellationRequested)
+                        return Task.CompletedTask;
+                    _stats[state.Name] = state;
+                    return InvokeAsync(StateHasChanged);
+                },
+                _globalCancellation.Token);
+            if (version != _loadVersion || _globalCancellation.IsCancellationRequested)
+                return;
+            _stats.Clear();
+            foreach (var stat in stats)
+            {
+                _stats[stat.Key] = stat.Value;
+            }
+            await InvokeAsync(StateHasChanged);
         }
+        catch (OperationCanceledException) when (_globalCancellation.IsCancellationRequested)
+        {
+            // The component was disposed.
+        }
+        catch (Exception error)
+        {
+            Logger.LogError(error, "Failed to load collection statistics");
+            if (version == _loadVersion)
+            {
+                _error = error.Message;
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+    }
 
-        await InvokeAsync(StateHasChanged);
+    private Task SetValue(string collection)
+    {
+        if (!Enabled || Value == collection || !IsSelectable(collection))
+            return Task.CompletedTask;
+        Value = collection;
+        return ValueChanged.InvokeAsync(collection);
     }
 
     private Task SelectCollection(string collection)
     {
+        if (!Enabled)
+            return Task.CompletedTask;
         var sel = _selection.GetValueOrDefault(collection);
         _selection[collection] = !sel;
-        SelectionChanged.InvokeAsync(Selection);
-        return Task.CompletedTask;
+        return SelectionChanged.InvokeAsync(Selection);
     }
 
 }

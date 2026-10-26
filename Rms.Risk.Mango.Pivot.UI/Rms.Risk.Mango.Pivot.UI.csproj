@@ -47,6 +47,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Rms.Risk.Mango.Language\Rms.Risk.Mango.Language.csproj" PrivateAssets="All" />
     <ProjectReference Include="..\Rms.Risk.Mango.Pivot.Core\Rms.Risk.Mango.Pivot.Core.csproj" PrivateAssets="All" />
+    <ProjectReference Include="..\Rms.Risk.Mango.Interfaces\Rms.Risk.Mango.Interfaces.csproj" PrivateAssets="All" />
   </ItemGroup>
 
   <ItemGroup>

@@ -17,10 +17,9 @@
  * limitations under the License.
  */
 
-using Rms.Risk.Mango.Interfaces;
 using Rms.Risk.Mango.Pivot.Core.MongoDb;
 
-namespace Rms.Risk.Mango.Services;
+namespace Rms.Risk.Mango.Interfaces;
 
 public interface IMongoCollectionStatsService
 {

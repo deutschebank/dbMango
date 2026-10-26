@@ -616,24 +616,40 @@ public class MongoDbDataSource : IPivotTableDataSource, IPivotTableDataSourceMet
             filterBuilder.Ne("COB", BsonNull.Value)
         );
 
-        var docs = await (await coll.DistinctAsync<BsonValue>("COB", filter, cancellationToken: token)).ToListAsync(cancellationToken: token);
+        try
+        {
+            var docs = await (await coll.DistinctAsync<BsonValue>("COB", filter, cancellationToken: token)).ToListAsync(cancellationToken: token);
 
-        var cobs = docs
-            .Select(x => x.BsonType switch
-            {
-                BsonType.DateTime => x.ToUniversalTime().ToString("yyyy-MM-dd"),
-                BsonType.String   => x.AsString,
-                _                 => null
-            })
-            .Where(x => !string.IsNullOrWhiteSpace(x))
-            .Select(x => DateTime.TryParse(x, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var dt)
-                ? dt.ToString("yyyy-MM-dd")
-                : x!)
-            .Distinct()
-            .OrderBy(x => x, StringComparer.Ordinal)
-            .ToArray();
+            var cobs = docs
+                .Select(x => x.BsonType switch
+                {
+                    BsonType.DateTime => x.ToUniversalTime().ToString("yyyy-MM-dd"),
+                    BsonType.String   => x.AsString,
+                    _                 => null
+                })
+                .Where(x => !string.IsNullOrWhiteSpace(x))
+                .Select(x => DateTime.TryParse(x, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var dt)
+                    ? dt.ToString("yyyy-MM-dd")
+                    : x!)
+                .Distinct()
+                .OrderBy(x => x, StringComparer.Ordinal)
+                .ToArray();
 
-        return cobs;
+            return cobs;
+        }
+        catch ( Exception )
+        {
+            DateOnly today = DateOnly.FromDateTime(DateTime.Now);
+            string[] cobs = [
+                .. Enumerable.Range(1, 7)
+                    .Select(x => today.AddDays(-x))
+                    .Where(x => x.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday))
+                    .Take(5)
+                    .Select(x => x.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture))
+            ];
+
+            return cobs;
+        }
     }
 
     public async Task<string[]> GetCobDatesAsync(string collectionName, bool force = false, CancellationToken token = default)
@@ -1334,22 +1350,7 @@ public class MongoDbDataSource : IPivotTableDataSource, IPivotTableDataSourceMet
                 }
             ;
 
-        foreach (var p in pivots)
-        {
-            var existing = doc.Pivots.FirstOrDefault(x => x.Name == p.Name && x.Group == p.Group);
-            if (existing == null)
-            {
-                p.Owner = userName;
-                doc.Pivots.Add(p);
-            }
-            else
-            {
-                // retain order for easier git diffs
-                var idx = doc.Pivots.IndexOf(existing);
-                p.Owner         = userName;
-                doc.Pivots[idx] = p;
-            }
-        }
+        doc.UpdatePivots(pivots, userName, DateTime.UtcNow, predefined);
 
         var options = new ReplaceOptions
         {

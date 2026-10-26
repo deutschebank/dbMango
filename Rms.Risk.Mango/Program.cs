@@ -123,6 +123,7 @@ public class Program
            .AddSingleton<IMongoDbServiceFactory       , MongoDbServiceFactory>()
            .AddSingleton<ISingleUseTokenService       , SingleUseTokenService>()
            .AddSingleton<ITempFileStorage             , TempFileStorage>()
+           .AddSingleton<IFileDownloadService         , FileDownloadService>()
            .AddSingleton<IPivotSharingService         , PivotSharingService>()
            .AddSingleton<IDatabaseConfigurationService, DatabaseConfigurationService>()
            .AddSingleton<IDocumentationService        , DocumentationService>()
