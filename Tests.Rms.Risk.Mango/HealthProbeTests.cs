@@ -17,12 +17,7 @@
  * limitations under the License.
  */
 using Microsoft.AspNetCore.Authorization;
-using MongoDB.Bson;
-using Moq;
-using NUnit.Framework;
 using Rms.Risk.Mango.Interfaces;
-using Rms.Risk.Mango.Pivot.Core.MongoDb;
-using Rms.Risk.Mango.Services;
 using Rms.Risk.Mango.Services.Security;
 
 namespace Tests.Rms.Risk.Mango;

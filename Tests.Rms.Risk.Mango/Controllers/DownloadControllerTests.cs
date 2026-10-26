@@ -17,7 +17,6 @@
  * limitations under the License.
  */
 using Rms.Risk.Mango.Controllers;
-using Rms.Risk.Mango.Services;
 using Rms.Service.Bootstrap.Security;
 
 namespace Tests.Rms.Risk.Mango.Controllers;
