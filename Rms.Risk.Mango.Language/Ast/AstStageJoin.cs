@@ -51,9 +51,11 @@ public class AstStageJoin : AstStage
 
     public override void Append(StringBuilder sb, int indent)
     {
-        sb.Append($"{Spaces(indent)}JOIN \"{Collection}\" AS ");
+        sb.Append($"{Spaces(indent)}JOIN ");
+        if (!string.IsNullOrEmpty(Collection)) sb.Append($"{JsonSerializer.Serialize(Collection)} ");
+        sb.Append("AS ");
         AppendField(sb, AsField);
-        sb.AppendLine($" ON");
+        sb.AppendLine(On.Count > 0 ? " ON" : "");
             
         var first = true;
         foreach (var field in On)
@@ -65,14 +67,15 @@ public class AstStageJoin : AstStage
 
             field.Append(sb, indent + 1);
         }
-        sb.AppendLine();
+        if (On.Count > 0) sb.AppendLine();
 
         if ( Let.Count > 0 )
         {
             sb.AppendLine($"{Spaces(indent+1)}LET");
-            foreach (var field in Let)
+            for (var index = 0; index < Let.Count; index++)
             {
-                field.Append(sb, indent + 2);
+                if (index > 0) sb.AppendLine(",");
+                Let[index].Append(sb, indent + 2);
             }
             sb.AppendLine();
         }
@@ -83,26 +86,25 @@ public class AstStageJoin : AstStage
             Pipeline.Append(sb, indent + 2);
             sb.AppendLine($"{Spaces(indent + 1)}}}");
         }
+        if (Options is { Count: > 0 })
+        {
+            sb.Append(Spaces(indent));
+            AppendOptions(sb);
+            sb.AppendLine();
+        }
     }    
 
     public override JsonNode? AsJson()
     {
-        var eqv = On.First();
-
-        var stage = new JsonObject
+        var body = new JsonObject();
+        if (!string.IsNullOrEmpty(Collection)) body["from"] = Collection;
+        if (On.FirstOrDefault() is { } eqv)
         {
-            {
-                "$lookup",
-                new JsonObject
-                {
-                    {"from", Collection},
-                    {"localField", JsonValue.Create(eqv.Left.Name)},
-                    {"foreignField", JsonValue.Create(eqv.Right.Name)}
-                }
-            }
-        };
+            body["localField"] = eqv.Left.Name;
+            body["foreignField"] = eqv.Right.Name;
+        }
+        var stage = new JsonObject { ["$lookup"] = body };
 
-        var body = (JsonObject)stage.ElementAt(0).Value!;
 
         if (!string.IsNullOrWhiteSpace(AsField))
         {

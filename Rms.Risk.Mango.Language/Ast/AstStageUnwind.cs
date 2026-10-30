@@ -20,6 +20,7 @@ namespace Rms.Risk.Mango.Language.Ast;
 
 public class AstStageUnwind : AstStage  
 {
+    protected override bool RejectOptionCollisions => UseStringBody;
     public AstStageUnwind() {}
     public AstStageUnwind(string fieldName, string? indexName = null)
     {
@@ -29,17 +30,36 @@ public class AstStageUnwind : AstStage
 
     public string Name { get; internal set { field = PreprocessFieldName(value); }} = "";
     public string? Index { get; internal set { field = PreprocessFieldName(value); }}
+    public bool? PreserveNullAndEmptyArrays { get; internal set; }
+    public bool UseStringBody { get; internal set; }
 
     public override void Append(StringBuilder sb, int indent)
     {
-        if (string.IsNullOrWhiteSpace(Index))
-            sb.AppendLine($"{Spaces(indent)}UNWIND {Name}");
-        else
-            sb.AppendLine($"{Spaces(indent)}UNWIND {Name} INDEX {Index}");
+        sb.Append($"{Spaces(indent)}UNWIND ");
+        if (UseStringBody) sb.Append(JsonSerializer.Serialize($"${Name}"));
+        else AppendField(sb, Name);
+        if (!string.IsNullOrWhiteSpace(Index))
+        {
+            sb.Append(" INDEX ");
+            AppendField(sb, Index);
+        }
+        if (PreserveNullAndEmptyArrays.HasValue)
+            sb.Append($" PRESERVE EMPTY {PreserveNullAndEmptyArrays.Value.ToString().ToLowerInvariant()}");
+        AppendOptions(sb);
+        sb.AppendLine();
     }
 
     public override JsonNode? AsJson()
     {
+        if (UseStringBody)
+            return ApplyOptions(new JsonObject { ["$unwind"] = $"${Name}" });
+        if (PreserveNullAndEmptyArrays.HasValue)
+        {
+            var body = new JsonObject { ["path"] = $"${Name}" };
+            if (!string.IsNullOrWhiteSpace(Index)) body["includeArrayIndex"] = Index;
+            body["preserveNullAndEmptyArrays"] = PreserveNullAndEmptyArrays.Value;
+            return ApplyOptions(new JsonObject { ["$unwind"] = body });
+        }
         if ( string.IsNullOrWhiteSpace(Index) )
         {
             var res = new JsonObject

@@ -66,7 +66,17 @@ DashboardUtils.AfhCommands = [
     "DEFAULT", "DESC"   , "DO" , "EXCLUDE" , "EXISTS"    , "FACET"  , "FROM"   , "GRANULARITY",
     "GROUP"  , "ID"     , "IN" , "INDEX"   , "IS"        , "JOIN"   , "LET"    , "NOT",
     "ON"     , "OPTIONS", "OR" , "PIPELINE", "PROJECT"   , "REPLACE", "SORT"   , "UNWIND",
-    "WHERE"
+    "WHERE", "ADD", "LIMIT", "SKIP", "SAMPLE", "COUNT", "ROOT", "WITH", "REDACT", "USING",
+    "UNSET", "SET", "SEARCH", "META", "VECTOR", "RANK", "FUSION", "SCORE",
+    "CHANGE", "STREAM", "INSPECT", "COLLECTION", "INDEXES", "PLAN", "CACHE",
+    "OPERATIONS", "SESSIONS", "LOCAL", "CLUSTER", "CATALOG", "SAMPLED", "QUERIES",
+    "QUERY", "SETTINGS", "STATS", "SHARDED", "DISTRIBUTION", "SPLIT", "LARGE", "EVENTS",
+    "UNION", "GRAPH", "START", "CONNECT", "TO", "MAX", "DEPTH", "RESTRICT", "GEO",
+    "NEAR", "DISTANCE", "KEY", "MIN", "SPHERICAL", "DENSIFY", "PARTITION", "STEP",
+    "UNIT", "BOUNDS", "FULL", "FILL", "FIELDS", "OUTPUT", "VALUE", "METHOD", "LINEAR",
+    "LOCF", "WINDOW", "OVER", "DOCUMENTS", "RANGE", "CURRENT", "UNBOUNDED", "OUT",
+    "DATABASE", "TIMESERIES", "MERGE", "INTO", "WHEN", "MATCHED", "INSERT", "DISCARD",
+    "FAIL", "KEEP", "EXISTING", "JSON", "PRESERVE", "EMPTY"
 ];
 
 DashboardUtils.SetAfhCommands = function (commands) {
@@ -273,7 +283,9 @@ function afhScriptHint(editor, options) {
     }
 
     const allowStageSuggestions = shouldSuggestStageKeywords(editor, cur, token, analysis);
-    const stageKeywordSet = new Set(["WHERE", "BUCKET", "FACET", "ADD", "PROJECT", "GROUP", "SORT", "JOIN", "UNWIND", "REPLACE", "DO"]);
+    const stageKeywordSet = new Set(["WHERE", "BUCKET", "FACET", "ADD", "PROJECT", "GROUP", "SORT", "JOIN", "UNWIND", "REPLACE", "DO",
+        "LIMIT", "SKIP", "COUNT", "SAMPLE", "SET", "UNSET", "UNION", "GRAPH", "GEO", "REDACT",
+        "WINDOW", "DENSIFY", "FILL", "DOCUMENTS", "OUT", "MERGE", "SEARCH", "VECTOR", "RANK", "SCORE", "CHANGE", "SPLIT", "INSPECT"]);
 
     let suggestions = [];
 

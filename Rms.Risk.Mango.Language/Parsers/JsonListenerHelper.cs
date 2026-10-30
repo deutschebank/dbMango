@@ -41,19 +41,11 @@ public static class JsonListenerHelper
         }
         else if (context.STRING() != null)
         {
-            return JsonValue.Create(context.STRING().GetText().Trim('"'));
+            return JsonNode.Parse(context.STRING().GetText());
         }
         else if (context.NUMBER() != null)
         {
-            var d = double.Parse(context.NUMBER().GetText());
-            if ( d == Math.Floor(d) )
-            {
-                if ( d >= int.MinValue || d <= int.MaxValue )
-                    return JsonValue.Create((int)d);
-                return JsonValue.Create((long)d);
-            }
-            else
-                return JsonValue.Create(d);
+            return JsonNode.Parse(context.NUMBER().GetText());
         }
         else if (context.GetText() == "true")
         {
@@ -100,7 +92,8 @@ public static class JsonListenerHelper
 
     private static KeyValuePair<string, JsonNode?> ConvertToJsonPair(MongoAggregationForHumansParser.PairContext context)
     {
-        var name = context.object_name().GetText().Trim('"');
+        var text = context.object_name().GetText();
+        var name = text.StartsWith('"') ? JsonSerializer.Deserialize<string>(text)! : text;
         var value = ConvertToJsonValue(context.value());
         return new(name, value);
     }

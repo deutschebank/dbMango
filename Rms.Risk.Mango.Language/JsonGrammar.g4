@@ -74,6 +74,7 @@ fragment HEX : [0-9a-fA-F];
 NUMBER     : INT | FLOAT;
 STRING     : STRING_FRAGMENT;
 VARIABLE   : VAR_FRAGMENT;
+SYSTEM_VARIABLE : '$$' [a-zA-Z_] [a-zA-Z0-9_.]*;
 
 WS         : [ \t\r\n]+ -> skip;
 

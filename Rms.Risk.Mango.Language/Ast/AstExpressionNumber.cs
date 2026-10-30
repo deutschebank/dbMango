@@ -20,16 +20,19 @@ namespace Rms.Risk.Mango.Language.Ast;
 
 public class AstExpressionNumber : AstExpression
 {
+    private readonly string? _literal;
+
     public AstExpressionNumber(string value)
     {
-        var d = double.Parse(value);
-        if ( d == Math.Floor(d) )
+        _literal = value;
+        if (long.TryParse(value, System.Globalization.NumberStyles.Integer,
+            System.Globalization.CultureInfo.InvariantCulture, out var integer))
         {
-            LongValue = (long)d;
+            LongValue = integer;
             IsLong = true;
         }
         else
-            DoubleValue = d;
+            DoubleValue = double.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
     }
 
 
@@ -51,14 +54,21 @@ public class AstExpressionNumber : AstExpression
 
     public override void Append(StringBuilder sb, int indent)
     {
+        if (_literal != null)
+        {
+            sb.Append(_literal);
+            return;
+        }
         if (IsLong)
-            sb.Append(LongValue);
+            sb.Append(LongValue.ToString(System.Globalization.CultureInfo.InvariantCulture));
         else
-            sb.Append(DoubleValue);
+            sb.Append(DoubleValue.ToString("R", System.Globalization.CultureInfo.InvariantCulture));
     }
 
     public override JsonNode? AsJson()
     {
+        if (_literal != null)
+            return JsonNode.Parse(_literal);
         if (IsLong)
             return JsonValue.Create(LongValue);
         else

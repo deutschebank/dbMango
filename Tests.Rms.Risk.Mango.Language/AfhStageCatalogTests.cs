@@ -26,7 +26,9 @@ public class AfhStageCatalogTests
     [Test]
     public void CatalogContainsMetadataForEverySupportedStage()
     {
-        var expectedStages = new[] { "WHERE", "ADD", "PROJECT", "GROUP", "SORT", "BUCKET", "FACET", "JOIN", "UNWIND", "REPLACE", "DO" };
+        var expectedStages = new[] { "WHERE", "ADD", "PROJECT", "GROUP", "SORT", "BUCKET", "FACET", "JOIN", "UNWIND", "REPLACE", "DO",
+            "LIMIT", "SKIP", "COUNT", "SAMPLE", "SET", "UNSET", "UNION", "GRAPH", "GEO", "REDACT",
+            "WINDOW", "DENSIFY", "FILL", "DOCUMENTS", "OUT", "MERGE", "SEARCH", "VECTOR", "RANK", "SCORE", "CHANGE", "SPLIT", "INSPECT" };
 
         Assert.Multiple(() =>
         {

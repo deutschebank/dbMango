@@ -35,6 +35,50 @@ public class AfhStageMetadata
 /// </summary>
 public static class AfhStageCatalog
 {
+    static AfhStageCatalog()
+    {
+        var additions = new (string Keyword, string Syntax, string Description)[]
+        {
+            ("LIMIT", "LIMIT <positive int64>", "Limit the number of documents"),
+            ("SKIP", "SKIP <nonnegative int64>", "Skip leading documents"),
+            ("COUNT", "COUNT AS <name> | COUNT BY <expression>", "Count documents or group and count values"),
+            ("SAMPLE", "SAMPLE <size>", "Randomly sample documents"),
+            ("SET", "SET <expression> AS <name>, ...", "Add fields using the $set alias"),
+            ("UNSET", "UNSET <field>, ... | UNSET \"field\"", "Remove fields"),
+            ("UNION", "UNION WITH [\"collection\"] [PIPELINE { ... }]", "Append another result stream"),
+            ("GRAPH", "GRAPH JOIN \"collection\" AS <name> START WITH <expr> CONNECT <field> TO <field>", "Traverse relationships recursively"),
+            ("GEO", "GEO NEAR <JSON> [DISTANCE AS <field>] [KEY <field>]", "Retrieve documents by geographic distance"),
+            ("REDACT", "REDACT USING <expression>", "Recursively prune document subtrees"),
+            ("WINDOW", "WINDOW [PARTITION BY <expr>] [SORT BY <fields>] OUTPUT { <expr> AS <name> [OVER <frame>] }", "Compute analytical window functions"),
+            ("DENSIFY", "DENSIFY <field> [PARTITION BY <fields>] STEP <number> [UNIT \"unit\"] BOUNDS FULL|PARTITION|[lower, upper]", "Generate missing sequence values"),
+            ("FILL", "FILL [PARTITION BY <expr>|PARTITION FIELDS <fields>] [SORT BY <fields>] OUTPUT { VALUE <expr> AS <field> | METHOD LINEAR|LOCF AS <field> }", "Fill missing or null values"),
+            ("DOCUMENTS", "DOCUMENTS <JSON array or expression>", "Use collectionless document input"),
+            ("OUT", "OUT TO \"collection\" | DATABASE \"database\" COLLECTION \"collection\"", "Write an output collection"),
+            ("MERGE", "MERGE INTO <target> [ON <fields>] [LET <assignments>] [WHEN MATCHED <action>] [WHEN NOT MATCHED <action>]", "Merge results into a collection")
+        };
+        foreach (var (keyword, syntax, description) in additions)
+            Stages.Add(keyword, new AfhStageMetadata
+            {
+                Keyword = keyword, SyntaxPreview = syntax, CompletionTemplate = $"{keyword} ", Description = description
+            });
+        foreach (var group in Ast.AstStageRawBody.Keywords.Values.GroupBy(keyword => keyword.Split(' ')[0]))
+        {
+            var keyword = group.Key;
+            Stages.Add(keyword, new AfhStageMetadata
+            {
+                Keyword = keyword,
+                SyntaxPreview = string.Join(" | ", group.Select(form => form == "SPLIT LARGE EVENTS" ? form : $"{form} {{ <JSON> }}")),
+                CompletionTemplate = $"{group.First()} ",
+                Description = $"MongoDB {keyword.ToLowerInvariant()} stages"
+            });
+        }
+        Stages["REPLACE"].SyntaxPreview = "REPLACE [ID { ... }] <fields> | REPLACE [ROOT] WITH <expression>";
+        Stages["UNWIND"].SyntaxPreview = "UNWIND <field> [INDEX <name>] [PRESERVE EMPTY true|false] | UNWIND \"$field\"";
+        Stages["JOIN"].SyntaxPreview = "JOIN [\"collection\"] AS <alias> [ON <equivalences>] [LET <assignments>] [PIPELINE { ... }]";
+        foreach (var stage in Stages.Values)
+            stage.ValidContinuations = stage.Keyword is "OUT" or "MERGE" or "SPLIT" ? [] : Stages.Keys.ToArray();
+    }
+
     public static readonly Dictionary<string, AfhStageMetadata> Stages = new(StringComparer.OrdinalIgnoreCase)
     {
         {

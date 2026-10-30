@@ -72,6 +72,9 @@ public static class AfhHelpers
             ;
 
         var ast  = LanguageParser.ParseScriptToAST(query);
+        ast.ValidateForExecution();
+        if (ast.SourceKind != AggregationSourceKind.Collection)
+            throw new NotSupportedException("Pivot queries require a collection source; use a database-level executor for this pipeline.");
         var json = ast.AsJson() ?? throw new ApplicationException("Failed to convert AST to JSON");
 
         return json.ToJsonString(_prettyPrint);

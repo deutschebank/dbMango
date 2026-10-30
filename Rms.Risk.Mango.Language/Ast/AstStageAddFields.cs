@@ -20,6 +20,8 @@ namespace Rms.Risk.Mango.Language.Ast;
 
 public class AstStageAddFields : AstStage
 {
+    public bool IsSet { get; internal set; }
+
     public AstStageAddFields(IEnumerable<AstLet> fields)
     {
         foreach (var field in fields)
@@ -30,7 +32,7 @@ public class AstStageAddFields : AstStage
 
     public override void Append(StringBuilder sb, int indent)
     {
-        sb.AppendLine($"{Spaces(indent)}ADD");
+        sb.AppendLine($"{Spaces(indent)}{(IsSet ? "SET" : "ADD")}");
 
         var first = true;
         foreach (var field in Fields)
@@ -53,6 +55,7 @@ public class AstStageAddFields : AstStage
             else
                 ((AstNodeBase)field).Append(sb, indent + 1);
         }
+        AppendOptions(sb);
         sb.AppendLine();
     }
 
@@ -66,7 +69,7 @@ public class AstStageAddFields : AstStage
             field.AddToJson(fields);
         }
 
-        var stage = new JsonObject([ new("$addFields", fields)]);
+        var stage = new JsonObject([ new(IsSet ? "$set" : "$addFields", fields)]);
         return ApplyOptions(stage);
     }
 }

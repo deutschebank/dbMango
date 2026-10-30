@@ -222,8 +222,8 @@ FROM "TestCollection" PIPELINE {
                 input: Data, 
                 as: "d", 
                 in: [
-                    "$$d.Type",
-                    "$$d.Value"
+                    $$d.Type,
+                    $$d.Value
                   ]
               ) ) AS Value
         }
@@ -253,8 +253,8 @@ FROM "TestCollection" PIPELINE {
       input: Data, 
       as: "d", 
       in: [
-          "$$d.Type",
-          "$$d.Value"
+          $$d.Type,
+          $$d.Value
         ]
     ) AS Value
 }
@@ -286,8 +286,8 @@ FROM "TestCollection" PIPELINE {
         input: Data, 
         as: "d", 
         in: [
-            "$$d.Type",
-            "$$d.Value"
+            $$d.Type,
+            $$d.Value
           ]
       ) ) AS Value
 }
@@ -584,11 +584,8 @@ FROM "TestCollection" PIPELINE {
         FROM "TestCollection" PIPELINE {
           FACET
             categorizedByTags PIPELINE {
-              UNWIND tags
-              DO 
-              {
-                "$sortByCount": "$tags"
-              }
+              UNWIND "$tags"
+              COUNT BY tags
             },
             categorizedByPrice PIPELINE {
               WHERE

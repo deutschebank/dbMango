@@ -325,6 +325,10 @@
             IsReady = false;
             await InvokeAsync(StateHasChanged);
 
+            var executionAst = LanguageParser.ParseScriptToAST(Text);
+            executionAst.ValidateForExecution();
+            if (executionAst.SourceKind != Rms.Risk.Mango.Language.Ast.AggregationSourceKind.Collection)
+                throw new NotSupportedException("This preview executes collection pipelines only. Export the database-level aggregate command for this source.");
             var pipelineJson = GetCombinedPipelineJson();
             await UpdatePipelineJson();
 

@@ -21,6 +21,13 @@ namespace Rms.Risk.Mango.Language.Ast;
 public abstract class AstStage : AstNodeBase
 {
     public JsonObject? Options { get; internal set; }
+    protected virtual bool RejectOptionCollisions => false;
+
+    protected void AppendOptions(StringBuilder sb)
+    {
+        if (Options is { Count: > 0 })
+            sb.Append($" OPTIONS {Options.ToJsonString()}");
+    }
 
     protected JsonNode? ApplyOptions(JsonNode? json )
     {
@@ -30,10 +37,18 @@ public abstract class AstStage : AstNodeBase
         // apply overrides from Options object to jo and return the result
         var stage = jo.ElementAt(0).Value as JsonObject;
         if (stage == null)
+        {
+            if (RejectOptionCollisions && Options.Count > 0)
+                throw new ArgumentException("This stage does not accept object OPTIONS.");
             return json;
+        }
 
         foreach (var (key, value) in Options)
+        {
+            if (RejectOptionCollisions && stage.ContainsKey(key))
+                throw new ArgumentException($"OPTIONS conflicts with explicit stage property '{key}'.");
             stage![key] = value?.DeepClone();
+        }
 
         return jo;
     }

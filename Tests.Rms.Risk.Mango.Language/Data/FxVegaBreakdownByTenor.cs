@@ -436,12 +436,7 @@ FROM "TestCollection" PIPELINE {
         Value AS "v"
       }
     ] AS "_id.Data"
-  DO 
-  {
-    "$replaceRoot": {
-      "newRoot": "$_id"
-    }
-  }
+  REPLACE ROOT WITH _id
   UNWIND Data
   PROJECT
     CurvePrefix,
@@ -478,12 +473,7 @@ FROM "TestCollection" PIPELINE {
   ADD
     _id AS "tmp._id",
     Order AS "tmp.Order"
-  DO 
-  {
-    "$replaceRoot": {
-      "newRoot": "$tmp"
-    }
-  }
+  REPLACE ROOT WITH tmp
   WHERE
     'DN OpeningVega' != null
     AND 'DN OpeningVega' != null

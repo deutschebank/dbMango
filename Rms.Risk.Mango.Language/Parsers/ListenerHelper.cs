@@ -51,7 +51,7 @@ internal static class ListenerHelper
                         
                         var name = ec.STRING()?.GetText()?.Trim('"');
                         if (string.IsNullOrWhiteSpace(name))
-                            name = ec.VARIABLE()?.GetText();
+                            name = ec.identifier()?.GetText();
                         
                         if (string.IsNullOrWhiteSpace(name) && expression is AstExpressionString se && se.Value.StartsWith("$"))
                             expression = new AstExpressionVariable(se.Value[1..]);
@@ -79,7 +79,7 @@ internal static class ListenerHelper
             var x = BuildLet(field);
             fields.AddRange(x);
         }
-        return new (oc.VARIABLE()?.GetText(), fields, false);
+        return new ((oc.identifier()?.GetText() ?? oc.STRING()?.GetText()), fields, false);
     }
 
     private static AstLetArray ParseLetArray(Parser.LetArrayContext ac)
@@ -90,7 +90,7 @@ internal static class ListenerHelper
             var x = BuildLet(field);
             fields.AddRange(x);
         }
-        return new ((ac.VARIABLE() ?? ac.STRING())?.GetText(), fields, true);
+        return new ((ac.identifier()?.GetText() ?? ac.STRING()?.GetText()), fields, true);
     }
 
     public static List<AstSortField> BuildSortFieldList(Parser.Sort_var_listContext context)
@@ -100,9 +100,9 @@ internal static class ListenerHelper
         {
             lets.Add(let);
         }
-        if (context.VARIABLE() != null)
+        if (context.identifier() != null)
         {
-            var let = new AstSortField(context.VARIABLE().GetText(), AstSortField.SortOrder.Ascending);
+            var let = new AstSortField(context.identifier().GetText(), context.DESC() != null ? AstSortField.SortOrder.Descending : AstSortField.SortOrder.Ascending);
             lets.Add(let);
         }
         return lets;
@@ -115,9 +115,9 @@ internal static class ListenerHelper
         {
             lets.Add(let);
         }
-        if (context.VARIABLE() != null)
+        if (context.identifier() != null)
         {
-            var let = new AstLetExpression(new AstExpressionVariable(context.VARIABLE().GetText()));
+            var let = new AstLetExpression(new AstExpressionVariable(context.identifier().GetText()));
             lets.Add(let);
         }
         return lets;
@@ -128,8 +128,8 @@ internal static class ListenerHelper
         var eqs = new List<AstEquivalence>();
         if (context is Parser.VarEquivalenceContext vc)
         {
-            var left = new AstExpressionVariable(vc.left.Text);
-            var right = new AstExpressionVariable(vc.right.Text);
+            var left = new AstExpressionVariable(vc.left.GetText());
+            var right = new AstExpressionVariable(vc.right.GetText());
             eqs.Add(new(left, right));
         }
         if (context is Parser.EquivalenceListContext ec)
@@ -191,12 +191,12 @@ internal static class ListenerHelper
         if (context.expression() != null)
         {
             var exp = BuildAst(context.expression());
-            arguments.Add(new(context.VARIABLE().GetText(), exp));
+            arguments.Add(new(context.identifier().GetText(), exp));
         }
         else if (context.expression_array() != null)
         {
             var exp = BuildArray(context.expression_array());
-            arguments.Add(new(context.VARIABLE().GetText(), exp));
+            arguments.Add(new(context.identifier().GetText(), exp));
         }
         return arguments;
     }
@@ -314,11 +314,11 @@ internal static class ListenerHelper
         var expr = context switch
         {
             Parser.AtomExpressionContext atom         => BuildAtom(atom.atom()),
-            Parser.BracketsExpressionContext brackets => BuildAst(brackets.expression()),
-            Parser.InExpressionContext @in            => new AstExpressionIn(@in.VARIABLE().GetText(), @in.NOT() != null, @in.expression().Select(BuildAst)),
-            Parser.FuncExpressionContext func         => new AstExpressionFunctionCall(func.VARIABLE().GetText(), BuildUnnamedArgumentsList(func.unnamed_args_list()).Concat( BuildNamedArgumentsList(func.named_args_list())) ),
-            Parser.ProjectionExpressionContext proj   => new AstExpressionProjection(proj.VARIABLE().GetText(), JsonListenerHelper.Convert(proj.json())),
-            Parser.ExistsExpressionContext exists     => new AstExpressionExists(exists.VARIABLE().GetText(), exists.NOT() == null),
+            Parser.BracketsExpressionContext brackets => new AstExpressionBrackets(BuildAst(brackets.expression())),
+            Parser.InExpressionContext @in            => new AstExpressionIn(@in.identifier().GetText(), @in.NOT() != null, @in.expression().Select(BuildAst)),
+            Parser.FuncExpressionContext func         => new AstExpressionFunctionCall(func.identifier().GetText(), BuildUnnamedArgumentsList(func.unnamed_args_list()).Concat( BuildNamedArgumentsList(func.named_args_list())) ),
+            Parser.ProjectionExpressionContext proj   => new AstExpressionProjection(proj.identifier().GetText(), JsonListenerHelper.Convert(proj.json())),
+            Parser.ExistsExpressionContext exists     => new AstExpressionExists(exists.identifier().GetText(), exists.NOT() == null),
 
             _ => throw new($"Invalid expression: {context?.GetType().Name}: {context}")
         };
@@ -327,6 +327,10 @@ internal static class ListenerHelper
 
         static AstExpression BuildAtom(Parser.AtomContext atom)
         {
+            if (atom.json() != null)
+                return new AstExpressionRaw(JsonListenerHelper.Convert(atom.json()));
+            if (atom.SYSTEM_VARIABLE() != null)
+                return new AstExpressionSystemVariable(atom.SYSTEM_VARIABLE().GetText());
             if (atom.STRING() != null)
                 return new AstExpressionString(atom.STRING().GetText());
             else if (atom.NUMBER() != null)
@@ -337,8 +341,8 @@ internal static class ListenerHelper
                 return new AstExpressionBool(false);
             else if (atom.GetText() == "null")
                 return new AstExpressionNull();
-            else if (atom.VARIABLE() != null)
-                return new AstExpressionVariable(atom.VARIABLE().GetText());
+            else if (atom.identifier() != null)
+                return new AstExpressionVariable(atom.identifier().GetText());
             throw new($"Invalid atom: {atom?.GetType().Name}: {atom}");
         }
 

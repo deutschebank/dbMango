@@ -279,7 +279,7 @@ public class AfhEditorAnalysisTests
         var stages = AfhEditorAnalysisService.GetAllStages();
 
         Assert.That(stages, Is.Not.Empty);
-        Assert.That(stages.Count(), Is.EqualTo(11)); // 11 AFH stages
+        Assert.That(stages.Count(), Is.EqualTo(34));
     }
 
     [Test]

@@ -49,6 +49,18 @@ public static class LanguageParser
     public static AstAggregation ParseAggregationJsonToAST(string collection, JsonArray json)
         => AggregationPipelineParser.Parse(collection, json);
 
+    public static AstAggregation ParseAggregationJsonToAST(string source, string json, AggregationSourceKind sourceKind)
+        => ParseAggregationJsonToAST(source, JsonNode.Parse(json) as JsonArray
+            ?? throw new ArgumentException("An aggregation pipeline must be a JSON array.", nameof(json)), sourceKind);
+
+    public static AstAggregation ParseAggregationJsonToAST(string source, JsonArray json, AggregationSourceKind sourceKind)
+    {
+        var parsed = AggregationPipelineParser.Parse(source, json);
+        var result = new AstAggregation(source, sourceKind);
+        result.Add(parsed.Pipeline!);
+        return result;
+    }
+
     public static void ParseJsonForFun(string input)
     {
         var str    = new AntlrInputStream(input);

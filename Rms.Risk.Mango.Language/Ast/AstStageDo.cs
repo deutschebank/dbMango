@@ -27,7 +27,7 @@ public class AstStageDo : AstStage
 
     public AstStageDo(JsonNode json)
     {
-        Json = json;
+        Json = json.DeepClone();
     }
 
 
