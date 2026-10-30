@@ -131,7 +131,7 @@ public static class AfhStageCatalog
             "REPLACE", new AfhStageMetadata
             {
                 Keyword = "REPLACE",
-                SyntaxPreview = "REPLACE ID { ... } <field>, ...",
+                SyntaxPreview = "REPLACE [ID { ... }] <field>, ...",
                 CompletionTemplate = "REPLACE ID { ",
                 ValidContinuations = ["ADD", "BUCKET", "FACET", "PROJECT", "GROUP", "SORT", "JOIN", "UNWIND", "REPLACE", "DO"],
                 Description = "Replace the root document"

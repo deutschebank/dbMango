@@ -21,6 +21,50 @@ namespace Tests.Rms.Risk.Mango.Language;
 [TestFixture]
 public class OperationSerializationEdgeCaseTests
 {
+    [TestCase("$add", "+")]
+    [TestCase("$multiply", "*")]
+    public void JsonAssociativeOperationsSupportMultipleOperands(string operation, string symbol)
+    {
+        var json = $$"""[{ "$project": { "result": { "{{operation}}": ["$first", "$second", "$third", 4] } } }]""";
+        var ast = LanguageParser.ParseAggregationJsonToAST("collection", json);
+        var result = LanguageParser.ParseScriptToAST(ast.AsText()).Pipeline!.AsJson();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ast.AsText(), Does.Contain($"first {symbol} second {symbol} third {symbol} 4"));
+            Assert.That(JsonNode.DeepEquals(ast.Pipeline!.AsJson(), JsonNode.Parse(json)), Is.True);
+            Assert.That(JsonNode.DeepEquals(result, JsonNode.Parse(json)), Is.True);
+        });
+    }
+
+    [TestCase("$subtract")]
+    [TestCase("$divide")]
+    [TestCase("$eq")]
+    [TestCase("$gt")]
+    public void BinaryOperationsStillRejectExtraOperands(string operation)
+    {
+        var json = $$"""[{ "$project": { "result": { "{{operation}}": [1, 2, 3] } } }]""";
+
+        Assert.That(() => LanguageParser.ParseAggregationJsonToAST("collection", json),
+            Throws.Exception.With.Message.EqualTo($"Operation {operation} must have 2 parameters"));
+    }
+
+    [Test]
+    public void VariadicMultiplicationPreservesNestedAdditionPrecedence()
+    {
+        const string json = """
+            [{ "$project": { "result": { "$multiply": [2, { "$add": ["$first", "$second"] }, 3] } } }]
+            """;
+        var ast = LanguageParser.ParseAggregationJsonToAST("collection", json);
+        var result = LanguageParser.ParseScriptToAST(ast.AsText()).Pipeline!.AsJson();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ast.AsText(), Does.Contain("2 * (first + second) * 3"));
+            Assert.That(JsonNode.DeepEquals(result, JsonNode.Parse(json)), Is.True);
+        });
+    }
+
     [Test]
     public void ReverseEqualityUsesVariableAsMatchField()
     {

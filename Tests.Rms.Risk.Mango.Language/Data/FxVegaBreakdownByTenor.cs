@@ -485,8 +485,8 @@ FROM "TestCollection" PIPELINE {
     }
   }
   WHERE
-    'DN OpeningVega' != NULL
-    AND 'DN OpeningVega' != NULL
+    'DN OpeningVega' != null
+    AND 'DN OpeningVega' != null
   REPLACE ID {
       $_id.CcyPair AS CcyPair,
       $_id.Tenor AS Tenor

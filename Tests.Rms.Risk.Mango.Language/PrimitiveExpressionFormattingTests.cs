@@ -21,6 +21,21 @@ namespace Tests.Rms.Risk.Mango.Language;
 [TestFixture]
 public class PrimitiveExpressionFormattingTests
 {
+    [Test]
+    public void NullExpressionFormatsAsARecognizedAfhLiteral()
+    {
+        var expression = new AstExpressionNull();
+        var ast = LanguageParser.ParseScriptToAST(
+            $$"""FROM "collection" PIPELINE { WHERE value != {{expression.AsText()}} }""");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(expression.AsText(), Is.EqualTo("null"));
+            Assert.That(ast.Pipeline!.AsJson()!.ToJsonString(),
+                Is.EqualTo("""[{"$match":{"value":{"$ne":null}}}]"""));
+        });
+    }
+
     [TestCase("42", true, "42")]
     [TestCase("1.5", false, "1.5")]
     public void NumberStringConstructorDistinguishesIntegralAndDecimalValues(string value, bool isLong, string expectedJson)

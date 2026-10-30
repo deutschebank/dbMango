@@ -22,7 +22,7 @@ public class AstExpressionNull : AstExpression
 {
     public override void Append(StringBuilder sb, int indent)
     {
-        sb.Append("NULL");
+        sb.Append("null");
     }
 
     public override JsonNode? AsJson() => null; //JsonValue.Create("$null");

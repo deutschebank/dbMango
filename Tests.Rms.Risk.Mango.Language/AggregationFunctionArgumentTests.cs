@@ -21,6 +21,25 @@ namespace Tests.Rms.Risk.Mango.Language;
 [TestFixture]
 public class AggregationFunctionArgumentTests
 {
+    [TestCase("""{ "$sum": { "$ifNull": ["$amount", 0.0] } }""", "sum( ifNull(")]
+    [TestCase("""{ "$sum": { "$add": ["$first", "$second", "$third"] } }""", "sum(")]
+    public void NestedArrayOperatorsRemainUnnamedFunctionArguments(string expression, string expectedAfh)
+    {
+        var function = ParseProjectExpression(expression);
+        var json = $$"""[{ "$project": { "result": {{expression}} } }]""";
+        var ast = LanguageParser.ParseAggregationJsonToAST("collection", json);
+        var result = LanguageParser.ParseScriptToAST(ast.AsText()).Pipeline!.AsJson();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(function.NamedArgs, Is.Empty);
+            Assert.That(function.UnnamedArgs, Has.Count.EqualTo(1));
+            Assert.That(function.AsText(), Does.Contain(expectedAfh));
+            Assert.That(JsonNode.DeepEquals(function.AsJson(), JsonNode.Parse(expression)), Is.True);
+            Assert.That(JsonNode.DeepEquals(result, JsonNode.Parse(json)), Is.True);
+        });
+    }
+
     [Test]
     public void ScalarFunctionArgumentParsesAsSingleUnnamedArgument()
     {

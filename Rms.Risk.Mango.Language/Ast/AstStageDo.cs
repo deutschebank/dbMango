@@ -46,7 +46,7 @@ public class AstStageDo : AstStage
         sb.AppendLine();
     }
 
-    public override JsonNode? AsJson() => Json;
+    public override JsonNode? AsJson() => Json?.DeepClone();
 
     private static JsonSerializerOptions PrettyPrint = new()
     {

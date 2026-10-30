@@ -145,6 +145,21 @@ Q: Can AFH scripts be converted back to JSON?
 
 A: Yes, AFH scripts are designed to be 1:1 convertible to JSON. This ensures that developers can use AFH for readability and debugging while executing the equivalent JSON pipeline in MongoDB.
 
+Q: How do I convert an aggregation JSON pipeline to AFH?
+
+A: Use `LanguageParser.ParseAggregationJsonToAST(collection, json).AsText()`.
+Both JSON strings and `JsonArray` inputs are supported. Stages without a dedicated
+AFH form, such as `$replaceRoot`, are preserved in `DO` blocks. Empty-object
+comparisons are preserved as JSON predicates, for example
+`WHERE $VegaDetails.VegaImpact IS {"$gt":{}}`; they are not rewritten as
+existence checks. Null comparisons use the lowercase literal `null`.
+
+Multi-operand `$add` and `$multiply` expressions become AFH arithmetic chains,
+and nested functions such as `$sum: { $ifNull: ["$amount", 0.0] }` become
+`sum( ifNull( amount, 0 ) )`. Replacement documents can use `REPLACE _id, amount`
+to retain the existing `_id`, or `REPLACE ID { accountId } amount` to construct
+an object-valued `_id`.
+
 Q: Is AFH suitable for beginners?
 
 A: Absolutely. AFH's declarative style and SQL-like syntax make it more approachable for developers new to MongoDB aggregation. It abstracts away the complexities of JSON, providing a smoother learning curve.

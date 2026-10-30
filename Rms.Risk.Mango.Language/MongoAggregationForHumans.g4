@@ -68,7 +68,7 @@ project_def
     ;
 
 replace_def
-    : 'REPLACE' 'ID' '{' id_list=let_list '}' data_list=let_list
+    : 'REPLACE' ('ID' '{' id_list=let_list '}')? data_list=let_list
     ;
 
 

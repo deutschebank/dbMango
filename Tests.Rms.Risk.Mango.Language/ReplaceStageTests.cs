@@ -21,6 +21,23 @@ namespace Tests.Rms.Risk.Mango.Language;
 [TestFixture]
 public class ReplaceStageTests
 {
+    [TestCase("""{ "_id": "$_id", "TA New": "$TA New" }""")]
+    [TestCase("""{ "value": "$amount" }""")]
+    public void ReplaceWithoutObjectIdRoundTrips(string body)
+    {
+        var json = $$"""[{ "$replaceWith": {{body}} }]""";
+        var ast = LanguageParser.ParseAggregationJsonToAST("collection", json);
+        var result = LanguageParser.ParseScriptToAST(ast.AsText());
+        var stage = result.Pipeline!.Children.OfType<AstStageReplace>().Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ast.AsText(), Does.Contain("REPLACE").And.Not.Contain("REPLACE ID"));
+            Assert.That(stage.IdFields, Is.Empty);
+            Assert.That(JsonNode.DeepEquals(result.Pipeline.AsJson(), JsonNode.Parse(json)), Is.True);
+        });
+    }
+
     [Test]
     public void ReplaceWithIdSerializesIdAndReplacementFields()
     {

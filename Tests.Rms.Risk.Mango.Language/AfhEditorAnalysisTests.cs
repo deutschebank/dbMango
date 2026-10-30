@@ -32,6 +32,25 @@ public class AfhEditorAnalysisTests
     }
 
     [Test]
+    public void AnalyzeReplaceWithoutObjectId()
+    {
+        const string script = """
+            FROM "collection"
+            PIPELINE {
+                REPLACE _id, 'TA New'
+            }
+            """;
+
+        var result = _analyzer.Analyze(script, 2, 12);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsValid, Is.True);
+            Assert.That(result.CurrentStage.StageKeyword, Is.EqualTo("REPLACE"));
+        });
+    }
+
+    [Test]
     public void AnalyzeEmptyScript()
     {
         var result = _analyzer.Analyze("", 0, 0);

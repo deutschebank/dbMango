@@ -32,8 +32,9 @@ public class AstExpressionProjection : AstExpression
 
     public override void Append(StringBuilder sb, int indent)
     {
-        sb.Append($"{Name} IS {Projection.ToJsonString()}");
+        AppendField(sb, Name);
+        sb.Append($" IS {Projection.ToJsonString()}");
     }
 
-    public override JsonNode? AsJson() => new JsonObject([new(Name, Projection)]);
+    public override JsonNode? AsJson() => new JsonObject([new(Name, Projection.DeepClone())]);
 }

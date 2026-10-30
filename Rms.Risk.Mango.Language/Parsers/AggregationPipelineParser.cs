@@ -266,7 +266,7 @@ internal static class AggregationPipelineParser
         throw new($"Invalid json expression {json}");
     }
 
-    private static AstExpressionOperation? TryParseProjectionOperation(JsonNode? json)
+    private static AstExpression? TryParseProjectionOperation(JsonNode? json)
     {
         if ( json is not JsonObject jo )
             return null;
@@ -286,20 +286,7 @@ internal static class AggregationPipelineParser
         if ( !_projectionLogicalOperations.Contains(operationName) )
             return null;
 
-        // HACK: { field: { $gt: {} } is equivalent to { field: { $exists: true } }
-        if ( operationName == "$gt" && operationFunc.ElementAt(0).Value is JsonObject { Count: 0 } )
-        {
-            return new(
-                AstExpressionOperation.OperationType.EQ, 
-                new AstExpressionVariable(fieldName), 
-                new AstExpressionFunctionCall(
-                    "exists",
-                     [new (null, new AstExpressionBool(true))]));
-        }
-
-        var operationParam = ParseExpression(operationFunc.ElementAt(0).Value);
-
-        return new(operationName, new AstExpressionVariable(fieldName), operationParam);
+        return ParseMatchCondition(fieldName, operationFunc);
     }
 
     private static AstExpression ParseOperation(JsonObject json)
@@ -313,6 +300,10 @@ internal static class AggregationPipelineParser
 
         if ( funcName == "$and" || funcName == "$or")
             return ParseLogicalOperation(funcName, funcParams);
+
+        if (funcName is "$add" or "$multiply" && funcParams.Count > 2)
+            return new AstExpressionOperation(funcName, funcParams.Select(ParseExpression)
+                .Select(arg => arg is AstExpressionOperation ? new AstExpressionBrackets(arg) : arg));
 
         if ( funcParams.Count != 2 )
             throw new($"Operation {funcName} must have 2 parameters");
@@ -370,6 +361,13 @@ internal static class AggregationPipelineParser
         {
             foreach ( var arg in jo)
             {
+                if (arg.Key.StartsWith("$"))
+                {
+                    var funcObj = new JsonObject([new(arg.Key, arg.Value?.DeepClone())]);
+                    unnamedParams.Add(new(null, ParseExpression(funcObj)));
+                    continue;
+                }
+
                 if ( arg.Value is JsonArray arrArg )
                 {
                     var arrayMembers = new List<AstExpression>();
@@ -380,13 +378,6 @@ internal static class AggregationPipelineParser
                 }
                 else
                 {
-                    if (arg.Key.StartsWith("$") )
-                    {
-                        var funcObj = new JsonObject([new(arg.Key, arg.Value?.DeepClone())]);
-                        unnamedParams.Add(new(null, ParseFunctionCall(funcObj)));
-                        continue;
-                    }
-
                     if (arg.Value is JsonObject inner)
                     {
                         if (inner.Count == 1 && inner.ElementAt(0).Key.StartsWith('$') )
@@ -410,10 +401,13 @@ internal static class AggregationPipelineParser
         return new(funcName, unnamedParams.Concat( namedParams ));
     }
 
-    private static AstExpressionOperation ParseMatchCondition(string field, JsonObject jo)
+    private static AstExpression ParseMatchCondition(string field, JsonObject jo)
     {
         if (_projectionLogicalOperations.Contains(jo.ElementAt(0).Key))
         {
+            if (jo.ElementAt(0).Value is JsonObject { Count: 0 })
+                return new AstExpressionProjection(field, jo.DeepClone());
+
             var arg = ParseLogicalFuncArgument(jo.ElementAt(0).Value);
             var op = new AstExpressionOperation(jo.ElementAt(0).Key, new AstExpressionVariable(field), arg);
             return op;

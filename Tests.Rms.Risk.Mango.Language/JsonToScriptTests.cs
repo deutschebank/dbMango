@@ -625,8 +625,8 @@ FROM "TestCollection" PIPELINE {
         """
         FROM "TestCollection" PIPELINE {
           WHERE
-            $RhoDetails.RhoImpact == exists( true )
-            OR $RhoDetails.Rho2NdOrderImpact == exists( true )
+            $RhoDetails.RhoImpact IS {"$gt":{}}
+            OR $RhoDetails.Rho2NdOrderImpact IS {"$gt":{}}
         }
         
         """;
