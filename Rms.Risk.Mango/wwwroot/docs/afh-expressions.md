@@ -7,14 +7,14 @@
 ```mermaid
 flowchart LR
     start([Start]) --> operand["literal, field, or variable"]
-    start --> call["name followed by positional or named arguments in parentheses"]
+    start --> functionCall["name followed by positional or named arguments in parentheses"]
     start --> raw["JSON object or array"]
     start --> grouped["parenthesized expression"]
     start --> unary["unary +, -, or NOT"] --> nested["expression"]
     start --> predicate["field IS query object"]
     operand --> operator["binary operator"] --> right["expression"]
     operand --> finish([End])
-    call --> finish
+    functionCall --> finish
     raw --> finish
     grouped --> finish
     nested --> finish
