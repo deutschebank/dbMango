@@ -7,8 +7,11 @@
 
 - [Shell](shell.md)
 - [Browse](browse.md)
-- [Aggregation for Humans](afh-overview.md)
-- [AFH syntax](/doc/afh?tab=Example)
+- [AFH book: contents](afh-contents.md)
+- [AFH overview](afh-overview.md)
+- [AFH language syntax](afh-syntax.md)
+- [AFH expression syntax](afh-expressions.md)
+- [AFH worked pipelines](afh-examples.md)
 - [Text editor](/doc/editor)
 
 #### Pivot
