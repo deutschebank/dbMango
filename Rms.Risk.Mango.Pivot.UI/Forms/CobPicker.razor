@@ -106,8 +106,11 @@
             if (field == value)
                 return;
             field = value;
-            UseCobRangeChanged.InvokeAsync(UseCobRange);
-            CobRangeEndChanged.InvokeAsync(CobRangeEnd);
+            UseCobRangeChanged.InvokeAsync(value);
+
+            // Collapse the range when switching to single-date mode.
+            if (!value)
+                CobRangeEnd = null; // setter raises CobRangeEndChanged(null) when the value changes
         }
     }
 
@@ -148,7 +151,8 @@
             return;
 
         Cob         ??= DateOnly.FromDateTime(CobHelper.GetLatestCob());
-        CobRangeEnd ??= DateOnly.FromDateTime(CobHelper.GetLatestCob());
+        if (UseCobRange)
+            CobRangeEnd ??= DateOnly.FromDateTime(CobHelper.GetLatestCob());
     }
 
     private Task SelectCob(DateRange d)
