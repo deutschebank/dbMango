@@ -16,7 +16,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-﻿using System.Collections.Concurrent;
+﻿using Rms.Risk.Mango.Interfaces;
+using System.Collections.Concurrent;
 using System.Security.Claims;
 
 namespace Rms.Service.Bootstrap.Security;

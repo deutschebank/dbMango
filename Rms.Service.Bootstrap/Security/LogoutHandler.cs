@@ -19,6 +19,7 @@
 ﻿using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Options;
 using Microsoft.JSInterop;
+using Rms.Risk.Mango.Interfaces;
 
 namespace Rms.Service.Bootstrap.Security;
 

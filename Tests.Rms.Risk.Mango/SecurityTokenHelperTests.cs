@@ -16,10 +16,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-﻿using System.IdentityModel.Tokens.Jwt;
+﻿using Rms.Risk.Mango.Interfaces;
+using Rms.Service.Bootstrap.Security;
+using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
-using Rms.Service.Bootstrap.Security;
 
 namespace Tests.Rms.Risk.Mango;
 

@@ -129,7 +129,7 @@ public class Program
            .AddSingleton<IDocumentationService        , DocumentationService>()
            .AddSingleton<ICommandListService          , CommandListService>()
            .AddSingleton<IMongoCollectionStatsService , MongoCollectionStatsService>()
-           .AddScoped<IUserService                    , UserServiceProxy>()
+           .AddScoped<Rms.Risk.Mango.Interfaces.IUserService, UserServiceProxy>()
            .AddScoped<IUserSession                    , UserSession>()
            .AddScoped<IConnectedUser                  , ConnectedUser>()
            .AddScoped<IPatchService                   , PatchService>()

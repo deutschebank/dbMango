@@ -16,6 +16,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+using Rms.Risk.Mango.Interfaces;
 using Rms.Service.Bootstrap.Security;
 
 namespace Tests.Rms.Risk.Mango.Bootstrap;

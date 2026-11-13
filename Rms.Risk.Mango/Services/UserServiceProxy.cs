@@ -16,9 +16,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-﻿using System.Security.Claims;
-using Rms.Risk.Mango.Pivot.UI.Services;
+﻿using Rms.Risk.Mango.Interfaces;
 using Rms.Service.Bootstrap.Security;
+using System.Security.Claims;
 
 namespace Rms.Risk.Mango.Services
 {
@@ -29,7 +29,7 @@ namespace Rms.Risk.Mango.Services
             return _userService.GetUser();
         }
 
-        public bool            IsAuthenticated => _userService.IsAuthenticated;
+        public bool IsAuthenticated => _userService.IsAuthenticated;
 
         public string GetEmail()
         {
@@ -39,6 +39,11 @@ namespace Rms.Risk.Mango.Services
         public string? Get(string claimType)
         {
             return _userService.Get(claimType);
+        }
+
+        public Task<UserTokens?> GetTokens()
+        {
+            return _userService.GetTokens();
         }
     }
 }

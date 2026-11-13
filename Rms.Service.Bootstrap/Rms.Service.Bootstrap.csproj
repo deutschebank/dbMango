@@ -23,4 +23,8 @@
     <PackageReference Include="System.Security.Cryptography.Pkcs" />
     <PackageReference Include="Novell.Directory.Ldap.NETStandard" />
   </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Rms.Risk.Mango.Interfaces\Rms.Risk.Mango.Interfaces.csproj" />
+  </ItemGroup>
 </Project>

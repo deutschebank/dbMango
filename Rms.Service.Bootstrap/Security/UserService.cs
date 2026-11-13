@@ -18,6 +18,7 @@
  */
 ﻿using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Server.Circuits;
+using Rms.Risk.Mango.Interfaces;
 using System.Security.Claims;
 
 namespace Rms.Service.Bootstrap.Security;
@@ -26,7 +27,7 @@ namespace Rms.Service.Bootstrap.Security;
 /// Service class to provide currently logged user.
 /// For use within Blazor server-side web applications
 /// </summary>
-public class UserService
+public class UserService : IUserService
 {
     private readonly IServerSideTokenStore _tokenStore;
     private          ClaimsPrincipal       _currentUser = new(new ClaimsIdentity());

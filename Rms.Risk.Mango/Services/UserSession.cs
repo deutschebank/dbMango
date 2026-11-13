@@ -29,7 +29,7 @@ namespace Rms.Risk.Mango.Services;
 
 internal class UserSession : IUserSession
 {
-    public UserService User => _user;
+    public IUserService User => _user;
 
     public string? TaskNumber     { get; set; }
     public string? TaskCheckError { get; private set; }

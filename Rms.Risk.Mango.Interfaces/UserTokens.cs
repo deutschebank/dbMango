@@ -16,9 +16,10 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-﻿using System.IdentityModel.Tokens.Jwt;
 
-namespace Rms.Service.Bootstrap.Security;
+using Microsoft.IdentityModel.JsonWebTokens;
+
+namespace Rms.Risk.Mango.Interfaces;
 
 /// <summary>
 /// Currently logged in user OAuth2 user tokens
@@ -65,8 +66,8 @@ public class UserTokens
 
     private static DateTime GetExpiry( string token )
     {
-        var tokenHandler = new JwtSecurityTokenHandler();
-        var secToken     = tokenHandler.ReadToken(token);
+        var tokenHandler = new JsonWebTokenHandler();
+        var secToken = tokenHandler.ReadJsonWebToken(token);
         return DateTime.SpecifyKind( secToken.ValidTo, DateTimeKind.Utc );
     }
 
