@@ -39,10 +39,15 @@ public class MongoDbDataSource : IPivotTableDataSource, IPivotTableDataSourceMet
     private static readonly ILog _log = LogManager.GetLogger(MethodBase.GetCurrentMethod()!.DeclaringType!);
 
     // ReSharper disable InconsistentNaming
+    /// <summary>Lifetime of cached pivot results in hours.</summary>
     public static int      PivotCacheTTLHours   = 1;
+    /// <summary>Lifetime of cached collection metadata.</summary>
     public static TimeSpan MetaCacheTTL         = TimeSpan.FromMinutes(30);
+    /// <summary>Maximum number of rows returned by a pivot.</summary>
     public static int      PivotMaxReturnedRows = 500_000;
+    /// <summary>Display prefix used for the MongoDB source.</summary>
     public static string   SourcePrefix         = "Forge";
+    /// <summary>Collection used to cache pivot results.</summary>
     public static string   CacheCollectionName  = "dbMango-Pivot-Cache";
     // ReSharper restore InconsistentNaming
 
@@ -82,10 +87,12 @@ public class MongoDbDataSource : IPivotTableDataSource, IPivotTableDataSourceMet
 
     public string SourceId => _config!.GetKey(_databaseInstance);
     public string Prefix => SourcePrefix;
+    /// <inheritdoc />
     public override string ToString() => SourceId;
 
     private readonly ConcurrentDictionary<string, FieldMapping> _fieldMap  = new();
 
+    /// <summary>Creates a MongoDB data source for the configured instance.</summary>
     public MongoDbDataSource(MongoDbConfigRecord config, MongoDbSettings settings, string? databaseInstance)
     {
         _config                = config;
@@ -195,6 +202,7 @@ public class MongoDbDataSource : IPivotTableDataSource, IPivotTableDataSourceMet
         return false;
     }
 
+    /// <summary>Stores the current field mapping in the collection metadata cache.</summary>
     public async Task CacheFieldMappingAsync(string collectionName, CancellationToken token = default)
     {
         var doc = _fieldMap[collectionName].Data.Clone();
@@ -371,6 +379,7 @@ public class MongoDbDataSource : IPivotTableDataSource, IPivotTableDataSourceMet
         }
     }
 
+    /// <summary>Adds mappings for supported fields discovered recursively in a document.</summary>
     public void UpdateMissingFieldMappings(
         string                                     collectionName, 
         BsonDocument                               doc, 
@@ -420,6 +429,7 @@ public class MongoDbDataSource : IPivotTableDataSource, IPivotTableDataSourceMet
         }
     }
 
+    /// <summary>Adds a mapping for a previously unseen field unless it is hidden.</summary>
     public void UpdateMappingIfFieldIsMissing(
         string                                     collectionName,
         string                                     name,
@@ -532,11 +542,13 @@ public class MongoDbDataSource : IPivotTableDataSource, IPivotTableDataSourceMet
         .ToArray();
     }
 
+    /// <summary>Gets the currently loaded field mapping, or an empty unmapped mapping.</summary>
     public FieldMapping GetFieldMapping(string collectionName) =>
         !_fieldMap.TryGetValue(collectionName, out var fields) 
             ? new(false) 
             : fields;
 
+    /// <summary>Loads the collection mapping when necessary and returns it.</summary>
     public async Task<FieldMapping> GetFieldMapping(string collectionName, CancellationToken token)
     {
         if ( !_fieldMap.TryGetValue(collectionName, out var fields))
@@ -844,6 +856,7 @@ public class MongoDbDataSource : IPivotTableDataSource, IPivotTableDataSourceMet
         }
     }
 
+    /// <summary>Attempts to retrieve a cached pivot result for the generated query.</summary>
     public async Task<ArrayBasedPivotData?> GetCachedResultAsync(string collectionName,  PivotDefinition def, FilterExpressionTree.ExpressionGroup? extraFilter, Func<string, PivotDefinition, FilterExpressionTree.ExpressionGroup?, string> getQueryText, CancellationToken token = default )
     {
         if ( _config.DisableDbMangoCollections )
@@ -878,6 +891,7 @@ public class MongoDbDataSource : IPivotTableDataSource, IPivotTableDataSourceMet
         return name;
     }
 
+    /// <summary>Stores an eligible pivot result in the MongoDB cache.</summary>
     public async Task CacheResultsAsync(string collectionName, ArrayBasedPivotData data, PivotDefinition def, FilterExpressionTree.ExpressionGroup? extraFilter, Func<string, PivotDefinition, FilterExpressionTree.ExpressionGroup?, string> getQueryText, CancellationToken token = default )
     {
         if ( _config.DisableDbMangoCollections )
@@ -1055,6 +1069,7 @@ public class MongoDbDataSource : IPivotTableDataSource, IPivotTableDataSourceMet
         return pd;
     }
 
+    /// <summary>Enumerates documents from each batch of a MongoDB cursor.</summary>
     public static async IAsyncEnumerable<T> ToAsyncEnumerable<T>(IAsyncCursor<T> asyncCursor)
     {
         while (await asyncCursor.MoveNextAsync())
@@ -1089,6 +1104,7 @@ public class MongoDbDataSource : IPivotTableDataSource, IPivotTableDataSourceMet
         return pd;
     }
 
+    /// <summary>Converts a stream of BSON documents into pivot rows and optionally retains the documents.</summary>
     public static async Task<(ArrayBasedPivotData, List<BsonDocument>)> FetchPivotData(
         string                                     collectionName,
         string                                     pivotName,
