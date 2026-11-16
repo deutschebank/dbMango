@@ -21,7 +21,7 @@ using Rms.Risk.Mango.Components.Commands;
 namespace Tests.Rms.Risk.Mango.Commands;
 
 [TestFixture]
-public class MongoCommandAttributeTests
+internal class MongoCommandAttributeTests
 {
     [Test]
     public void Constructor_ExposesCommandMetadata()

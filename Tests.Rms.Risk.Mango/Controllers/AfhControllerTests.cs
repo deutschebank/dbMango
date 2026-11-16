@@ -25,7 +25,7 @@ using Rms.Risk.Mango.Controllers;
 namespace Tests.Rms.Risk.Mango.Controllers;
 
 [TestFixture]
-public class AfhControllerTests
+internal class AfhControllerTests
 {
     [Test]
     public async Task FromScriptToJson_ReturnsBadRequestForInvalidScript()

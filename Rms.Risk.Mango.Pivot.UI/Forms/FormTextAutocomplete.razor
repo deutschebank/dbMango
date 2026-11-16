@@ -166,8 +166,6 @@
 
         ShowDropdown = false;  
         ShowDropdownChanged.InvokeAsync(ShowDropdown);
-
-        StateHasChanged();
     }
 
     private readonly string          _id = $"h{Random.Shared.Next():X8}";

@@ -25,32 +25,85 @@ using Rms.Risk.Mango.Services.Security;
 
 namespace Rms.Risk.Mango.Services;
 
-public enum HealthState { Healthy, Warning, Critical, Unknown }
+/// <summary>Overall health classification reported by a probe.</summary>
+public enum HealthState
+{
+    /// <summary>The component is healthy.</summary>
+    Healthy,
+    /// <summary>The component requires attention.</summary>
+    Warning,
+    /// <summary>The component is in a critical state.</summary>
+    Critical,
+    /// <summary>Health could not be determined.</summary>
+    Unknown
+}
 
+/// <summary>Health of an individual replica-set member.</summary>
+/// <param name="Name">Member name.</param>
+/// <param name="Role">Reported member role.</param>
+/// <param name="State">Health classification.</param>
+/// <param name="Detail">Explanation of the classification.</param>
 public sealed record HealthMember(string Name, string Role, HealthState State, string Detail);
+/// <summary>Health of a replica set and its members.</summary>
+/// <param name="Name">Replica-set name.</param>
+/// <param name="State">Health classification.</param>
+/// <param name="Members">Reported member health.</param>
+/// <param name="Detail">Explanation of the classification.</param>
 public sealed record HealthReplica(string Name, HealthState State, IReadOnlyList<HealthMember> Members, string Detail);
+/// <summary>Health of a shard and its replica set, when available.</summary>
+/// <param name="Name">Shard name.</param>
+/// <param name="State">Health classification.</param>
+/// <param name="Replica">Replica-set health, if available.</param>
+/// <param name="Detail">Explanation of the classification.</param>
 public sealed record HealthShard(string Name, HealthState State, HealthReplica? Replica, string Detail);
 
+/// <summary>Storage and index usage for a database or shard.</summary>
+/// <param name="Name">Database or shard label.</param>
+/// <param name="StorageBytes">Allocated collection storage in bytes.</param>
+/// <param name="FreeStorageBytes">Reusable collection storage in bytes, if reported.</param>
+/// <param name="IndexBytes">Allocated index storage in bytes.</param>
+/// <param name="FreeIndexBytes">Reusable index storage in bytes, if reported.</param>
 public sealed record HealthStorageSlice(string Name, double StorageBytes, double? FreeStorageBytes, double IndexBytes, double? FreeIndexBytes)
 {
+    /// <summary>Gets allocated collection storage less reported reusable storage.</summary>
     public double UsedStorageBytes => Math.Max(0, StorageBytes - Math.Clamp(FreeStorageBytes ?? 0, 0, StorageBytes));
+    /// <summary>Gets allocated index storage less reported reusable storage.</summary>
     public double UsedIndexBytes => Math.Max(0, IndexBytes - Math.Clamp(FreeIndexBytes ?? 0, 0, IndexBytes));
 }
 
+/// <summary>Database counts and storage statistics.</summary>
+/// <param name="Collections">Number of collections.</param>
+/// <param name="Objects">Number of documents.</param>
+/// <param name="Indexes">Number of indexes.</param>
+/// <param name="DataBytes">Uncompressed document data size in bytes.</param>
+/// <param name="StorageBytes">Allocated collection storage in bytes.</param>
+/// <param name="IndexBytes">Allocated index storage in bytes.</param>
 public sealed record HealthDatabaseMetrics(long Collections, long Objects, long Indexes, double DataBytes, double StorageBytes, double IndexBytes)
 {
+    /// <summary>Gets the number of views.</summary>
     public long Views { get; init; }
+    /// <summary>Gets the average document size in bytes.</summary>
     public double AverageObjectBytes { get; init; }
+    /// <summary>Gets reported reusable collection storage in bytes.</summary>
     public double FreeStorageBytes { get; init; }
+    /// <summary>Gets reported reusable index storage in bytes.</summary>
     public double FreeIndexBytes { get; init; }
+    /// <summary>Gets whether reusable collection storage was reported.</summary>
     public bool FreeStorageReported { get; init; }
+    /// <summary>Gets whether reusable index storage was reported.</summary>
     public bool FreeIndexReported { get; init; }
+    /// <summary>Gets total storage and index bytes.</summary>
     public double TotalBytes { get; init; }
+    /// <summary>Gets the reported file size in bytes, if available.</summary>
     public double? FileBytes { get; init; }
+    /// <summary>Gets used filesystem space in bytes, if available.</summary>
     public double? FileSystemUsedBytes { get; init; }
+    /// <summary>Gets total filesystem space in bytes, if available.</summary>
     public double? FileSystemTotalBytes { get; init; }
+    /// <summary>Gets whether collection counts were aggregated from shard results.</summary>
     public bool CountsFromShards { get; init; }
 
+    /// <summary>Extracts database metrics from a MongoDB database statistics response.</summary>
     public static HealthDatabaseMetrics FromBson(BsonDocument result)
     {
         var shards = result.TryGetValue("raw", out var raw) && raw.IsBsonDocument
@@ -106,19 +159,35 @@ public sealed record HealthDatabaseMetrics(long Collections, long Objects, long 
         ? value.ToDouble() : null;
 }
 
+/// <summary>Instance-level metrics extracted from server status.</summary>
+/// <param name="Version">Server version.</param>
+/// <param name="UptimeSeconds">Server uptime in seconds.</param>
+/// <param name="Connections">Current connections.</param>
+/// <param name="AvailableConnections">Available connections.</param>
 public sealed record HealthInstanceMetrics(string Version, long UptimeSeconds, long Connections, long AvailableConnections)
 {
+    /// <summary>Gets the total number of connections created, if reported.</summary>
     public long? TotalConnections { get; init; }
+    /// <summary>Gets the received network bytes, if reported.</summary>
     public long? BytesIn { get; init; }
+    /// <summary>Gets the sent network bytes, if reported.</summary>
     public long? BytesOut { get; init; }
+    /// <summary>Gets the network request count, if reported.</summary>
     public long? Requests { get; init; }
+    /// <summary>Gets resident memory in MiB, if reported.</summary>
     public long? ResidentMemoryMiB { get; init; }
+    /// <summary>Gets the insert operation count, if reported.</summary>
     public long? InsertOps { get; init; }
+    /// <summary>Gets the query operation count, if reported.</summary>
     public long? QueryOps { get; init; }
+    /// <summary>Gets the update operation count, if reported.</summary>
     public long? UpdateOps { get; init; }
+    /// <summary>Gets the delete operation count, if reported.</summary>
     public long? DeleteOps { get; init; }
+    /// <summary>Gets the command operation count, if reported.</summary>
     public long? CommandOps { get; init; }
 
+    /// <summary>Extracts instance metrics from a MongoDB server status response.</summary>
     public static HealthInstanceMetrics FromBson(BsonDocument result)
     {
         static BsonDocument Section(BsonDocument doc, string key) =>
@@ -152,34 +221,61 @@ public sealed record HealthInstanceMetrics(string Version, long UptimeSeconds, l
     }
 }
 
+/// <summary>Captures permissions, statistics and topology health from one probe.</summary>
 public sealed class HealthSnapshot
 {
+    /// <summary>Gets the UTC time at which the snapshot was created.</summary>
     public DateTime CheckedAtUtc { get; init; } = DateTime.UtcNow;
+    /// <summary>Gets whether the user can read the database.</summary>
     public bool CanRead { get; init; }
+    /// <summary>Gets whether the user can write to the database.</summary>
     public bool CanWrite { get; init; }
+    /// <summary>Gets whether the user can view topology information.</summary>
     public bool CanViewTopology { get; init; }
+    /// <summary>Gets or sets the reported feature compatibility version.</summary>
     public string? FeatureCompatibilityVersion { get; set; }
+    /// <summary>Gets or sets the feature compatibility probe error, if any.</summary>
     public string? FeatureCompatibilityError { get; set; }
+    /// <summary>Gets or sets the separately queried server version, if available.</summary>
     public string? ServerVersion { get; set; }
+    /// <summary>Gets or sets the server version probe error, if any.</summary>
     public string? ServerVersionError { get; set; }
+    /// <summary>Gets or sets the detected deployment type.</summary>
     public string Deployment { get; set; } = "Unknown";
+    /// <summary>Gets or sets the topology health classification.</summary>
     public HealthState TopologyState { get; set; } = HealthState.Unknown;
+    /// <summary>Gets or sets the explanation of topology health.</summary>
     public string TopologyDetail { get; set; } = "Topology could not be checked.";
+    /// <summary>Gets or sets the database statistics probe error, if any.</summary>
     public string? DatabaseError { get; set; }
+    /// <summary>Gets or sets the instance statistics probe error, if any.</summary>
     public string? InstanceError { get; set; }
+    /// <summary>Gets or sets the raw database statistics response.</summary>
     public BsonDocument? DatabaseStats { get; set; }
+    /// <summary>Gets or sets the raw server status response.</summary>
     public BsonDocument? ServerStatus { get; set; }
+    /// <summary>Gets or sets whether the topology endpoint responded successfully.</summary>
     public bool RouterResponding { get; set; }
+    /// <summary>Gets whether at least one monitored endpoint responded.</summary>
     public bool EndpointResponding => DatabaseStats is not null || ServerStatus is not null || RouterResponding;
+    /// <summary>Gets database metrics when statistics are available.</summary>
     public HealthDatabaseMetrics? DatabaseMetrics => DatabaseStats is null ? null : HealthDatabaseMetrics.FromBson(DatabaseStats);
+    /// <summary>Gets storage metrics per shard or for the selected database.</summary>
     public IReadOnlyList<HealthStorageSlice> StorageBreakdown => DatabaseStats is null ? [] : HealthDatabaseMetrics.StorageFromBson(DatabaseStats);
+    /// <summary>Gets instance metrics when server status is available.</summary>
     public HealthInstanceMetrics? InstanceMetrics => ServerStatus is null ? null : HealthInstanceMetrics.FromBson(ServerStatus);
+    /// <summary>Gets the health results for discovered shards.</summary>
     public List<HealthShard> Shards { get; } = [];
+    /// <summary>Gets or sets replica-set health for a non-sharded deployment.</summary>
     public HealthReplica? Replica { get; set; }
 }
 
+/// <summary>Collects database, instance and topology health subject to user permissions.</summary>
+/// <param name="session">The session used to access MongoDB.</param>
+/// <param name="authorization">The authorization service used to check access.</param>
 public sealed class HealthProbe(IUserSession session, IAuthorizationService authorization)
 {
+    /// <summary>Checks health for a database and instance, requiring read access.</summary>
     public async Task<HealthSnapshot> CheckAsync(string database, string instance, CancellationToken token)
     {
         if (!await session.CanAccess(authorization, DatabaseAccessPolicyExtensions.ReadAccessPolicy, database))

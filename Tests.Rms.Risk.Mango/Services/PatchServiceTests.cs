@@ -23,7 +23,7 @@ using Rms.Risk.Mango.Services.Context;
 namespace Tests.Rms.Risk.Mango.Services;
 
 [TestFixture]
-public class PatchServiceTests
+internal class PatchServiceTests
 {
     private PatchService _service = null!;
 

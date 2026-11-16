@@ -435,7 +435,19 @@
             url += $"/{DatabaseInstance}";
         url += $"/{SelectedCollection}";
 
-        JsRuntime.InvokeAsync<string>("DashboardUtils.ChangeUrl", url);
+        _ = ChangeUrlAsync();
+
+        async Task ChangeUrlAsync()
+        {
+            try
+            {
+                await JsRuntime.InvokeVoidAsync("DashboardUtils.ChangeUrl", url);
+            }
+            catch (Exception)
+            {
+                // URL synchronization is best effort.
+            }
+        }
     }
 
     private async Task AddStageAfter(int i)
@@ -479,7 +491,14 @@
     {
         var text = GetCombinedPipelineText();
 
-        await JsRuntime.InvokeVoidAsync("DashboardUtils.CopyToClipboard", text);
+        try
+        {
+            await JsRuntime.InvokeVoidAsync("DashboardUtils.CopyToClipboard", text);
+        }
+        catch (JSException ex)
+        {
+            await Display(ex);
+        }
     }
 
     private async Task Paste()

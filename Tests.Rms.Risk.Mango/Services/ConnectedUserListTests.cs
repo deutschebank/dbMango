@@ -19,7 +19,7 @@
 namespace Tests.Rms.Risk.Mango.Services;
 
 [TestFixture]
-public class ConnectedUserListTests
+internal class ConnectedUserListTests
 {
     [Test]
     public void Add_AddsUserToSnapshot()

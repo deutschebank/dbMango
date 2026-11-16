@@ -19,23 +19,31 @@
 
 namespace Rms.Risk.Mango.Language.Ast;
 
+/// <summary>Represents a unary operation on an expression.</summary>
 public class AstExpressionUnary : AstExpression
 {
+    /// <summary>Supported unary operations.</summary>
     public enum OperationType
     {
+        /// <summary>Logical negation.</summary>
         NOT,
+        /// <summary>Arithmetic negation.</summary>
         MINUS,
+        /// <summary>Unary plus.</summary>
         PLUS
     
     }
 
+   /// <summary>Creates a unary operation and its operand.</summary>
    public AstExpressionUnary(OperationType op, AstExpression arg1)
     {
         Operator = op;
         Add(arg1);
     }
 
+    /// <summary>Gets the unary operation.</summary>
     public OperationType Operator { get; }
+    /// <summary>Gets the AFH spelling of the operation.</summary>
     public string OperatorStr => Operator switch
     {
         OperationType.NOT => "NOT",
@@ -44,8 +52,10 @@ public class AstExpressionUnary : AstExpression
         _ => throw new($"Invalid operator '{Operator}'")
     };
 
+    /// <summary>Gets the operand.</summary>
     public AstExpression Arg1 => Children.OfType<AstExpression>().First();
 
+    /// <inheritdoc />
     public override void Append(StringBuilder sb, int indent)
     {
         switch (Operator)
@@ -63,6 +73,7 @@ public class AstExpressionUnary : AstExpression
         Arg1.Append(sb, indent);
     }
 
+    /// <inheritdoc />
     public override JsonNode? AsJson()
     {
         switch (Operator)

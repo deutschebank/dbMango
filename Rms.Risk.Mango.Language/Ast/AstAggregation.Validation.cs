@@ -20,6 +20,7 @@ namespace Rms.Risk.Mango.Language.Ast;
 
 public partial class AstAggregation
 {
+    /// <summary>Validates stage placement and execution restrictions, optionally permitting writes and change streams.</summary>
     public void ValidateForExecution(bool allowWrites = false, bool allowChangeStreams = false)
     {
         ValidatePipeline(AsJson()!.AsArray(), null);

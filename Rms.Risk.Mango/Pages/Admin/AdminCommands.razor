@@ -2,6 +2,7 @@
 @page "/admin/commands/{DatabaseStr}/{CollectionStr}"
 @page "/admin/commands/{DatabaseStr}/{DatabaseInstanceStr}/{CollectionStr}"
 @attribute [Authorize]
+@implements IDisposable
 
 @using System.Reflection
 @using Rms.Risk.Mango.Components.Commands
@@ -101,7 +102,7 @@
 
     </EditForm>
 
-    <TabControl Class="row flex-stack-horizontal px-3" Vertical="true" @bind-ActivePage="SelectedCommand" TabGroupClass="tab-group" PersistAllTabs="true">
+    <TabControl @key="_authorizationVersion" Class="row flex-stack-horizontal px-3" Vertical="true" @bind-ActivePage="SelectedCommand" TabGroupClass="tab-group" PersistAllTabs="true">
         @foreach (var (group, controls) in _userAvailableCommands)
         {
             <TabPage Text="@group" IsSelectable="false"/>
@@ -200,7 +201,7 @@
     private string Error   { get; set; } = "";
     private bool   IsReady { get; set; }
 
-    private bool IsReadyToRun => IsReady && CanExecute && !string.IsNullOrWhiteSpace(CommandJson);
+    private bool IsReadyToRun => IsReady && IsCommandAuthorized && CanExecute && !string.IsNullOrWhiteSpace(CommandJson);
 
     private EditContext? _editContext;
     private EditContext  EditContext => _editContext!;
@@ -221,6 +222,16 @@
     private bool _isWrite;
     private bool _isRead;
     private bool _isAdmin;
+    private long _authorizationVersion;
+    private bool _disposed;
+
+    private bool IsCommandAuthorized => CommandType switch
+    {
+        CmdType.Read => _isRead,
+        CmdType.Write => _isWrite,
+        CmdType.Admin => _isAdmin,
+        _ => false
+    };
 
     private string                      Shard  { get; set; } = "";
     private IReadOnlyCollection<string> Shards => _shardConnectionStrings.Keys.OrderBy(x => x).ToList();
@@ -252,6 +263,7 @@
 
     protected override void OnInitialized()
     {
+        AuthProvider.AuthenticationStateChanged += AuthenticationStateChanged;
         _editContext  = new(this);
 
         _commandParams = new(
@@ -289,8 +301,8 @@
             SelectedCollection = CollectionStr;
 
         SyncUrl();
-        await Authorize();
-        SelectAvailableCommands();
+        await RefreshAuthorization(AuthProvider.GetAuthenticationStateAsync(),
+            Interlocked.Increment(ref _authorizationVersion));
 
         _ = Task.Run(async () =>
         {
@@ -330,9 +342,32 @@
            .ToList();
     }
 
-    private async Task Authorize()
+    private void AuthenticationStateChanged(Task<AuthenticationState> state)
     {
-        var user = (await AuthProvider.GetAuthenticationStateAsync()).User;
+        var version = Interlocked.Increment(ref _authorizationVersion);
+        _ = InvokeAsync(async () =>
+        {
+            try
+            {
+                await RefreshAuthorization(state, version);
+            }
+            catch (Exception ex)
+            {
+                await DispatchExceptionAsync(ex);
+            }
+        });
+    }
+
+    private async Task RefreshAuthorization(Task<AuthenticationState> state, long version)
+    {
+        if (_disposed || version != Interlocked.Read(ref _authorizationVersion))
+            return;
+
+        _isRead = _isWrite = _isAdmin = false;
+        SelectAvailableCommands();
+        StateHasChanged();
+
+        var user = (await state).User;
 
         var readTask  = AuthService.AuthorizeAsync(user, UserSession.Database, "ReadAccess");
         var writeTask = AuthService.AuthorizeAsync(user, UserSession.Database, "WriteAccess");
@@ -340,9 +375,24 @@
 
         var results = await Task.WhenAll(readTask, writeTask, adminTask);
 
+        if (_disposed || version != Interlocked.Read(ref _authorizationVersion))
+            return;
+
         _isRead  = results[0].Succeeded;
         _isWrite = results[1].Succeeded;
         _isAdmin = results[2].Succeeded;
+        SelectAvailableCommands();
+        var commands = _userAvailableCommands.SelectMany(group => group.Controls).ToList();
+        if (commands.Count > 0 && commands.All(command => command.Name != SelectedCommand))
+            SelectedCommand = commands[0].Name;
+        StateHasChanged();
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        AuthProvider.AuthenticationStateChanged -= AuthenticationStateChanged;
+        Interlocked.Increment(ref _authorizationVersion);
     }
 
     private async Task LoadCollections()
@@ -398,7 +448,19 @@
             url += $"/{DatabaseInstance}";
         url += $"/{SelectedCollection}";
 
-        JsRuntime.InvokeAsync<string>("DashboardUtils.ChangeUrl", url);
+        _ = ChangeUrlAsync();
+
+        async Task ChangeUrlAsync()
+        {
+            try
+            {
+                await JsRuntime.InvokeVoidAsync("DashboardUtils.ChangeUrl", url);
+            }
+            catch (Exception)
+            {
+                // URL synchronization is best effort.
+            }
+        }
     }
 
     private Task<string?> CanExecuteCommand()
@@ -408,7 +470,7 @@
     private async Task Execute()
     {
         Error = "";
-        if (string.IsNullOrWhiteSpace(CommandJson))
+        if (!IsCommandAuthorized || string.IsNullOrWhiteSpace(CommandJson))
             return;
 
         if (NeedConfirmation)
@@ -419,7 +481,7 @@
         }
 
         var ticket =  CommandType == CmdType.Read ? "N/A" : await CanExecuteCommand();
-        if (string.IsNullOrWhiteSpace(ticket))
+        if (string.IsNullOrWhiteSpace(ticket) || !IsCommandAuthorized)
             return;
 
         var cts = new CancellationTokenSource(TimeSpan.FromSeconds(int.Parse(Timeout)));

@@ -80,10 +80,15 @@ public class LdapSettings
     /// </summary>
     public string Url { get; set; } = "";
 
+    /// <summary>LDAP bind user name.</summary>
     public string                     Username         { get; set; } = "";
+    /// <summary>LDAP bind password.</summary>
     public string                     Password         { get; set; } = "";
+    /// <summary>Base distinguished name used for directory searches.</summary>
     public string                     EntryPoint       { get; set; } = "";
+    /// <summary>Maps application roles to directory groups.</summary>
     public Dictionary<string, string> RoleGroupMapping { get; set; } = new();
+    /// <summary>Regular expressions identifying accounts excluded from group expansion.</summary>
     public string[]                   IgnoreAccounts   { get; set; } = [];
 }
 

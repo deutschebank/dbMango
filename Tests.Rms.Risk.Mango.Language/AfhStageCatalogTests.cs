@@ -21,7 +21,7 @@ using Rms.Risk.Mango.Language.AfhEditorAnalysis;
 namespace Tests.Rms.Risk.Mango.Language;
 
 [TestFixture]
-public class AfhStageCatalogTests
+internal class AfhStageCatalogTests
 {
     [Test]
     public void CatalogContainsMetadataForEverySupportedStage()

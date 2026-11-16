@@ -18,21 +18,30 @@
  */
 namespace Rms.Risk.Mango.Language.Ast;
 
+/// <summary>Represents a stage that expands an array into separate documents.</summary>
 public class AstStageUnwind : AstStage  
 {
+    /// <inheritdoc />
     protected override bool RejectOptionCollisions => UseStringBody;
+    /// <summary>Creates an unwind stage with an initially empty field name.</summary>
     public AstStageUnwind() {}
+    /// <summary>Creates an unwind stage for a field, optionally recording the array index.</summary>
     public AstStageUnwind(string fieldName, string? indexName = null)
     {
         Name = fieldName;
         Index = indexName!;
     }
 
+    /// <summary>Gets the normalized array field name.</summary>
     public string Name { get; internal set { field = PreprocessFieldName(value); }} = "";
+    /// <summary>Gets the optional output field for the array index.</summary>
     public string? Index { get; internal set { field = PreprocessFieldName(value); }}
+    /// <summary>Gets whether documents with null or empty arrays are preserved, if specified.</summary>
     public bool? PreserveNullAndEmptyArrays { get; internal set; }
+    /// <summary>Gets whether to emit the string form of the unwind stage.</summary>
     public bool UseStringBody { get; internal set; }
 
+    /// <inheritdoc />
     public override void Append(StringBuilder sb, int indent)
     {
         sb.Append($"{Spaces(indent)}UNWIND ");
@@ -49,6 +58,7 @@ public class AstStageUnwind : AstStage
         sb.AppendLine();
     }
 
+    /// <inheritdoc />
     public override JsonNode? AsJson()
     {
         if (UseStringBody)

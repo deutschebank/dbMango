@@ -21,7 +21,7 @@ using Rms.Risk.Mango.Pivot.Core;
 namespace Tests.Rms.Risk.Mango.PivotCore;
 
 [TestFixture]
-public class ArrayBasedPivotDataTests
+internal class ArrayBasedPivotDataTests
 {
     [Test]
     public void AddAndGet_StoresValuesByColumnAndRow()

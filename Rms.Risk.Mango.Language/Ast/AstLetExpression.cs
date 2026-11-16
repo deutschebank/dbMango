@@ -18,8 +18,10 @@
  */
 namespace Rms.Risk.Mango.Language.Ast;
 
+/// <summary>Represents an expression assigned to an optional target name.</summary>
 public class AstLetExpression : AstLet
 {          
+    /// <summary>Creates an assignment from an expression and optional target name.</summary>
     public AstLetExpression(AstExpression expression, string? name = null)
     {
         Add(expression);
@@ -31,8 +33,10 @@ public class AstLetExpression : AstLet
         }
     }
 
+    /// <summary>Gets the assigned expression.</summary>
     public AstExpression Expression => Children.OfType<AstExpression>().First();
 
+    /// <inheritdoc />
     public override void Append(StringBuilder sb, int indent)
     {
         sb.Append(Spaces(indent));
@@ -45,6 +49,7 @@ public class AstLetExpression : AstLet
         }
     }
 
+    /// <inheritdoc />
     public override void AddToJson(JsonObject res, bool simplifyTargetNames = false)
     {
         if ( !string.IsNullOrWhiteSpace(Name) )
@@ -59,6 +64,7 @@ public class AstLetExpression : AstLet
         }
     }
 
+    /// <inheritdoc />
     public override void AddToJson(JsonArray res, bool simplifyTargetNames = false)
     {
         if ( !string.IsNullOrWhiteSpace(Name) )

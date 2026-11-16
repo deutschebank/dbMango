@@ -18,10 +18,13 @@
  */
 namespace Rms.Risk.Mango.Language.Ast;
 
+/// <summary>AFH facet stage containing named sub-pipelines.</summary>
 public class AstStageFacet : AstStage
 {
+    /// <summary>Named child pipelines in this facet.</summary>
     public IReadOnlyList<AstNamedPipeline> Pipelines => Children.OfType<AstNamedPipeline>().ToList();
 
+    /// <inheritdoc />
     public override void Append(StringBuilder sb, int indent)
     {
         sb.AppendLine($"{Spaces(indent)}FACET");
@@ -39,6 +42,7 @@ public class AstStageFacet : AstStage
         sb.AppendLine();
     }    
 
+    /// <inheritdoc />
     public override JsonNode? AsJson()
     {
         var stage = new JsonObject

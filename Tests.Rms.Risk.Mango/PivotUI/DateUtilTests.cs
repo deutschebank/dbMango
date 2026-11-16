@@ -21,7 +21,7 @@ using Rms.Risk.Mango.Pivot.UI.Services;
 namespace Tests.Rms.Risk.Mango.PivotUI;
 
 [TestFixture]
-public class DateUtilTests
+internal class DateUtilTests
 {
     [Test]
     public void DateToIntDate_UsesYearMonthDay()

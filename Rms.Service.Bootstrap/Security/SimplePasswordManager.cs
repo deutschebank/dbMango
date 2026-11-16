@@ -22,6 +22,7 @@ using System.Security.Cryptography.X509Certificates;
 
 namespace Rms.Service.Bootstrap.Security;
 
+/// <summary>Protects secrets and content with a configured certificate.</summary>
 public class SimplePasswordManager : IPasswordManager
 {
     private readonly string            _decryptionKeyFileName;
@@ -58,6 +59,11 @@ public class SimplePasswordManager : IPasswordManager
         LoadPrivateKey();
     }
 
+    /// <summary>Creates a password manager using the specified key file and password.</summary>
+    /// <param name="decryptionKeyFileName">The PKCS#12 key file.</param>
+    /// <param name="decryptionKeyPassword">The key file password.</param>
+    /// <param name="logger">The logger for key loading and encryption operations.</param>
+    /// <param name="allowClearText">Whether to permit the clear-text fallback if encryption fails.</param>
     public SimplePasswordManager(string                         decryptionKeyFileName, 
                                  string                         decryptionKeyPassword, 
                                  ILogger<SimplePasswordManager> logger,
@@ -72,6 +78,7 @@ public class SimplePasswordManager : IPasswordManager
         LoadPrivateKey();
     }
 
+    /// <inheritdoc />
     public bool Enabled => !string.IsNullOrWhiteSpace(_decryptionKeyFileName);
 
     private void LoadPrivateKey()
@@ -165,6 +172,7 @@ public class SimplePasswordManager : IPasswordManager
         }
     }
 
+    /// <inheritdoc />
     public string DecryptPassword(string encryptedPassword) => WithRetry(() =>
     {
         if (!Enabled)
@@ -181,6 +189,7 @@ public class SimplePasswordManager : IPasswordManager
         }
     });
 
+    /// <inheritdoc />
     public string EncryptPassword(string clearTextPassword) => WithRetry(() =>
     {
         if (!Enabled)
@@ -197,6 +206,7 @@ public class SimplePasswordManager : IPasswordManager
         }
     });
 
+    /// <inheritdoc />
     public string DecryptFileContents(string encryptedFileContents)      => WithRetry(() =>
     {
         if (!Enabled)
@@ -205,6 +215,7 @@ public class SimplePasswordManager : IPasswordManager
                                                     _cert ?? throw new InvalidOperationException());
     });
 
+    /// <inheritdoc />
     public string EncryptFileContents( string clearTextFileContents )    => WithRetry(() =>
     {
         if (!Enabled)
@@ -213,12 +224,14 @@ public class SimplePasswordManager : IPasswordManager
                                                     _cert ?? throw new InvalidOperationException());
     });
 
+    /// <inheritdoc />
     public string EncryptBinaryFileContents( byte[] binaryFileContents ) => WithRetry(() =>
     {
         if (!Enabled)
             return Convert.ToBase64String(binaryFileContents);
         return InternalPasswordManager.Pkcs7Encrypt(binaryFileContents, _cert ?? throw new InvalidOperationException());
     });
+    /// <inheritdoc />
     public byte [] DecryptBinaryFileContents( string contents )          => WithRetry(() =>
     {
         if (!Enabled)

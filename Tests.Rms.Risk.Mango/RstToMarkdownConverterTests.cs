@@ -19,7 +19,7 @@
 namespace Tests.Rms.Risk.Mango;
 
 [TestFixture]
-public class RstToMarkdownConverterTests
+internal class RstToMarkdownConverterTests
 {
     private RstToMarkdownConverter _converter = null!;
 

@@ -19,7 +19,7 @@
 namespace Tests.Rms.Risk.Mango.Language;
 
 [TestFixture]
-public class NewStageValidationTests
+internal class NewStageValidationTests
 {
     [TestCase("LIMIT 0")]
     [TestCase("LIMIT -1")]

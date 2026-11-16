@@ -2,6 +2,7 @@
 @using System.Text.Json
 
 @inject IJSRuntime JsRuntime
+@inject Microsoft.Extensions.Logging.ILogger<TableControl> Logger
 
 @*
  *                                dbMango
@@ -918,7 +919,7 @@
                 str.AppendLine();
             }
 
-            await JsRuntime.InvokeVoidAsync("DashboardUtils.CopyToClipboard", str.ToString());
+            await CopyToClipboard(str.ToString());
             return;
         }
 
@@ -936,6 +937,19 @@
             str.AppendLine();
         }
 
-        await JsRuntime.InvokeVoidAsync("DashboardUtils.CopyToClipboard", str.ToString());
+        await CopyToClipboard(str.ToString());
+    }
+
+    private async Task CopyToClipboard(string text)
+    {
+        try
+        {
+            await JsRuntime.InvokeVoidAsync("DashboardUtils.CopyToClipboard", text);
+        }
+        catch (JSException ex)
+        {
+            Logger.LogError(ex, "Unable to copy the table to the clipboard");
+            throw;
+        }
     }
 }

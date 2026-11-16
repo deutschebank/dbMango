@@ -19,7 +19,7 @@
 namespace Tests.Rms.Risk.Mango.Language;
 
 [TestFixture]
-public class AggregationFunctionArgumentTests
+internal class AggregationFunctionArgumentTests
 {
     [TestCase("""{ "$sum": { "$ifNull": ["$amount", 0.0] } }""", "sum( ifNull(")]
     [TestCase("""{ "$sum": { "$add": ["$first", "$second", "$third"] } }""", "sum(")]

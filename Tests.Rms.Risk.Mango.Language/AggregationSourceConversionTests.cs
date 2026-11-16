@@ -19,7 +19,7 @@
 namespace Tests.Rms.Risk.Mango.Language;
 
 [TestFixture]
-public class AggregationSourceConversionTests
+internal class AggregationSourceConversionTests
 {
     public sealed record Example(string Script, string Json, AggregationSourceKind Kind, string Name);
 

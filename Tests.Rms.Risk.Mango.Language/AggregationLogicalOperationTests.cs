@@ -19,7 +19,7 @@
 namespace Tests.Rms.Risk.Mango.Language;
 
 [TestFixture]
-public class AggregationLogicalOperationTests
+internal class AggregationLogicalOperationTests
 {
     [Test]
     public void SingleLogicalOperandIsReducedToItsExpression()

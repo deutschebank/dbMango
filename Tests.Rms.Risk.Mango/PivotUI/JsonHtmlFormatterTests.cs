@@ -21,7 +21,7 @@ using Rms.Risk.Mango.Pivot.UI.Services;
 namespace Tests.Rms.Risk.Mango.PivotUI;
 
 [TestFixture]
-public class JsonHtmlFormatterTests
+internal class JsonHtmlFormatterTests
 {
     [Test]
     public void ToHtml_EmptyInputReturnsEmptyPre()

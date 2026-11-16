@@ -21,7 +21,7 @@ using Rms.Risk.Mango.Interfaces;
 namespace Tests.Rms.Risk.Mango.Services;
 
 [TestFixture]
-public class TaskNumberCheckTests
+internal class TaskNumberCheckTests
 {
     [Test]
     public async Task ValidTicketDoesNotPrompt()

@@ -25,7 +25,7 @@ namespace Tests.Rms.Risk.Mango.Bootstrap;
 
 [TestFixture]
 [NonParallelizable]
-public class CertificateHelperLoggingTests
+internal class CertificateHelperLoggingTests
 {
     [Test]
     public void WhenLoggerFactoryChangesThenCertificateHelperUsesCurrentFactory()

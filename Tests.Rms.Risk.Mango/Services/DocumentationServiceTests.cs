@@ -22,7 +22,7 @@ using Rms.Risk.Mango;
 namespace Tests.Rms.Risk.Mango.Services;
 
 [TestFixture]
-public class DocumentationServiceTests
+internal class DocumentationServiceTests
 {
     [Test]
     public async Task TryGetHint_ReturnsNullWhenDocumentationUrlIsNotConfigured()

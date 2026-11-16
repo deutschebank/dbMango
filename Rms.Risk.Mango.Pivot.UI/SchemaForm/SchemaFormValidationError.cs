@@ -18,4 +18,7 @@
  */
 namespace Rms.Risk.Mango.Pivot.UI.SchemaForm;
 
+/// <summary>A schema validation failure associated with a document path.</summary>
+/// <param name="Path">Path of the invalid value.</param>
+/// <param name="Message">Description of the failed constraint.</param>
 public sealed record SchemaFormValidationError(string Path, string Message);

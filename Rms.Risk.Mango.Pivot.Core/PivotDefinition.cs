@@ -25,39 +25,54 @@ using Rms.Risk.Mango.Pivot.Core.Models;
 
 namespace Rms.Risk.Mango.Pivot.Core;
 
+/// <summary>Specifies how a pivot query is defined.</summary>
 public enum PivotTypeEnum
 {
+    /// <summary>No recognized query type.</summary>
     Unknown           = 0,
+    /// <summary>Generate a pipeline from key and data fields.</summary>
     SimpleAggregation = 1,
 //  MapReduce         = 2, // Obsolete
+    /// <summary>Use a custom aggregation query.</summary>
     CustomQuery       = 3,
+    /// <summary>Use an Aggregation for Humans query.</summary>
     AggregationForHumans = 4
 }
 
 
+/// <summary>Query, display and drilldown settings for a pivot.</summary>
 [BsonIgnoreExtraElements]
 public class PivotDefinition : ICloneable, IComparable<PivotDefinition>, IComparable
 {
+    /// <summary>Group used for user-owned pivots.</summary>
     public const string UserPivotsGroup       = "User pivots";
+    /// <summary>Group used for predefined pivots.</summary>
     public const string PredefinedPivotsGroup = "Predefined";
+    /// <summary>Group used for the current pivot.</summary>
     public const string CurrentPivotGroup     = "";
+    /// <summary>Display name of the current pivot.</summary>
     public const string CurrentPivotName      = "<Current>";
 
+    /// <summary>Compares names case-insensitively with an ordinal tie-breaker.</summary>
     public static IComparer<string> NameComparer { get; } = Comparer<string>.Create((left, right) =>
     {
         var comparison = StringComparer.OrdinalIgnoreCase.Compare(left, right);
         return comparison != 0 ? comparison : StringComparer.Ordinal.Compare(left, right);
     });
 
+    /// <summary>Gets or sets the converter used to produce aggregation JSON for a pivot.</summary>
     public static Func<PivotDefinition, FilterExpressionTree.ExpressionGroup? /*extra filter*/, Dictionary<string, Type> /*fieldTypes = null*/, Func<string,string> /*getAggregationOperator*/, string> ConvertToJson { get; set; } 
         = (pivot, extraFilter, fieldTypes, getAggOperator) => pivot.DefaultConvertToJson(extraFilter, fieldTypes, getAggOperator);
 
+    /// <inheritdoc />
     public override string ToString() => $"{Name}: {ToJson(null, [], _ => "$sum")}";
 
+    /// <summary>Gets whether this pivot belongs to a group other than user pivots.</summary>
     [BsonIgnore, JsonIgnore] public bool IsPredefined => !string.Equals(Group, UserPivotsGroup);
 
     object ICloneable.Clone() => Clone();
 
+    /// <summary>Copies the pivot and its key fields, data fields and drilldown records.</summary>
     public PivotDefinition Clone()
     {
         var o = (PivotDefinition)MemberwiseClone();
@@ -80,6 +95,7 @@ public class PivotDefinition : ICloneable, IComparable<PivotDefinition>, ICompar
         return o;
     }
 
+    /// <summary>Combines the pivot, drilldown and optional additional filters.</summary>
     public string GetFilterExpression(FilterExpressionTree.ExpressionGroup? extraFilter, Dictionary<string, Type> fieldTypes)
     {
         var filters = new []
@@ -100,6 +116,7 @@ public class PivotDefinition : ICloneable, IComparable<PivotDefinition>, ICompar
         };
     }
 
+    /// <summary>Converts the pivot to aggregation JSON using the configured converter.</summary>
     public string ToJson(
         FilterExpressionTree.ExpressionGroup? extraFilter, 
         Dictionary<string, Type> fieldTypes,
@@ -196,40 +213,59 @@ public class PivotDefinition : ICloneable, IComparable<PivotDefinition>, ICompar
         }
     }
 
+    /// <summary>Gets or sets the obsolete map-reduce flag.</summary>
     [Obsolete]
     public bool IsMapReduce { get; set; }
         
+    /// <summary>Gets or sets the query type.</summary>
     [JsonConverter( typeof(StringEnumConverter))]
     [BsonRepresentation( BsonType.String)]
     public PivotTypeEnum PivotType { get; set; }
 
+    /// <summary>Gets or sets the pivot name.</summary>
     public string Name  { get; set; } = "New pivot";
+    /// <summary>Gets or sets the pivot group.</summary>
     public string Group { get; set; } = UserPivotsGroup;
+    /// <summary>Gets or sets whether the pivot is visible to users.</summary>
     public bool   UserVisible { get; set; } = true;
 
+    /// <summary>Gets or sets the last modification time in UTC.</summary>
     [BsonDateTimeOptions(Kind = DateTimeKind.Utc)]
     public DateTime? LastModified { get; set; }
 
+    /// <summary>Gets or sets the owner or last modifying user.</summary>
     public string Owner { get; set; } = string.Empty;
 
     // aggregation
 
+    /// <summary>Gets or sets the grouping key fields.</summary>
     public string[] KeyFields       { get; set; } = [];
+    /// <summary>Gets or sets the aggregated data fields.</summary>
     public string[] DataFields      { get; set; } = [];
+    /// <summary>Gets or sets the base query filter.</summary>
     public string   Filter          { get; set; } = "";
+    /// <summary>Gets or sets the transient drilldown filter; it should not be saved in metadata.</summary>
     public string   DrilldownFilter { get; set; } = ""; // This should never be saved in metadata!
+    /// <summary>Gets or sets pipeline stages inserted before grouping.</summary>
     public string   BeforeGrouping  { get; set; } = "";
+    /// <summary>Gets or sets additional fields within the grouping stage.</summary>
     public string   WithinGrouping  { get; set; } = "";
+    /// <summary>Gets or sets pipeline stages inserted after grouping.</summary>
     public string   AfterGrouping   { get; set; } = "";
 
     // map/reduce
+    /// <summary>Gets or sets the legacy map function.</summary>
     public string MapFunction         { get; set; } = "";
+    /// <summary>Gets or sets the legacy reduce function.</summary>
     public string ReduceFunction      { get; set; } = "";
+    /// <summary>Gets or sets the legacy post-processing function.</summary>
     public string PostProcessFunction { get; set; } = "";
 
     // custom query
+    /// <summary>Gets or sets the custom query text.</summary>
     public string CustomQuery { get; set; } = "";
 
+    /// <summary>Defines a drilldown condition and optional target pivot.</summary>
     [BsonIgnoreExtraElements]
     public class DrilldownDef
     {
@@ -262,15 +298,20 @@ public class PivotDefinition : ICloneable, IComparable<PivotDefinition>, ICompar
         public string DrilldownPivot { get; set; } = "";
     }
 
+    /// <summary>Gets or sets drilldown definitions.</summary>
     public List<DrilldownDef> Drilldown { get; set; } = [];
 
     // options
 
+    /// <summary>Gets or sets highlighting settings.</summary>
     public Highlighting Highlighting   { get; set; } = new();
+    /// <summary>Gets or sets whether MongoDB may use disk for aggregation.</summary>
     public bool         AllowDiskUsage { get; set; }
 
+    /// <summary>Gets or sets the preferred column ordering.</summary>
     public List<string> ColumnsOrder { get; set; } = [];
 
+    /// <summary>Gets or sets the column ordering as newline-separated text.</summary>
     [BsonIgnore]
     public string ColumnsOrderText
     {
@@ -287,25 +328,40 @@ public class PivotDefinition : ICloneable, IComparable<PivotDefinition>, ICompar
     /// </summary>
     public Dictionary<string,string> RenameColumn { get; set; } = [];
 
+    /// <summary>Gets or sets whether to construct a two-dimensional pivot.</summary>
     public bool         Make2DPivot           { get; set; }
+    /// <summary>Gets or sets row key fields for the two-dimensional pivot.</summary>
     public List<string> Pivot2DRows           { get; set; } = [];
+    /// <summary>Gets or sets the field used for two-dimensional pivot columns.</summary>
     public string       Pivot2DColumn         { get; set; } = "";
+    /// <summary>Gets or sets the field used for two-dimensional pivot values.</summary>
     public string       Pivot2DData           { get; set; } = "";
+    /// <summary>Gets or sets the value type field for the two-dimensional pivot.</summary>
     public string       Pivot2DDataTypeColumn { get; set; } = "";
 
+    /// <summary>Gets or sets whether to render a line chart.</summary>
     public bool          MakeLineChart        { get; set; }
+    /// <summary>Gets or sets the line chart X-axis field.</summary>
     public string?       LineChartXAxis       { get; set; }
+    /// <summary>Gets or sets the fields identifying line chart data sets.</summary>
     public List<string>? LineChartDataSetKeys { get; set; }
+    /// <summary>Gets or sets the line chart Y-axis fields.</summary>
     public List<string>? LineChartYAxis       { get; set; }
+    /// <summary>Gets or sets whether the line chart legend is shown.</summary>
     public bool          LineChartShowLegend  { get; set; }
+    /// <summary>Gets or sets whether chart lines are stepped.</summary>
     public bool          LineChartSteppedLine { get; set; }
+    /// <summary>Gets or sets whether chart lines are filled.</summary>
     public bool          LineChartFill        { get; set; }
 
+    /// <summary>Gets or sets whether totals are displayed.</summary>
     public bool   ShowTotals          { get; set; } = true;
+    /// <summary>Gets or sets the top percentage used for highlighting.</summary>
     public double HighlightTopPercent { get; set; } = 10.0;
 
     int IComparable.CompareTo(object? obj) => CompareTo(obj as PivotDefinition);
 
+    /// <inheritdoc />
     public int CompareTo(PivotDefinition? other)
     {
         if (ReferenceEquals(this, other)) 
@@ -320,12 +376,16 @@ public class PivotDefinition : ICloneable, IComparable<PivotDefinition>, ICompar
     }
 }
 
+/// <summary>Stored collection of pivot definitions.</summary>
 [BsonIgnoreExtraElements]
 public class PivotDefinitions
 {
+    /// <summary>Gets or sets the metadata document identifier.</summary>
     [BsonId] public string                Id           { get; set; } = "";
+    /// <summary>Gets or sets the stored pivot definitions.</summary>
     public          List<PivotDefinition> Pivots       { get; set; } = [];
 
+    /// <summary>Inserts or replaces pivots, recording their owner and UTC modification time.</summary>
     public void UpdatePivots(IEnumerable<PivotDefinition> pivots, string userName, DateTime utcNow, bool predefined)
     {
         if (utcNow.Kind != DateTimeKind.Utc)

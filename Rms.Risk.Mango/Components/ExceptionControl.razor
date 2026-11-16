@@ -65,14 +65,21 @@
     private void OnClick()
     {
         _expanded = !_expanded;
-        StateHasChanged();
     }
 
     private async Task OnCopy()
     {
         if (Exception == null )
             return;
-        await JsRuntime.InvokeVoidAsync("DashboardUtils.CopyToClipboard", Exception.ToString());
+        try
+        {
+            await JsRuntime.InvokeVoidAsync("DashboardUtils.CopyToClipboard", Exception.ToString());
+        }
+        catch (JSException ex)
+        {
+            await ModalDialogUtils.ShowExceptionDialog(Modal, "Error copying to clipboard", ex);
+            return;
+        }
         await ModalDialogUtils.ShowInfoDialog(Modal, "Success", "Copied to the clipboard.");
 
     }

@@ -21,7 +21,7 @@ using System.Text.Json.Serialization.Metadata;
 namespace Tests.Rms.Risk.Mango.Language;
 
 [TestFixture]
-public class AstToJsonTests
+internal class AstToJsonTests
 {
     private static readonly JsonSerializerOptions _prettyPrint = new()
     {

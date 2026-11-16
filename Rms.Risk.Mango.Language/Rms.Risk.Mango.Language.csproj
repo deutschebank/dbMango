@@ -1,37 +1,54 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <NoWarn>CS1584,CS1658,CS1591</NoWarn>
-  </PropertyGroup>
-
-
-  <PropertyGroup>
     <AntlrJarDir>$(SolutionDirectory)tools/Antlr4</AntlrJarDir>
     <AntlrJarFile>antlr4-4.13.1-complete.jar</AntlrJarFile>
     <AntlrJarPath>$(AntlrJarDir)/$(AntlrJarFile)</AntlrJarPath>
-    <AntlrDownloadUrl>https://www.antlr.org/download/antlr-4.13.2-complete.jar</AntlrDownloadUrl>
   </PropertyGroup>
 
-  <Target Name="EnsureAntlr4Jar" BeforeTargets="Antlr4Compile" Condition=" '$(NO_DIRECT_DOWNLOAD)' == '' ">
-    <Message Text="Ensuring ANTLR jar exists at $(AntlrJarPath)" Importance="High" />
-    <MakeDir Directories="$(AntlrJarDir)" Condition="!Exists('$(AntlrJarDir)')" />
-    <Exec Condition="!Exists('$(AntlrJarPath)') AND '$([System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform($([System.Runtime.InteropServices.OSPlatform]::Windows)))' == 'true'"
-          Command="powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -Command &quot;Invoke-WebRequest -Uri $(AntlrDownloadUrl) -OutFile '$(AntlrJarPath)'&quot;" />
-    <Exec Condition="!Exists('$(AntlrJarPath)') AND '$([System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform($([System.Runtime.InteropServices.OSPlatform]::Windows)))' != 'true'"
-          Command="bash -c &quot;curl -L -o '$(AntlrJarPath)' $(AntlrDownloadUrl)&quot;" />
-    <Message Condition="Exists('$(AntlrJarPath)')" Text="ANTLR jar present: $(AntlrJarPath)" Importance="High" />
+  <Target Name="EnsureAntlr4Jar" BeforeTargets="Antlr4Compile">
+    <Error Condition="!Exists('$(AntlrJarPath)')" Text="ANTLR tool jar not found at $(AntlrJarPath). Obtain version $(AntlrJarFile) from the approved Artifactory and place it there before building." />
+  </Target>
+
+  <UsingTask TaskName="FixAntlrKeywordReferences" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Files ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        foreach (var file in Files)
+        {
+            var path = file.ItemSpec;
+            var source = System.IO.File.ReadAllText(path);
+            var corrected = source
+                .Replace("cref=\"JsonGrammarParser.object\"", "cref=\"JsonGrammarParser.@object\"")
+                .Replace("cref=\"MongoAggregationForHumansParser.object\"", "cref=\"MongoAggregationForHumansParser.@object\"");
+            if (source != corrected)
+                System.IO.File.WriteAllText(path, corrected);
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <!-- ANTLR escapes the object method in C# but not in generated XML documentation. -->
+  <Target Name="FixAntlrKeywordReferences" AfterTargets="Antlr4Compile">
+    <ItemGroup>
+      <AntlrDocumentation Include="$(IntermediateOutputPath)JsonGrammarBaseListener.cs;$(IntermediateOutputPath)JsonGrammarBaseVisitor.cs;$(IntermediateOutputPath)JsonGrammarListener.cs;$(IntermediateOutputPath)JsonGrammarVisitor.cs" />
+      <AntlrDocumentation Include="$(IntermediateOutputPath)MongoAggregationForHumansBaseListener.cs;$(IntermediateOutputPath)MongoAggregationForHumansBaseVisitor.cs;$(IntermediateOutputPath)MongoAggregationForHumansListener.cs;$(IntermediateOutputPath)MongoAggregationForHumansVisitor.cs" />
+    </ItemGroup>
+    <FixAntlrKeywordReferences Files="@(AntlrDocumentation)" />
   </Target>
 
 
   <ItemGroup>
     <Antlr4 Include="MongoAggregationForHumans.g4">
       <Package>Rms.Risk.Mango.Language</Package>
-      <AntlrToolJar>$(SolutionDirectory)tools/Antlr4/antlr4-4.13.1-complete.jar</AntlrToolJar>
+      <AntlrToolJar>$(AntlrJarPath)</AntlrToolJar>
       <JavaExec Condition="'$([System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform($([System.Runtime.InteropServices.OSPlatform]::Windows)))' == 'true'">$(JAVA_HOME)/bin/java.exe</JavaExec>
       <JavaExec Condition="'$([System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform($([System.Runtime.InteropServices.OSPlatform]::Windows)))' != 'true'">$(JAVA_HOME)/bin/java</JavaExec>
     </Antlr4>
     <Antlr4 Include="JsonGrammar.g4">
       <Package>Rms.Risk.Mango.Language</Package>
-      <AntlrToolJar>$(SolutionDirectory)tools/Antlr4/antlr4-4.13.1-complete.jar</AntlrToolJar>
+      <AntlrToolJar>$(AntlrJarPath)</AntlrToolJar>
       <JavaExec Condition="'$([System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform($([System.Runtime.InteropServices.OSPlatform]::Windows)))' == 'true'">$(JAVA_HOME)/bin/java.exe</JavaExec>
       <JavaExec Condition="'$([System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform($([System.Runtime.InteropServices.OSPlatform]::Windows)))' != 'true'">$(JAVA_HOME)/bin/java</JavaExec>
     </Antlr4>

@@ -18,17 +18,22 @@
  */
 namespace Rms.Risk.Mango.Language.Ast;
 
+/// <summary>A pipeline associated with a name, such as a facet pipeline.</summary>
 public class AstNamedPipeline : AstNodeBase
 {
+    /// <summary>Creates a named pipeline from its name and child pipeline.</summary>
     public AstNamedPipeline(string name, AstPipeline pipeline)
     {
         Name = name;
         Add(pipeline);
     }
 
+    /// <summary>Normalized pipeline name.</summary>
     public string       Name     { get; internal set => field = PreprocessFieldName(value); } = "";
+    /// <summary>Child pipeline, if present.</summary>
     public AstPipeline? Pipeline => Children.OfType<AstPipeline>().FirstOrDefault();
 
+    /// <inheritdoc />
     public override void Append(StringBuilder sb, int indent)
     {
         if (Pipeline == null)
@@ -41,6 +46,7 @@ public class AstNamedPipeline : AstNodeBase
         sb.Append($"{Spaces(indent)}}}");
     }
 
+    /// <inheritdoc />
     public override JsonNode? AsJson()
         => new JsonObject() { new(Name, Pipeline?.AsJson() ?? throw new($"Pipeline is mandatory: {Name}")) };
 }

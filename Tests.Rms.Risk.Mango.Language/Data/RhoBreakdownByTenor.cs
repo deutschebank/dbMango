@@ -18,7 +18,7 @@
  */
 namespace Tests.Rms.Risk.Mango.Language.Data;
 
-public static class RhoBreakdownByTenor
+internal static class RhoBreakdownByTenor
 {
     public const string Pipeline = 
  """

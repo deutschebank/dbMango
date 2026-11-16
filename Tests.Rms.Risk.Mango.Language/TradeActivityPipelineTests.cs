@@ -19,7 +19,7 @@
 namespace Tests.Rms.Risk.Mango.Language;
 
 [TestFixture]
-public class TradeActivityPipelineTests
+internal class TradeActivityPipelineTests
 {
     [TestCase(false)]
     [TestCase(true)]

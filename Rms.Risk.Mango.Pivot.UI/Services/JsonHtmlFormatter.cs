@@ -33,6 +33,9 @@ public static class JsonHtmlFormatter
     private const string BoolColor = "#af87ff";   // purple
     private const string NullColor = "#af87ff";   // purple
 
+    /// <summary>Formats a JSON object as colorized HTML, or HTML-encodes text that cannot be parsed.</summary>
+    /// <param name="json">JSON text to format.</param>
+    /// <returns>HTML enclosed in a preformatted element.</returns>
     public static string ToHtml(string json)
     {
         if (string.IsNullOrWhiteSpace(json))

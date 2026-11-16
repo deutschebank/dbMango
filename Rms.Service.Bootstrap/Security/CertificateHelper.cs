@@ -86,6 +86,7 @@ public static class CertificateHelper
         }
     }
 
+    /// <summary>Loads the configured trusted authorities if needed and creates an HTTPS handler.</summary>
     public static HttpClientHandler ConfigureHttpsHandler(IConfigurationManager configurationManager, string name)
     {
         if (_allowedRootCA.Count == 0)
@@ -93,6 +94,7 @@ public static class CertificateHelper
         return ConfigureHttpsHandler(name);
     }
 
+    /// <summary>Creates an HTTPS handler using the currently configured certificate authorities.</summary>
     public static HttpClientHandler ConfigureHttpsHandler(string name)
     {
 
@@ -143,6 +145,7 @@ public static class CertificateHelper
         return kestrelServerOptions;
     }
 
+    /// <summary>Loads the configured server certificate, or returns null when it is not configured.</summary>
     public static X509Certificate2? LoadCertificate<T>() where T : class
     {
         var settings = ServiceBootstrap.GetSecuritySettings<T>().Value;
@@ -252,6 +255,7 @@ public static class CertificateHelper
         };
     }
 
+    /// <summary>Registers a named HTTP client with the configured HTTPS handler.</summary>
     public static WebApplicationBuilder AddConfiguredHttpClient(this WebApplicationBuilder builder, string name)
     {
         builder.Services
@@ -276,6 +280,8 @@ public static class CertificateHelper
         return true;
     }
 
+    /// <summary>Checks certificate policy errors and the configured allowed authority chain.</summary>
+    /// <remarks>In development, a rejected chain is logged and accepted.</remarks>
     public static bool CheckClientCertificateChain(
         X509Certificate2?                     cert, 
         X509Chain?                            chain, 

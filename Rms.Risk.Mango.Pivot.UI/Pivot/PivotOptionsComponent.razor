@@ -180,21 +180,9 @@
 @code {
     [Parameter] public string Class { get; set; } = "";
 
-    [Parameter]
-    public PivotDefinition? Pivot
-    {
-        get => _pivot;
-        set
-        {
-            if (_pivot == value)
-                return;
+    [Parameter] public PivotDefinition? Pivot { get; set; }
 
-            _pivot = value;
-            InvokeAsync(StateHasChanged);
-        }
-    }
-
-    private PivotDefinition? _pivot;
+    private PivotDefinition? _pivot => Pivot;
     private string           _rowClass = "";
 
     private string RenameColumns

@@ -18,8 +18,12 @@
  */
 namespace Rms.Risk.Mango.Language.Parsers;
 
+/// <summary>Converts parsed AFH JSON expressions into JSON nodes.</summary>
 public static class JsonListenerHelper
 {
+    /// <summary>Converts a parsed JSON object or array.</summary>
+    /// <param name="context">Parser context containing the JSON expression.</param>
+    /// <returns>The corresponding JSON node.</returns>
     public static JsonNode Convert(MongoAggregationForHumansParser.JsonContext context)
     {
         if (context.@object() != null)

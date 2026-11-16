@@ -18,20 +18,33 @@
  */
 namespace Rms.Risk.Mango.Language.Ast;
 
+/// <summary>Represents a field and direction in a sort stage.</summary>
 public class AstSortField : AstNodeBase
 {
-    public enum SortOrder { Ascending, Descending }
+    /// <summary>Direction in which a field is sorted.</summary>
+    public enum SortOrder
+    {
+        /// <summary>Sort from smaller to larger values.</summary>
+        Ascending,
+        /// <summary>Sort from larger to smaller values.</summary>
+        Descending
+    }
     
+    /// <summary>Creates an ascending sort field with an initially empty name.</summary>
     public AstSortField(){}
+    /// <summary>Creates a sort field with the specified name and direction.</summary>
     public AstSortField( string name, SortOrder order )
     {
         Name = name;
         Order = order;
     }
 
+    /// <summary>Gets the normalized field name.</summary>
     public string Name { get;  internal set{ field = PreprocessFieldName(value); } } = "";
+    /// <summary>Gets the sort direction.</summary>
     public SortOrder Order { get; internal set; } = SortOrder.Ascending;
 
+    /// <inheritdoc />
     public override void Append(StringBuilder sb, int indent)
     {
         sb.Append(Spaces(indent));
@@ -41,6 +54,7 @@ public class AstSortField : AstNodeBase
             sb.Append(" DESC");
     }
 
+    /// <inheritdoc />
     public override JsonNode? AsJson()
     {
         var val = JsonValue.Create(Order == SortOrder.Ascending ? 1 : -1);

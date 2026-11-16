@@ -19,7 +19,7 @@
 namespace Tests.Rms.Risk.Mango.Language;
 
 [TestFixture]
-public class FunctionCallSerializationTests
+internal class FunctionCallSerializationTests
 {
     [Test]
     public void SingleUnnamedArgumentSerializesWithoutArray()

@@ -19,7 +19,7 @@
 namespace Tests.Rms.Risk.Mango.Language;
 
 [TestFixture]
-public class SpecializedStageEdgeCaseTests
+internal class SpecializedStageEdgeCaseTests
 {
     [Test]
     public void UnwindWithoutIndexUsesPathOnlyForm()

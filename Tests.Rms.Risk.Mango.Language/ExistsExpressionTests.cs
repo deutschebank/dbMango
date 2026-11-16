@@ -19,7 +19,7 @@
 namespace Tests.Rms.Risk.Mango.Language;
 
 [TestFixture]
-public class ExistsExpressionTests
+internal class ExistsExpressionTests
 {
     [TestCase(true, "{\"$exists\":true}")]
     [TestCase(false, "{\"$exists\":false}")]

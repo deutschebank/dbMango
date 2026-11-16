@@ -22,7 +22,7 @@ using Rms.Risk.Mango.Pivot.UI.SchemaForm;
 namespace Tests.Rms.Risk.Mango.PivotUI;
 
 [TestFixture]
-public class SchemaFormValueConverterTests
+internal class SchemaFormValueConverterTests
 {
     [Test]
     public void ParseScalarValue_ConvertsSupportedScalarTypes()

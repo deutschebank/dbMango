@@ -31,7 +31,8 @@
                                  @bind-Collection="@Collection"
                                  @bind-Pivot="@Pivot"
                                  @bind-Rows="Rows"
-                                 @bind-UseCache="_useCache"
+                                 @bind-UseCache:get="UseCache"
+                                 @bind-UseCache:set="SetUseCacheAsync"
                                  IsExportEnabled="@IsExportEnabled"
                                  ShowCollection="@ShowCollection"
                                  ExtraFilter="@ExtraFilter"
@@ -98,7 +99,8 @@
                                  SelectedCollectionNode="@SelectedCollectionNode"
                                  SelectedPivotNode="@SelectedPivotNode"
                                  Rows="@Rows"
-                                 @bind-UseCache="UseCache"
+                                 @bind-UseCache:get="UseCache"
+                                 @bind-UseCache:set="SetUseCacheAsync"
                                  ExtraFilter="@GetExtraFilter()"
                                  PivotService="@PivotService"
                                  Navigation="@Navigation"
@@ -269,20 +271,18 @@
     // ReSharper disable UnusedAutoPropertyAccessor.Local
     // ReSharper disable UnusedMember.Local
 
-    [Parameter]
-    public bool UseCache
-    {
-        get => _useCache;
-        set
-        {
-            if (_useCache == value)
-                return;
-            _useCache = value;
-            UseCacheChanged.InvokeAsync(_useCache);
-        }
-    }
+    [Parameter] public bool UseCache { get; set; } = true;
 
     [Parameter] public EventCallback<bool> UseCacheChanged { get; set; }
+
+    private async Task SetUseCacheAsync(bool value)
+    {
+        if (UseCache == value)
+            return;
+
+        UseCache = value;
+        await UseCacheChanged.InvokeAsync(value);
+    }
 
     [Parameter]
     public int Rows
@@ -348,7 +348,6 @@
     private bool IsShareDisabled => CurrentPivot == null;
 
     private bool _isFilterHidden = true;
-    private bool          _useCache = true;
 
     public  PivotTableComponent PivotTable    { get; private set; } = null!;
     private HashSet<string>     AllDataFields => SelectedCollectionNode?.DataFields ?? [];
@@ -402,7 +401,6 @@
         if (SelectedPivotNode == null)
         {
             SelectedPivotNode = SelectedCollectionNode?.Pivots.FirstOrDefault(x => x.Text == Pivot);
-            StateHasChanged();
         }
     }
 
@@ -621,9 +619,17 @@
     private Task SharePivot(SharedPivotDef data)
         => ModalDialogUtils.SafeCall(Modal, "Share Pivot", () => SharePivotUnsafe(data));
 
-    private ValueTask<string> GetCurrentUrlViaJs() => Js.InvokeAsync<string>(  
-        "eval",
-                  "window.location.href");
+    private async ValueTask<string> GetCurrentUrlViaJs()
+    {
+        try
+        {
+            return await Js.InvokeAsync<string>("eval", "window.location.href");
+        }
+        catch (JSException ex)
+        {
+            throw new InvalidOperationException("Unable to read the current URL for pivot sharing.", ex);
+        }
+    }
 
     private async Task SharePivotUnsafe(SharedPivotDef data)
     {

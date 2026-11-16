@@ -385,8 +385,15 @@
         _ = InvokeAsync(async () =>
         {
             if (_disposed) return;
-            await SyncUrlAsync();
-            await RefreshAsync();
+            try
+            {
+                await SyncUrlAsync();
+                await RefreshAsync();
+            }
+            catch (Exception ex)
+            {
+                await DispatchExceptionAsync(ex);
+            }
         });
     }
 
@@ -434,7 +441,14 @@
         var url = NavigationManager.BaseUri + $"admin/db-health/{Uri.EscapeDataString(UserSession.Database)}";
         if (!string.IsNullOrWhiteSpace(UserSession.DatabaseInstance))
             url += $"/{Uri.EscapeDataString(UserSession.DatabaseInstance)}";
-        await JsRuntime.InvokeVoidAsync("DashboardUtils.ChangeUrl", url);
+        try
+        {
+            await JsRuntime.InvokeVoidAsync("DashboardUtils.ChangeUrl", url);
+        }
+        catch (Exception)
+        {
+            // URL synchronization is best effort.
+        }
     }
 
     public void Dispose()

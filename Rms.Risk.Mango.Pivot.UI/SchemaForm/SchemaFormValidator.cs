@@ -21,8 +21,13 @@ using MongoDB.Bson;
 
 namespace Rms.Risk.Mango.Pivot.UI.SchemaForm;
 
+/// <summary>Validates BSON documents against supported schema constraints.</summary>
 public static class SchemaFormValidator
 {
+    /// <summary>Validates a document and returns errors with their value paths.</summary>
+    /// <param name="schema">Schema to validate against.</param>
+    /// <param name="document">Document to validate.</param>
+    /// <returns>Validation errors, or an empty list when no constraints fail.</returns>
     public static List<SchemaFormValidationError> Validate(BsonDocument schema, BsonDocument document)
     {
         ArgumentNullException.ThrowIfNull(schema);
@@ -195,6 +200,9 @@ public static class SchemaFormValidator
         }
     }
 
+    /// <summary>Maps a BSON value to the JSON schema type used by the validator.</summary>
+    /// <param name="value">BSON value to classify.</param>
+    /// <returns>The corresponding JSON type name.</returns>
     public static string GetJsonType(BsonValue value)
     {
         return value.BsonType switch

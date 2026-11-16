@@ -20,25 +20,38 @@ using System.Text.RegularExpressions;
 
 namespace Rms.Risk.Mango.Language.Ast;
 
+/// <summary>Base node for the AFH abstract syntax tree.</summary>
 public abstract partial class AstNodeBase
 {
     private readonly Lazy<List<AstNodeBase>>          _children   = new();
     private readonly Lazy<Dictionary<string, object>> _properties = new();
     
+    /// <summary>Whether the node has no children.</summary>
     public bool                       Empty    => Count == 0;
+    /// <summary>Number of child nodes.</summary>
     public int                        Count    => _children.IsValueCreated ? _children.Value.Count : 0;
+    /// <summary>Child nodes in insertion order.</summary>
     public IReadOnlyList<AstNodeBase> Children => _children.Value;
+    /// <summary>Parent node, if attached to a tree.</summary>
     public AstNodeBase?               Parent   { get; set; } = null;
 
 
+    /// <summary>Adds a child and assigns its parent to this node.</summary>
     public void Add(AstNodeBase child)
     {
         _children.Value.Add(child);
         child.Parent = this;
     }
 
+    /// <summary>Stores an auxiliary named property on this node.</summary>
     public void SetProperty(string name, object value) => _properties.Value[name] = value;
 
+    /// <summary>Gets a named property, optionally searching ancestor nodes.</summary>
+    /// <typeparam name="T">Expected property type.</typeparam>
+    /// <param name="name">Property name.</param>
+    /// <param name="defaultValue">Value returned when the property is absent.</param>
+    /// <param name="checkParent">Whether to search ancestor nodes.</param>
+    /// <returns>The stored value or the supplied default.</returns>
     public T? GetProperty<T>(string name, T? defaultValue = default(T), bool checkParent = true )
     {
         if (_properties.IsValueCreated && _properties.Value.TryGetValue(name, out var v))
@@ -50,8 +63,10 @@ public abstract partial class AstNodeBase
         return Parent.GetProperty<T>(name);
     }
 
+    /// <inheritdoc />
     public override string ToString() => AsText();
 
+    /// <summary>Renders this node as AFH text.</summary>
     public string AsText()
     {
         var sb = new StringBuilder();
@@ -59,9 +74,14 @@ public abstract partial class AstNodeBase
         return sb.ToString();
     }
 
+    /// <summary>Appends this node's AFH representation at the specified indentation level.</summary>
+    /// <param name="sb">Builder receiving the rendered text.</param>
+    /// <param name="indent">Indentation level.</param>
     public abstract void Append(StringBuilder sb, int indent);
+    /// <summary>Converts this node to its MongoDB JSON representation.</summary>
     public abstract JsonNode? AsJson();
 
+    /// <summary>Returns two spaces per indentation level.</summary>
     protected static string Spaces(int indent)
     {
         var sb = new StringBuilder();
@@ -76,9 +96,11 @@ public abstract partial class AstNodeBase
     [GeneratedRegex("^[a-zA-Z_][a-zA-Z0-9_.]+$")]
     private static partial Regex ComplexVarNameRegex();
 
+    /// <summary>Removes surrounding quotes and leading dollar signs from a field name.</summary>
     protected static string PreprocessFieldName(string? name)
         => name?.Trim('\"').Trim('\'').TrimStart('$') ?? "";
 
+    /// <summary>Appends a field reference using the appropriate AFH notation.</summary>
     protected static void AppendField(StringBuilder sb, string name)
     {
         if ( SimpleVarNameRegex().IsMatch(name) )
@@ -89,6 +111,7 @@ public abstract partial class AstNodeBase
             sb.Append($"\'{name}'");    
     }
 
+    /// <summary>Appends a field name, quoting names outside the simple identifier pattern.</summary>
     protected static void AppendFieldName(StringBuilder sb, string name)
     {
         if ( SimpleVarNameRegex().IsMatch(name) )

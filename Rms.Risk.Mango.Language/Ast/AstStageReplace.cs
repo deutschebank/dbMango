@@ -18,10 +18,13 @@
  */
 namespace Rms.Risk.Mango.Language.Ast;
 
+/// <summary>Represents a replacement document assembled from field expressions.</summary>
 public class AstStageReplace : AstStage
 {
+    /// <summary>Creates an empty replacement stage.</summary>
     public AstStageReplace() {}
 
+    /// <summary>Creates a replacement from identifier and other field expressions.</summary>
     public AstStageReplace(IEnumerable<AstLet> id, IEnumerable<AstLet> fields)
     {
         _id.AddRange(id);
@@ -29,6 +32,7 @@ public class AstStageReplace : AstStage
             Add(field);
     }
 
+    /// <summary>Adds an expression to the computed identifier.</summary>
     public void AddId(AstLet field)
     {
         _id.Add(field);
@@ -36,10 +40,13 @@ public class AstStageReplace : AstStage
 
     private List<AstLet> _id = [];
 
+    /// <summary>Gets the fields of the computed identifier.</summary>
     public IReadOnlyList<AstLet> IdFields => _id;
+    /// <summary>Gets the replacement field expressions.</summary>
     public IReadOnlyList<AstLet> Fields => Children.OfType<AstLet>().ToList();
 
 
+    /// <inheritdoc />
     public override void Append(StringBuilder sb, int indent)
     {
         bool first;
@@ -87,6 +94,7 @@ public class AstStageReplace : AstStage
         sb.AppendLine();
     }
 
+    /// <inheritdoc />
     public override JsonNode? AsJson()
     {
 

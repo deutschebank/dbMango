@@ -301,7 +301,15 @@
 
     private async Task UpdateCommands(IReadOnlyCollection<CommandDef> commands)
     {
-        await JsRuntime.InvokeVoidAsync("DashboardUtils.SetMongoDbCommands", [commands.Select(x => x.Name).ToArray()] );
+        try
+        {
+            await JsRuntime.InvokeVoidAsync("DashboardUtils.SetMongoDbCommands", [commands.Select(x => x.Name).ToArray()] );
+        }
+        catch (JSException ex)
+        {
+            await Display(ex);
+            return;
+        }
         StateHasChanged();
     }
 
@@ -561,7 +569,19 @@
     {
         var url = GetUrl(json);
 
-        JsRuntime.InvokeAsync<string>("DashboardUtils.ChangeUrl", url);
+        _ = ChangeUrlAsync();
+
+        async Task ChangeUrlAsync()
+        {
+            try
+            {
+                await JsRuntime.InvokeVoidAsync("DashboardUtils.ChangeUrl", url);
+            }
+            catch (Exception)
+            {
+                // URL synchronization is best effort.
+            }
+        }
     }
 
     private string GetUrl(string? json)

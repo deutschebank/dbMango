@@ -25,7 +25,7 @@ using System.Text;
 namespace Tests.Rms.Risk.Mango;
 
 [TestFixture]
-public class SecurityTokenHelperTests
+internal class SecurityTokenHelperTests
 {
     [Test]
     public void ParseClaimsFromJwt_WithBearerPrefixAndRoleArray_ReturnsExpectedClaims()

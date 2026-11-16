@@ -20,8 +20,13 @@ using MongoDB.Bson;
 
 namespace Rms.Risk.Mango.Pivot.UI.SchemaForm;
 
+/// <summary>Resolves schema references and creates schema form trees.</summary>
 public static class SchemaFormSchemaParser
 {
+    /// <summary>Resolves supported local schema references relative to the root document.</summary>
+    /// <param name="rootSchema">Document containing the referenced definitions.</param>
+    /// <param name="schema">Schema to resolve.</param>
+    /// <returns>A resolved schema document.</returns>
     public static BsonDocument ResolveSchema(BsonDocument rootSchema, BsonDocument schema)
     {
         ArgumentNullException.ThrowIfNull(rootSchema);
@@ -30,6 +35,7 @@ public static class SchemaFormSchemaParser
         return ResolveSchemaInternal(rootSchema, schema, new HashSet<string>(StringComparer.Ordinal));
     }
 
+    /// <summary>Resolves and parses a schema into a root node and its children.</summary>
     public static SchemaFormSchemaNode ParseRoot(BsonDocument schema)
     {
         ArgumentNullException.ThrowIfNull(schema);
@@ -37,6 +43,7 @@ public static class SchemaFormSchemaParser
         return Parse("$", "$", resolved, true);
     }
 
+    /// <summary>Gets the schema's BSON or JSON types, defaulting to object when absent.</summary>
     public static HashSet<string> GetTypes(BsonDocument schema)
     {
         if (schema.TryGetValue("bsonType", out var bsonType))
@@ -52,6 +59,7 @@ public static class SchemaFormSchemaParser
         return ["object"];
     }
 
+    /// <summary>Checks whether the schema lists a property as required.</summary>
     public static bool IsRequired(BsonDocument schema, string propertyName)
     {
         if (!schema.TryGetValue("required", out var requiredValue) || requiredValue is not BsonArray requiredArray)

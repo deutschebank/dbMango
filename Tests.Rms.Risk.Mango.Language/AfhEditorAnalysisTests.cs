@@ -21,7 +21,7 @@ using Rms.Risk.Mango.Language.AfhEditorAnalysis;
 namespace Tests.Rms.Risk.Mango.Language;
 
 [TestFixture]
-public class AfhEditorAnalysisTests
+internal class AfhEditorAnalysisTests
 {
     private IAfhEditorAnalyzer _analyzer = null!;
 

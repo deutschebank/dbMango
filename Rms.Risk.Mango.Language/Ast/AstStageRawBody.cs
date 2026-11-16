@@ -18,9 +18,12 @@
  */
 namespace Rms.Risk.Mango.Language.Ast;
 
+/// <summary>Represents a supported stage whose body is supplied as a JSON object.</summary>
 public sealed class AstStageRawBody : AstStage
 {
+    /// <inheritdoc />
     protected override bool RejectOptionCollisions => true;
+    /// <summary>Maps supported MongoDB stage names to their AFH keywords.</summary>
     public static IReadOnlyDictionary<string, string> Keywords { get; } = new Dictionary<string, string>
     {
         ["$search"] = "SEARCH",
@@ -47,6 +50,7 @@ public sealed class AstStageRawBody : AstStage
 
     private readonly JsonObject _body;
 
+    /// <summary>Creates a stage from a supported name and a copy of its JSON body.</summary>
     public AstStageRawBody(string stageName, JsonObject body)
     {
         if (!Keywords.ContainsKey(stageName))
@@ -57,10 +61,14 @@ public sealed class AstStageRawBody : AstStage
         _body = (JsonObject)body.DeepClone();
     }
 
+    /// <summary>Gets the MongoDB stage name.</summary>
     public string StageName { get; }
+    /// <summary>Gets the corresponding AFH keyword.</summary>
     public string Keyword => Keywords[StageName];
+    /// <summary>Gets a copy of the stage body.</summary>
     public JsonObject Body => (JsonObject)_body.DeepClone();
 
+    /// <inheritdoc />
     public override void Append(StringBuilder sb, int indent)
     {
         sb.Append($"{Spaces(indent)}{Keyword}");
@@ -70,6 +78,7 @@ public sealed class AstStageRawBody : AstStage
         sb.AppendLine();
     }
 
+    /// <inheritdoc />
     public override JsonNode? AsJson()
     {
         if (StageName is "$indexStats" or "$changeStreamSplitLargeEvent" or "$shardedDataDistribution" &&

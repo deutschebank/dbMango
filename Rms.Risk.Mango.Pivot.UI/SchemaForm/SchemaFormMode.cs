@@ -18,9 +18,13 @@
  */
 namespace Rms.Risk.Mango.Pivot.UI.SchemaForm;
 
+/// <summary>Determines how a schema form displays and edits a document.</summary>
 public enum SchemaFormMode
 {
+    /// <summary>Create a new document.</summary>
     Add,
+    /// <summary>Edit an existing document.</summary>
     Edit,
+    /// <summary>Display an existing document without editing.</summary>
     ReadOnly
 }

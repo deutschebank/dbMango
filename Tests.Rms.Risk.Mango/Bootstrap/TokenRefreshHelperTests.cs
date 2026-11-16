@@ -22,7 +22,7 @@ using Rms.Service.Bootstrap.Security;
 namespace Tests.Rms.Risk.Mango.Bootstrap;
 
 [TestFixture]
-public class TokenRefreshHelperTests
+internal class TokenRefreshHelperTests
 {
     [Test]
     public async Task UpdateAccessTokenIfNeeded_ReturnsNullWithoutAccessToken()

@@ -19,7 +19,7 @@
 namespace Tests.Rms.Risk.Mango.Language;
 
 [TestFixture]
-public class ProjectionExpressionTests
+internal class ProjectionExpressionTests
 {
     [TestCase("$eq")]
     [TestCase("$ne")]

@@ -22,12 +22,14 @@ using Novell.Directory.Ldap;
 
 namespace Rms.Service.Bootstrap.Security;
 
+/// <summary>Queries LDAP group membership and caches directory results.</summary>
 public class LdapChecker
 {
     private readonly  LdapSettings _settings;
 
     private readonly Regex[] _ignoreAccount;
 
+    /// <summary>Creates a checker with the connection and account-filter settings.</summary>
     public LdapChecker(LdapSettings settings)
     {
         _settings      = settings;
@@ -71,6 +73,7 @@ public class LdapChecker
         "primaryGroupToken", "primaryGroupID"
     ];
 
+    /// <summary>Checks direct or nested membership of a group for the specified email address.</summary>
     public async Task<bool> IsGroupMember(string email, string group, CancellationToken token)
     {
         if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(group))
@@ -105,6 +108,7 @@ public class LdapChecker
         return members.Contains(cn);
     }
 
+    /// <summary>Returns the directory groups associated with the specified email address.</summary>
     public async Task<HashSet<string>> GetUserGroups(string email, CancellationToken token)
     {
         if (string.IsNullOrWhiteSpace(email))

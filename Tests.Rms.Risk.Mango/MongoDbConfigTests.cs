@@ -19,7 +19,7 @@
 ﻿namespace Tests.Rms.Risk.Mango;
 
 [TestFixture]
-public class MongoDbConfigTests
+internal class MongoDbConfigTests
 {
     [Test]
     public void MongoDbAuth_Clone_ShouldReturnDeepCopy()

@@ -19,7 +19,7 @@
 namespace Tests.Rms.Risk.Mango.Language;
 
 [TestFixture]
-public class VegaPipelineTests
+internal class VegaPipelineTests
 {
     [TestCase(false)]
     [TestCase(true)]

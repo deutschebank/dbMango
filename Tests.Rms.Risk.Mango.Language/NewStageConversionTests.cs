@@ -21,7 +21,7 @@ using Rms.Risk.Mango.Language.AfhEditorAnalysis;
 namespace Tests.Rms.Risk.Mango.Language;
 
 [TestFixture]
-public class NewStageConversionTests
+internal class NewStageConversionTests
 {
     public sealed record Example(string Name, string Afh, string Json, Action<AstStage> CheckAst)
     {

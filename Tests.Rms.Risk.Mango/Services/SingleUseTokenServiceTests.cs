@@ -19,7 +19,7 @@
 namespace Tests.Rms.Risk.Mango.Services;
 
 [TestFixture]
-public class SingleUseTokenServiceTests
+internal class SingleUseTokenServiceTests
 {
     [Test]
     public void GetSingleUseToken_ReturnsUniqueNonEmptyTokens()

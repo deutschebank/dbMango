@@ -117,16 +117,7 @@
     [Parameter] public bool                                                ShowIfEmpty            { get; set; } = true;
     [Parameter] public Dictionary<string, string>                          HeaderStyles           { get; set; } = [];
 
-    [Parameter]
-    public bool IsExportEnabled
-    {
-        get => PivotData is { Count: > 0 };
-        // ReSharper disable once ValueParameterNotUsed
-        set
-        {
-            // ignore
-        }
-    }
+    [Parameter] public bool IsExportEnabled { get; set; }
     [Parameter] public EventCallback<bool> IsExportEnabledChanged { get; set; }
 
 
@@ -166,6 +157,16 @@
                 return "table-nowrap";
             else 
                 return string.Empty;
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var canExport = PivotData is { Count: > 0 };
+        if (IsExportEnabled != canExport)
+        {
+            IsExportEnabled = canExport;
+            await IsExportEnabledChanged.InvokeAsync(canExport);
         }
     }
 
@@ -266,7 +267,7 @@
 
     private async Task CopyCsvInternal()
     {
-        if (!IsExportEnabled)
+        if (PivotData is not { Count: > 0 })
             return;
 
         try
@@ -282,7 +283,7 @@
 
     private async Task ExportCsvInternal(string destFileName)
     {
-        if (!IsExportEnabled)
+        if (PivotData is not { Count: > 0 })
             return;
 
         try

@@ -19,7 +19,7 @@
 namespace Tests.Rms.Risk.Mango.Services;
 
 [TestFixture]
-public class TempFileStorageTests
+internal class TempFileStorageTests
 {
     private string _root = null!;
 

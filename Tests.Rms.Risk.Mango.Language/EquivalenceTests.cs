@@ -19,7 +19,7 @@
 namespace Tests.Rms.Risk.Mango.Language;
 
 [TestFixture]
-public class EquivalenceTests
+internal class EquivalenceTests
 {
     [Test]
     public void EquivalenceRetainsBothJoinFields()

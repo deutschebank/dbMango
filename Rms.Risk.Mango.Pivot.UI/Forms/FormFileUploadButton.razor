@@ -1,4 +1,5 @@
 ﻿@inject IJSRuntime JsRuntime
+@inject Microsoft.Extensions.Logging.ILogger<FormFileUploadButton> Logger
 
 @*
  *                                dbMango
@@ -36,6 +37,14 @@
 
     private async Task OnLoad()
     {
-        await JsRuntime.InvokeVoidAsync("eval", [$"document.getElementById('{_id}').click()"]);
+        try
+        {
+            await JsRuntime.InvokeVoidAsync("eval", [$"document.getElementById('{_id}').click()"]);
+        }
+        catch (JSException ex)
+        {
+            Logger.LogError(ex, "Unable to open the file picker");
+            throw;
+        }
     }
 }

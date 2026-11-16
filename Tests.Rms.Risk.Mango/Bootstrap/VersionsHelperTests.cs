@@ -21,7 +21,7 @@ using Rms.Service.Bootstrap;
 namespace Tests.Rms.Risk.Mango.Bootstrap;
 
 [TestFixture]
-public class VersionsHelperTests
+internal class VersionsHelperTests
 {
     [Test]
     public void PlatformId_UsesCurrentArchitecture()

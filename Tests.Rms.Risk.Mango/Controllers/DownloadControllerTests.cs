@@ -22,7 +22,7 @@ using Rms.Service.Bootstrap.Security;
 namespace Tests.Rms.Risk.Mango.Controllers;
 
 [TestFixture]
-public class DownloadControllerTests
+internal class DownloadControllerTests
 {
     [Test]
     public void GetDownloadLink_EncryptsPathAndEscapesRequestedFileName()

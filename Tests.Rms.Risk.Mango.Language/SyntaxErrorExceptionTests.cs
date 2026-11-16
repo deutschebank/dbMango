@@ -21,7 +21,7 @@ using Rms.Risk.Mango.Language.Parsers;
 namespace Tests.Rms.Risk.Mango.Language;
 
 [TestFixture]
-public class SyntaxErrorExceptionTests
+internal class SyntaxErrorExceptionTests
 {
     [Test]
     public void DetailedConstructorPreservesDiagnosticContext()

@@ -21,7 +21,7 @@ using Rms.Risk.Mango.Pivot.Core;
 namespace Tests.Rms.Risk.Mango.PivotCore;
 
 [TestFixture]
-public class PivotDataHelperTests
+internal class PivotDataHelperTests
 {
     private sealed record Row(string Name, int Count);
 

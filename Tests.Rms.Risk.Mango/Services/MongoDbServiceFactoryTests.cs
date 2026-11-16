@@ -20,7 +20,7 @@
 namespace Tests.Rms.Risk.Mango.Services;
 
 [TestFixture]
-public class MongoDbServiceFactoryTests
+internal class MongoDbServiceFactoryTests
 {
     [Test]
     public void GetConfig_UsesConfiguredDatabaseWhenNoOverrideIsProvided()

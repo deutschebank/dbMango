@@ -67,7 +67,23 @@ public class LogoutHandler
     public async Task OnAfterRenderAsync(IJSRuntime jsRuntime)
     {
         // https://stackoverflow.com/questions/73335150/logout-after-a-specific-idle-time-in-asp-net-core-identity
-        await jsRuntime.InvokeVoidAsync("AuthHelper.initializeInactivityTimer", DotNetObjectReference.Create(this));
+        var reference = DotNetObjectReference.Create(this);
+        var initialized = false;
+        try
+        {
+            await jsRuntime.InvokeVoidAsync("AuthHelper.initializeInactivityTimer", reference);
+            initialized = true;
+        }
+        catch (JSException ex)
+        {
+            _log.LogError(ex, "Failed to initialize the inactivity timer");
+            throw;
+        }
+        finally
+        {
+            if (!initialized)
+                reference.Dispose();
+        }
     }
 
     /// <summary>

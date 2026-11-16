@@ -23,7 +23,7 @@ using Rms.Risk.Mango.Pivot.UI.Pivot;
 namespace Tests.Rms.Risk.Mango;
 
 [TestFixture]
-public class ExtraFilterDefinitionTests
+internal class ExtraFilterDefinitionTests
 {
     private ExtraFilterDefinition _extraFilterDefinition = null!;
 

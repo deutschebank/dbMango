@@ -19,7 +19,7 @@
 namespace Tests.Rms.Risk.Mango.Language;
 
 [TestFixture]
-public class OperationMappingTests
+internal class OperationMappingTests
 {
     [TestCase("AND", AstExpressionOperation.OperationType.AND)]
     [TestCase("$or", AstExpressionOperation.OperationType.OR)]

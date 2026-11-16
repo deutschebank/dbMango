@@ -22,7 +22,7 @@ using Rms.Service.Bootstrap.Security;
 namespace Tests.Rms.Risk.Mango.Bootstrap;
 
 [TestFixture]
-public class UserTokensTests
+internal class UserTokensTests
 {
     [Test]
     public void UpdateTokens_StoresTokenExpiryAndReportsUpdate()

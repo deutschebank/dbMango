@@ -21,7 +21,7 @@ using Rms.Risk.Mango.Pivot.UI.Services;
 namespace Tests.Rms.Risk.Mango.PivotUI;
 
 [TestFixture]
-public class CobHelperTests
+internal class CobHelperTests
 {
     [TestCase("2025-02-03")]
     [TestCase("03-02-2025")]

@@ -18,11 +18,25 @@
  */
 namespace Rms.Risk.Mango.Language.Ast;
 
-public enum ExpressionStageKind { SortByCount, ReplaceRoot, ReplaceWith, Redact }
+/// <summary>Identifies the operation represented by an expression stage.</summary>
+public enum ExpressionStageKind
+{
+    /// <summary>Groups and sorts by frequency.</summary>
+    SortByCount,
+    /// <summary>Replaces the document using a new root expression.</summary>
+    ReplaceRoot,
+    /// <summary>Replaces the document with an expression.</summary>
+    ReplaceWith,
+    /// <summary>Restricts document content using an expression.</summary>
+    Redact
+}
 
+/// <summary>Represents a pipeline stage whose main input is an expression.</summary>
 public sealed class AstStageExpression : AstStage
 {
+    /// <inheritdoc />
     protected override bool RejectOptionCollisions => true;
+    /// <summary>Creates an expression stage of the specified kind.</summary>
     public AstStageExpression(ExpressionStageKind kind, AstExpression expression)
     {
         Kind = kind;
@@ -30,9 +44,12 @@ public sealed class AstStageExpression : AstStage
         Add(expression);
     }
 
+    /// <summary>Gets the operation performed by the stage.</summary>
     public ExpressionStageKind Kind { get; }
+    /// <summary>Gets the stage expression.</summary>
     public AstExpression Expression => Children.OfType<AstExpression>().Single();
 
+    /// <inheritdoc />
     public override void Append(StringBuilder sb, int indent)
     {
         sb.Append(Spaces(indent));
@@ -49,6 +66,7 @@ public sealed class AstStageExpression : AstStage
         sb.AppendLine();
     }
 
+    /// <inheritdoc />
     public override JsonNode? AsJson()
     {
         var name = Kind switch

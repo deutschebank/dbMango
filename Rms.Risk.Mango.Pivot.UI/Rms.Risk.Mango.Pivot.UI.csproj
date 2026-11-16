@@ -25,11 +25,7 @@
     <PackageIcon>mango.png</PackageIcon>
 
     <TargetsForTfmSpecificBuildOutput>$(TargetsForTfmSpecificBuildOutput);IncludeProjectReferencesWithPrivateAssetsAttributeInPackage</TargetsForTfmSpecificBuildOutput>
-    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);IncludeReferenceAssemblies</TargetsForTfmSpecificContentInPackage>
-    <NoWarn>$(NoWarn);NU5131</NoWarn>
     <BuildProjectReferences Condition="'$(NoBuild)' == 'true'">false</BuildProjectReferences>
-    <!-- Removed the .xml from DefaultAllowedOutputExtensionsInPackageBuildOutputFolder -->
-    <DefaultAllowedOutputExtensionsInPackageBuildOutputFolder>.dll; .exe; .winmd; .json; .pri</DefaultAllowedOutputExtensionsInPackageBuildOutputFolder>
   </PropertyGroup>
 
   <ItemGroup>
@@ -65,20 +61,6 @@
 
       <!-- Remove symbol from the non symbol package. -->
       <BuildOutputInPackage Remove="@(_projectReferenceCopyLocalPaths-&gt;WithMetadataValue('Extension', '.pdb'))" />
-      <BuildOutputInPackage Remove="@(_projectReferenceCopyLocalPaths-&gt;WithMetadataValue('Extension', '.xml'))" />
-    </ItemGroup>
-  </Target>
-
-  <!-- Add a ref folder to the package which only exposes the library (and its documentation file) so that the
-       referenced class library doesn't get exposed. -->
-  <Target Name="IncludeReferenceAssemblies">
-    <ItemGroup>
-      <!-- Include the main assembly -->
-      <TfmSpecificPackageFile Include="$(TargetRefPath)" PackagePath="ref/$(TargetFramework)" />
-      <TfmSpecificPackageFile Include="$(DocumentationFile)" PackagePath="ref/$(TargetFramework)" Condition="'$(GenerateDocumentationFile)' == 'true'" />
-  
-      <!-- Include dependent assemblies in the ref folder -->
-      <TfmSpecificPackageFile Include="@(ReferenceCopyLocalPaths-&gt;WithMetadataValue('ReferenceSourceTarget', 'ProjectReference'))" PackagePath="ref/$(TargetFramework)" />
     </ItemGroup>
   </Target>
 </Project>

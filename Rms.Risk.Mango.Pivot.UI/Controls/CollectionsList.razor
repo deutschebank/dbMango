@@ -98,23 +98,7 @@
 
     [Parameter] public List<string>? Collections { get; set; }
 
-    [Parameter] public List<string> Selection
-    {
-        get => _selection.Where(x => x.Value).Select(x => x.Key).OrderBy(x => x).ToList();
-        set
-        {
-            if (Selection.OrderBy(x => x).SequenceEqual(value.OrderBy(x => x)))
-                return;
-
-            _selection.Clear();
-            foreach (var coll in value.Where(x => IsSelectable(x) && (_collections.Count == 0 || _collections.Contains(x))))
-            {
-                _selection[coll] = true;
-            }
-
-            SelectionChanged.InvokeAsync(Selection);
-        }
-    }
+    [Parameter] public List<string> Selection { get; set; } = [];
 
     [Parameter] public EventCallback<List<string>> SelectionChanged { get; set; }
 
@@ -137,13 +121,14 @@
         _globalCancellation.Dispose();
     }
 
-    public void SelectAll()   => Selection = _collections.Where(IsSelectable).ToList();
-    public void SelectNone()  => Selection = [];
-    public void SelectMeta()  => Selection = _collections.Where(x => IsSelectable(x) && x.EndsWith("-Meta",StringComparison.OrdinalIgnoreCase)).ToList();
-    public void SelectCache() => Selection = _collections.Where(x => IsSelectable(x) && x.EndsWith("-Cache", StringComparison.OrdinalIgnoreCase)).ToList();
+    public Task SelectAll()   => SetSelectionAsync(_collections.Where(IsSelectable));
+    public Task SelectNone()  => SetSelectionAsync([]);
+    public Task SelectMeta()  => SetSelectionAsync(_collections.Where(x => IsSelectable(x) && x.EndsWith("-Meta",StringComparison.OrdinalIgnoreCase)));
+    public Task SelectCache() => SetSelectionAsync(_collections.Where(x => IsSelectable(x) && x.EndsWith("-Cache", StringComparison.OrdinalIgnoreCase)));
 
     protected override async Task OnParametersSetAsync()
     {
+        SetSelection(Selection ?? []);
         var key = Collections != null
             ? "explicit"
             : $"{UserSession.Database}|{UserSession.DatabaseInstance}";
@@ -196,6 +181,7 @@
                 }
 
             }
+            Selection = CurrentSelection();
 
             if (!_collections.Contains(Value))
             {
@@ -286,7 +272,27 @@
             return Task.CompletedTask;
         var sel = _selection.GetValueOrDefault(collection);
         _selection[collection] = !sel;
+        Selection = CurrentSelection();
         return SelectionChanged.InvokeAsync(Selection);
+    }
+
+    private List<string> CurrentSelection() =>
+        _selection.Where(x => x.Value).Select(x => x.Key).OrderBy(x => x).ToList();
+
+    private void SetSelection(IEnumerable<string> values)
+    {
+        var selected = values.Where(x => IsSelectable(x) && (_collections.Count == 0 || _collections.Contains(x))).ToHashSet();
+        _selection.Clear();
+        foreach (var collection in selected)
+            _selection[collection] = true;
+        Selection = CurrentSelection();
+    }
+
+    private Task SetSelectionAsync(IEnumerable<string> values)
+    {
+        var previous = CurrentSelection();
+        SetSelection(values);
+        return previous.SequenceEqual(Selection) ? Task.CompletedTask : SelectionChanged.InvokeAsync(Selection);
     }
 
 }

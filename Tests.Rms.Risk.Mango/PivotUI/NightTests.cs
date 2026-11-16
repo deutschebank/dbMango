@@ -22,7 +22,7 @@ using Rms.Risk.Mango.Pivot.UI.Services;
 namespace Tests.Rms.Risk.Mango.PivotUI;
 
 [TestFixture]
-public class NightTests
+internal class NightTests
 {
     [Test]
     public void RandomColorString_ReturnsRgbaComponentsInExpectedRanges()

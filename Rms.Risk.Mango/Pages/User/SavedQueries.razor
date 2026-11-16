@@ -335,7 +335,19 @@
         if (!string.IsNullOrWhiteSpace(UserSession.DatabaseInstance))
             url += $"/{UserSession.DatabaseInstance}";
 
-        JsRuntime.InvokeAsync<string>("DashboardUtils.ChangeUrl", url);
+        _ = ChangeUrlAsync();
+
+        async Task ChangeUrlAsync()
+        {
+            try
+            {
+                await JsRuntime.InvokeVoidAsync("DashboardUtils.ChangeUrl", url);
+            }
+            catch (Exception)
+            {
+                // URL synchronization is best effort.
+            }
+        }
     }
 
     private readonly FilterExpressionTree.ExpressionGroup _noFilter = new ();

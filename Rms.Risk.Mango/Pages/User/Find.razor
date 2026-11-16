@@ -353,7 +353,19 @@
         if (!string.IsNullOrWhiteSpace(DatabaseInstance))
             url += $"/{DatabaseInstance}";
         url += $"/{SelectedCollection}";
-        JsRuntime.InvokeAsync<string>("DashboardUtils.ChangeUrl", url);
+        _ = ChangeUrlAsync();
+
+        async Task ChangeUrlAsync()
+        {
+            try
+            {
+                await JsRuntime.InvokeVoidAsync("DashboardUtils.ChangeUrl", url);
+            }
+            catch (Exception)
+            {
+                // URL synchronization is best effort.
+            }
+        }
     }
 
     private async Task Format()

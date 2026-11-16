@@ -19,7 +19,7 @@
 namespace Tests.Rms.Risk.Mango;
 
 [TestFixture]
-public class JsonSchemaExtractorTests
+internal class JsonSchemaExtractorTests
 {
     [Test]
     public async Task InferJsonSchema_RepeatedSubObject_ExtractsDefAndRefs()

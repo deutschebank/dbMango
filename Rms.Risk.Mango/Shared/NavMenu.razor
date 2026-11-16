@@ -3,6 +3,7 @@
 @inject IJSRuntime   JsRuntime
 @inject IUserSession  Session
 @inject IMenuService MenuService
+@inject Microsoft.Extensions.Logging.ILogger<NavMenu> Logger
 
 @*
  *                                dbMango
@@ -149,8 +150,16 @@
         if (!firstRender) return;
 
         //this is the first opportunity i have to set the title as JS has been initialised
-        await JsRuntime.InvokeVoidAsync("DashboardUtils.SetDocumentTitle", Header + " " + AppName);
-        await JsRuntime.InvokeVoidAsync("DashboardUtils.SetFavicon",       FavIcon);
+        try
+        {
+            await JsRuntime.InvokeVoidAsync("DashboardUtils.SetDocumentTitle", Header + " " + AppName);
+            await JsRuntime.InvokeVoidAsync("DashboardUtils.SetFavicon",       FavIcon);
+        }
+        catch (JSException ex)
+        {
+            Logger.LogError(ex, "Unable to initialize the navigation title and favicon");
+            throw;
+        }
     }
 
     private static string Env     => Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ?? Environments.Development;

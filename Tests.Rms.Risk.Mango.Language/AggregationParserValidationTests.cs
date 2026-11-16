@@ -19,7 +19,7 @@
 namespace Tests.Rms.Risk.Mango.Language;
 
 [TestFixture]
-public class AggregationParserValidationTests
+internal class AggregationParserValidationTests
 {
     [Test]
     public void RootJsonObjectThrowsInvalidCastException()

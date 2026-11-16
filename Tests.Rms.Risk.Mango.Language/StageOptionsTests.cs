@@ -19,7 +19,7 @@
 namespace Tests.Rms.Risk.Mango.Language;
 
 [TestFixture]
-public class StageOptionsTests
+internal class StageOptionsTests
 {
     [Test]
     public void OptionsAreParsedAndAppliedToStageJson()

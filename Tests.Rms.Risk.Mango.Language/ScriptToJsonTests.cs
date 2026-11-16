@@ -22,7 +22,7 @@ using Tests.Rms.Risk.Mango.Language.Data;
 namespace Tests.Rms.Risk.Mango.Language;
 
 [TestFixture]
-public class ScriptToJsonTests
+internal class ScriptToJsonTests
 {
     private static readonly JsonSerializerOptions _prettyPrint = new()
     {

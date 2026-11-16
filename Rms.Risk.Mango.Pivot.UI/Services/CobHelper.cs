@@ -20,12 +20,16 @@
 
 namespace Rms.Risk.Mango.Pivot.UI.Services;
 
+/// <summary>Parses and calculates close-of-business dates using London time.</summary>
 public static class CobHelper
 {
+    /// <summary>Default close-of-business date format.</summary>
     public const string CobFormat = "yyyy-MM-dd";
 
+    /// <summary>Returns the supplied date or the latest close-of-business date.</summary>
     public static DateTime ConvertToDefault(DateTimeOffset? cob) => cob?.Date ?? GetLatestCob();
 
+    /// <summary>Parses supported date and date-time formats, or returns null when invalid.</summary>
     public static DateTimeOffset? ConvertStringToOffset(string? cobStr)
     {
         if ( !string.IsNullOrWhiteSpace(cobStr) &&
@@ -43,6 +47,7 @@ public static class CobHelper
         return null;
     }
 
+    /// <summary>Parses a close-of-business date or returns the latest date if parsing fails.</summary>
     public static DateTime ConvertToDefault(string? cobStr)
     {
         var cob = ConvertStringToOffset( cobStr );
@@ -51,6 +56,7 @@ public static class CobHelper
         return GetLatestCob();
     }
 
+    /// <summary>Calculates the latest close-of-business weekday using London time.</summary>
     public static DateTime GetLatestCob()
     {
         var timeInLondon = DateUtil.UTCToLondon( DateTime.UtcNow );
@@ -67,6 +73,7 @@ public static class CobHelper
         return cob;
     }
 
+    /// <summary>Returns the latest close-of-business date and, when requested, preceding weekdays.</summary>
     public static List<DateTime> GetLastNCobDates(int n)
     {
         var latestCob = GetLatestCob();
@@ -82,9 +89,11 @@ public static class CobHelper
         return cobDates;
     }
 
+    /// <summary>Checks whether the date falls on Saturday or Sunday.</summary>
     public static bool IsWeekendDay(DateOnly date)
         => date.DayOfWeek == DayOfWeek.Saturday || date.DayOfWeek == DayOfWeek.Sunday;
 
+    /// <summary>Moves backward by the specified number of weekdays.</summary>
     public static DateOnly WeekdaysBackward(DateOnly baseDate, int days)
     {
         while (days > 0)

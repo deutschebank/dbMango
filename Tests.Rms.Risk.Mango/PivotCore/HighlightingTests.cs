@@ -21,7 +21,7 @@ using Rms.Risk.Mango.Pivot.Core;
 namespace Tests.Rms.Risk.Mango.PivotCore;
 
 [TestFixture]
-public class HighlightingTests
+internal class HighlightingTests
 {
     [Test]
     public void Constructor_UsesDisabledUnboundedDefaults()

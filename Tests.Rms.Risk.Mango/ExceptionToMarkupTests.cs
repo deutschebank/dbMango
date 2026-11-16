@@ -22,7 +22,7 @@ using System.Text;
 namespace Tests.Rms.Risk.Mango;
 
 [TestFixture]
-public class ExceptionToMarkupTests
+internal class ExceptionToMarkupTests
 {
 
     [Test] public void Real()

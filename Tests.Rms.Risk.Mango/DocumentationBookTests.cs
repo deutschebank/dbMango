@@ -34,7 +34,7 @@ using Rms.Risk.Mango.Services;
 namespace Tests.Rms.Risk.Mango;
 
 [TestFixture]
-public class DocumentationBookTests
+internal class DocumentationBookTests
 {
     private static string SourceFile([CallerFilePath] string path = "") => path;
     private static readonly string Docs = Path.GetFullPath(Path.Combine(

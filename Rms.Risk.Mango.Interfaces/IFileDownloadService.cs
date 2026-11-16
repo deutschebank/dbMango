@@ -18,12 +18,20 @@
  */
 namespace Rms.Risk.Mango.Interfaces;
 
+/// <summary>A prepared download whose resources are released on disposal.</summary>
 public interface IPreparedFileDownload : IDisposable
 {
+    /// <summary>Gets the URL from which the prepared content can be downloaded.</summary>
     string Url { get; }
 }
 
+/// <summary>Prepares content for download.</summary>
 public interface IFileDownloadService
 {
+    /// <summary>Prepares content and returns a disposable download handle.</summary>
+    /// <param name="content">The file contents.</param>
+    /// <param name="fileName">The suggested download file name.</param>
+    /// <param name="token">A cancellation token for preparing the file.</param>
+    /// <returns>A handle exposing the download URL; dispose it when the download is no longer needed.</returns>
     Task<IPreparedFileDownload> Prepare(ReadOnlyMemory<byte> content, string fileName, CancellationToken token = default);
 }

@@ -21,7 +21,7 @@ using Rms.Risk.Mango.Pivot.Core.Models;
 namespace Tests.Rms.Risk.Mango.PivotCore;
 
 [TestFixture]
-public class FieldMappingTests
+internal class FieldMappingTests
 {
     [Test]
     public void MapAndUnmapField_UseConfiguredIdentifier()

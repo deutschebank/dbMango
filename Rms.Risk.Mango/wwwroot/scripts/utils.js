@@ -24,7 +24,7 @@ DashboardUtils.ChangeLocationHash = function(hash) {
 }
 
 DashboardUtils.CopyToClipboard = function(text) {
-    navigator.clipboard.writeText(text);
+    return navigator.clipboard.writeText(text);
 }
 
 DashboardUtils.PasteFromClipboard = async function() {
@@ -36,12 +36,11 @@ DashboardUtils.PasteFromClipboard = async function() {
             // Read text from the clipboard
             return await navigator.clipboard.readText();
         } else {
-            console.error("Clipboard access denied by the user or browser.");
-            return null;
+            throw new Error("Clipboard access denied by the user or browser.");
         }
     } catch (err) {
         console.error("Failed to read from clipboard:", err);
-        return null;
+        throw err;
     }
 };
 

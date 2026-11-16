@@ -21,7 +21,7 @@ using Rms.Risk.Mango.Pivot.UI.Services;
 namespace Tests.Rms.Risk.Mango.PivotUI;
 
 [TestFixture]
-public class JsonUtilsTests
+internal class JsonUtilsTests
 {
     private sealed class Value { public string Name { get; set; } = string.Empty; }
 

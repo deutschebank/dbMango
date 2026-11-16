@@ -21,7 +21,7 @@ using Rms.Risk.Mango.Language.AfhEditorAnalysis;
 namespace Tests.Rms.Risk.Mango.Language;
 
 [TestFixture]
-public class TolerantEditorRecoveryTests
+internal class TolerantEditorRecoveryTests
 {
     [Test]
     public void MalformedStageProducesDiagnosticsWithoutSuppressingCompletions()

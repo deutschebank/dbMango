@@ -19,7 +19,7 @@
 namespace Tests.Rms.Risk.Mango.Language;
 
 [TestFixture]
-public class JoinAndUnwindStageTests
+internal class JoinAndUnwindStageTests
 {
     [Test]
     public void JoinWithLetAndNestedPipelineSerializesLookupDetails()

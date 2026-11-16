@@ -72,6 +72,7 @@ The following project dependencies are included directly within this NuGet packa
 
 *   `Rms.Risk.Mango.Language.csproj`
 *   `Rms.Risk.Mango.Pivot.Core.csproj`
+*   `Rms.Risk.Mango.Interfaces.csproj`
 
 This packaging strategy ensures that the specific versions of these core and language libraries used during the development of `Rms.Risk.Mango.Pivot.UI` are the ones used at runtime, simplifying dependency management for consumers.
 
@@ -87,10 +88,9 @@ Key MSBuild properties for packaging:
 <DebugType>portable</DebugType>
 ```
 
-The project also includes custom MSBuild targets (`IncludeProjectReferencesWithPrivateAssetsAttributeInPackage` and `IncludeReferenceAssemblies`) to manage how project references and reference assemblies are included in the package. This ensures that dependencies marked with `PrivateAssets="All"` are bundled, and a `ref` assembly is correctly packaged to control the public API surface.
+The `IncludeProjectReferencesWithPrivateAssetsAttributeInPackage` target bundles project dependencies marked with `PrivateAssets="All"`. The package contains their implementation assemblies and XML documentation under `lib/net11.0`; those assemblies are used for both compilation and runtime.
 
 ## Contributing
 
 Please refer to the contribution guidelines of the Rms.Risk.Mango project if you wish to contribute.
-
 

@@ -1,6 +1,4 @@
-﻿@using System.Diagnostics
-
-@inject IJSRuntime JsRuntime
+﻿@inject IJSRuntime JsRuntime
 
 @*
  *                                dbMango
@@ -76,29 +74,7 @@
 @code {
     private string _id = $"h{Random.Shared.Next():X8}";
 
-    [Parameter]
-    public string Text
-    {
-        get;
-        set
-        {
-            if (field == value)
-                return;
-            field = value;
-            
-            if (_noUpdate)
-                return;
-
-            try
-            {
-                JsRuntime.InvokeVoidAsync("DashboardUtils.CodeEditor_SetValue", _scriptEditorReference, value);
-            }
-            catch (Exception)
-            {
-                // ignore
-            }
-        }
-    } = "";
+    [Parameter] public string Text { get; set; } = "";
 
     [Parameter] public EventCallback<string> TextChanged { get; set; }
     [Parameter] public string                MediaType   { get; set; } = "text/plain";
@@ -106,29 +82,21 @@
     [Parameter] public string                Name        { get; set; } = "";
     [Parameter] public string?               Icon        { get; set; }
 
-    [Parameter]
-    public bool Readonly
-    {
-        get;
-        set
-        {
-            field = value;
-            SetReadonlyMode();
-        }
-    } = false;
+    [Parameter] public bool Readonly { get; set; }
 
 
     private ElementReference                       _scriptEditorReference;
     private DotNetObjectReference<FormCodeEditor>? _objRef          = null;
     private bool                                   _initialized     = false;
     private bool                                   _refreshRequired = false;
-    private bool                                   _noUpdate        = false;
+    private string?                                _appliedText;
+    private bool                                   _appliedReadonly;
 
     public Task InsertAtCursor(string text) 
-        => JsRuntime.InvokeVoidAsync("DashboardUtils.CodeEditor_InsertTextAtCursor", _scriptEditorReference, text).AsTask();
+        => InvokeEditorAsync("DashboardUtils.CodeEditor_InsertTextAtCursor", _scriptEditorReference, text).AsTask();
 
     public Task Refresh()
-        => JsRuntime.InvokeVoidAsync("DashboardUtils.CodeEditor_Refresh", _scriptEditorReference).AsTask();
+        => InvokeEditorAsync("DashboardUtils.CodeEditor_Refresh", _scriptEditorReference).AsTask();
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -136,47 +104,59 @@
         {
             _objRef = DotNetObjectReference.Create(this);
 
-            await JsRuntime.InvokeVoidAsync( "DashboardUtils.LoadCodeEditor",
+            var initialReadonly = Readonly;
+            await InvokeEditorAsync( "DashboardUtils.LoadCodeEditor",
                                                 _id,
                                                 MediaType,
                                                 _scriptEditorReference,
                                                 _objRef,
                                                 "UpdateScriptField",
-                                                Readonly );
+                                                initialReadonly );
+            _appliedReadonly = initialReadonly;
             _initialized = true;
             _refreshRequired = true;
 
             await InvokeAsync(StateHasChanged);
 
-            var sw = Stopwatch.StartNew();
-
-            await JsRuntime.InvokeVoidAsync("DashboardUtils.CodeEditor_SetValue", _scriptEditorReference, Text);
-
-            sw.Stop();
             return;
         }
+
+        if (!_initialized)
+            return;
 
         if (_refreshRequired)
         {
             _refreshRequired = false;
-            await JsRuntime.InvokeVoidAsync("DashboardUtils.CodeEditor_Refresh", _scriptEditorReference);
-            await JsRuntime.InvokeVoidAsync("DashboardUtils.CodeEditor_SetValue", _scriptEditorReference, Text);
+            await InvokeEditorAsync("DashboardUtils.CodeEditor_Refresh", _scriptEditorReference);
+            var text = Text;
+            await InvokeEditorAsync("DashboardUtils.CodeEditor_SetValue", _scriptEditorReference, text);
+            _appliedText = text;
+        }
+
+        if (_appliedText != Text)
+        {
+            var text = Text;
+            await InvokeEditorAsync("DashboardUtils.CodeEditor_SetValue", _scriptEditorReference, text);
+            _appliedText = text;
+        }
+
+        if (_appliedReadonly != Readonly)
+        {
+            var readOnly = Readonly;
+            await InvokeEditorAsync("DashboardUtils.CodeEditor_SetParam", _scriptEditorReference, "readOnly", readOnly);
+            _appliedReadonly = readOnly;
         }
     }
-    private async void SetReadonlyMode()
+
+    private async ValueTask InvokeEditorAsync(string identifier, params object?[] args)
     {
         try
         {
-            if (_objRef == null)
-            {
-                return;
-            }
-
-            await JsRuntime.InvokeVoidAsync("DashboardUtils.CodeEditor_SetParam", _scriptEditorReference, "readOnly", Readonly);
+            await JsRuntime.InvokeVoidAsync(identifier, args);
         }
-        catch (Exception)
+        catch (JSException ex)
         {
-            // ignore
+            throw new InvalidOperationException($"Code editor operation '{identifier}' failed.", ex);
         }
     }
 
@@ -186,16 +166,8 @@
         if (Text == codeValue)
             return;
 
-        try
-        {
-            _noUpdate = true;
-            Text      = codeValue;
-        }
-        finally
-        {
-            _noUpdate = false;
-        }
-
+        Text = codeValue;
+        _appliedText = codeValue;
         await TextChanged.InvokeAsync(codeValue);
     }
 

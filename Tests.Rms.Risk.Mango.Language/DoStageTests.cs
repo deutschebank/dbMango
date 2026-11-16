@@ -19,7 +19,7 @@
 ﻿namespace Tests.Rms.Risk.Mango.Language;
 
 [TestFixture]
-public class DoStageTests
+internal class DoStageTests
 {
     [Test]
     public void JsonPipelineWithRawStagesCanBeSerializedRepeatedly()

@@ -22,7 +22,7 @@ using Rms.Risk.Mango.Pivot.UI.Services;
 namespace Tests.Rms.Risk.Mango.PivotUI;
 
 [TestFixture]
-public class NavigationManagerExtensionsTests
+internal class NavigationManagerExtensionsTests
 {
     [Test]
     public void TryGetQueryString_ConvertsSupportedPrimitiveTypes()

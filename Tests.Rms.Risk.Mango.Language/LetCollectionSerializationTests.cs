@@ -19,7 +19,7 @@
 namespace Tests.Rms.Risk.Mango.Language;
 
 [TestFixture]
-public class LetCollectionSerializationTests
+internal class LetCollectionSerializationTests
 {
     [Test]
     public void NamedArrayAddsNamedValuesToObject()

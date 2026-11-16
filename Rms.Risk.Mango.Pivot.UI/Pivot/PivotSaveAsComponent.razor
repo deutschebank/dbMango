@@ -32,7 +32,7 @@
                     <label for="name">Name</label>
                     <!--- group selector -->
                     <div class="input-group mr-sm-2">
-                        <input id="name" type="text" class="form-control" @bind="Name.Parameter"/>
+                        <input id="name" type="text" class="form-control" @bind:get="Name.Parameter" @bind:set="SetNameAsync"/>
                     </div>
                 </div>
             </div>
@@ -79,7 +79,7 @@
                         <label for="magic">Magic</label>
                         <!--- group selector -->
                         <div class="input-group mr-sm-2">
-                            <input id="magic" type="text" class="form-control" @bind="Magic.Parameter"/>
+                            <input id="magic" type="text" class="form-control" @bind:get="Magic.Parameter" @bind:set="SetMagicAsync"/>
                         </div>
                     </div>
                 </div>
@@ -107,48 +107,15 @@
         public string Parameter { get; set; } = "";
     }
 
-    [Parameter]
-    public StringParameter Name
-    {
-        get => _name;
-        set
-        {
-            if (_name == value)
-                return;
-            _name = value;
-            NameChanged.InvokeAsync(_name.Parameter);
-        }
-    }
+    [Parameter] public StringParameter Name { get; set; } = new();
 
     [Parameter] public EventCallback<string> NameChanged { get; set; }
 
-    [Parameter]
-    public StringParameter Group
-    {
-        get => _group;
-        set
-        {
-            if (_group == value)
-                return;
-            _group = value;
-            GroupChanged.InvokeAsync(_group.Parameter);
-        }
-    }
+    [Parameter] public StringParameter Group { get; set; } = new();
 
     [Parameter] public EventCallback<string> GroupChanged { get; set; }
 
-    [Parameter]
-    public StringParameter Magic
-    {
-        get => _magic;
-        set
-        {
-            if (_magic == value)
-                return;
-            _magic = value;
-            MagicChanged.InvokeAsync(_magic.Parameter);
-        }
-    }
+    [Parameter] public StringParameter Magic { get; set; } = new();
 
     [Parameter] public EventCallback<string> MagicChanged { get; set; }
 
@@ -158,19 +125,25 @@
     private const string NewGroupSignature = "<New group>";
     private string NewGroupClass           => Group.Parameter == NewGroupSignature ? "" : "d-none";
 
-    private StringParameter NewGroupName
+    private StringParameter NewGroupName { get; } = new() { Parameter = "New group" };
+
+    private async Task SetNameAsync(string name)
     {
-        get => _newGroupName;
-        set
-        {
-            if (_newGroupName == value)
-                return;
-            _newGroupName = value;
-            NewGroupNameChanged.InvokeAsync(_magic.Parameter);
-        }
+        if (Name.Parameter == name)
+            return;
+
+        Name.Parameter = name;
+        await NameChanged.InvokeAsync(name);
     }
 
-    private EventCallback<string> NewGroupNameChanged{ get; set; }
+    private async Task SetMagicAsync(string magic)
+    {
+        if (Magic.Parameter == magic)
+            return;
+
+        Magic.Parameter = magic;
+        await MagicChanged.InvokeAsync(magic);
+    }
 
     private Task OnOK()
     {
@@ -189,16 +162,14 @@
         );
     }
 
-    private void SelectGroup(string item)
+    private async Task SelectGroup(string item)
     {
-        Group.Parameter = item;
-        //await InvokeAsync(StateHasChanged);
-    }
+        if (Group.Parameter == item)
+            return;
 
-    private static StringParameter _name         = new();
-    private static StringParameter _group        = new();
-    private static StringParameter _newGroupName = new();
-    private static StringParameter _magic        = new();
+        Group.Parameter = item;
+        await GroupChanged.InvokeAsync(item);
+    }
 
     /// <summary>
     /// Display Pivot SaveAs dialog
@@ -212,19 +183,10 @@
         PivotDefinition pivotDef,
         string [] groups)
     {
-        _name = new();
-        _group = new();
-        _newGroupName = new();
-        _magic = new();
-
-        _name.Parameter = pivotDef.Name ?? "";
-        _group.Parameter = pivotDef.Group ?? PivotDefinition.UserPivotsGroup;
-        _newGroupName.Parameter = "New group";
-
         var parameters = new ModalParameters
         {
-            { nameof(Name), _name },
-            { nameof(Group), _group },
+            { nameof(Name), new StringParameter { Parameter = pivotDef.Name ?? "" } },
+            { nameof(Group), new StringParameter { Parameter = pivotDef.Group ?? PivotDefinition.UserPivotsGroup } },
             { nameof(Groups), new[] {NewGroupSignature}.Concat(groups).ToArray() }
         };
 

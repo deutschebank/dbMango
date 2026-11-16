@@ -18,7 +18,7 @@ See [Documentation](Rms.Risk.Mango/wwwroot/docs/index.md) for more details.
 
 # Compilation
 
-The project is built using .NET 9.0 SDK and requires Visual Studio 2022 (version 17.14.14 or later).
+The project is built using the .NET 11 SDK.
 
 Project `Rms.Risk.Mango.Language` requires `Antlr4` package. 
 See [notes here](Rms.Risk.Mango.Language/README.md) regarding `Antlr4` compilation issue.

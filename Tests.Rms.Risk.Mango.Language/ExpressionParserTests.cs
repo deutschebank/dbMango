@@ -19,7 +19,7 @@
 namespace Tests.Rms.Risk.Mango.Language;
 
 [TestFixture]
-public class ExpressionParserTests
+internal class ExpressionParserTests
 {
     [TestCase("amount >= 100 AND status != \"closed\"", "{\"$and\":[{\"amount\":{\"$gte\":100}},{\"status\":{\"$ne\":\"closed\"}}]}" )]
     [TestCase("score + 5 * 2 > 20", "{\"$gt\":[{\"$add\":[\"$score\",{\"$multiply\":[5,2]}]},20]}" )]

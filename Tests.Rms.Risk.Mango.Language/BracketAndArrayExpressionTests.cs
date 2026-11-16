@@ -19,7 +19,7 @@
 namespace Tests.Rms.Risk.Mango.Language;
 
 [TestFixture]
-public class BracketAndArrayExpressionTests
+internal class BracketAndArrayExpressionTests
 {
     [Test]
     public void BracketsPreserveInnerExpressionJson()

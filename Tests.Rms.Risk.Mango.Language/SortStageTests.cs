@@ -19,7 +19,7 @@
 namespace Tests.Rms.Risk.Mango.Language;
 
 [TestFixture]
-public class SortStageTests
+internal class SortStageTests
 {
     [Test]
     public void SortStageSerializesAscendingAndDescendingFields()

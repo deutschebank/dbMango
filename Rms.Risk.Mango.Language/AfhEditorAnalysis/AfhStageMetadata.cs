@@ -23,10 +23,15 @@ namespace Rms.Risk.Mango.Language.AfhEditorAnalysis;
 /// </summary>
 public class AfhStageMetadata
 {
+    /// <summary>Gets or sets the stage keyword.</summary>
     public string Keyword { get; set; } = "";
+    /// <summary>Gets or sets a concise syntax example.</summary>
     public string SyntaxPreview { get; set; } = "";
+    /// <summary>Gets or sets the text inserted by completion.</summary>
     public string CompletionTemplate { get; set; } = "";
+    /// <summary>Gets or sets the keywords accepted after this stage.</summary>
     public string[] ValidContinuations { get; set; } = [];
+    /// <summary>Gets or sets the stage description shown by the editor.</summary>
     public string Description { get; set; } = "";
 }
 
@@ -79,6 +84,7 @@ public static class AfhStageCatalog
             stage.ValidContinuations = stage.Keyword is "OUT" or "MERGE" or "SPLIT" ? [] : Stages.Keys.ToArray();
     }
 
+    /// <summary>Gets metadata keyed by stage keyword, ignoring case.</summary>
     public static readonly Dictionary<string, AfhStageMetadata> Stages = new(StringComparer.OrdinalIgnoreCase)
     {
         {

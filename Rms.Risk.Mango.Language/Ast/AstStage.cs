@@ -18,17 +18,22 @@
  */
 namespace Rms.Risk.Mango.Language.Ast;
 
+/// <summary>Base node for an AFH pipeline stage.</summary>
 public abstract class AstStage : AstNodeBase
 {
+    /// <summary>Additional stage options, if specified.</summary>
     public JsonObject? Options { get; internal set; }
+    /// <summary>Whether options conflicting with explicit properties are rejected.</summary>
     protected virtual bool RejectOptionCollisions => false;
 
+    /// <summary>Appends nonempty stage options to AFH text.</summary>
     protected void AppendOptions(StringBuilder sb)
     {
         if (Options is { Count: > 0 })
             sb.Append($" OPTIONS {Options.ToJsonString()}");
     }
 
+    /// <summary>Applies options to an object-valued JSON stage.</summary>
     protected JsonNode? ApplyOptions(JsonNode? json )
     {
         if ( json is not JsonObject jo || Options == null)

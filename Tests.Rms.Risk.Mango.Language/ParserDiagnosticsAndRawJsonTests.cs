@@ -21,7 +21,7 @@ using Rms.Risk.Mango.Language.Parsers;
 namespace Tests.Rms.Risk.Mango.Language;
 
 [TestFixture]
-public class ParserDiagnosticsAndRawJsonTests
+internal class ParserDiagnosticsAndRawJsonTests
 {
     [Test]
     public void InvalidScriptReportsParserSyntaxError()

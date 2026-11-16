@@ -22,7 +22,7 @@ using Rms.Service.Bootstrap.Security;
 namespace Tests.Rms.Risk.Mango.Services;
 
 [TestFixture]
-public class FileDownloadServiceTests
+internal class FileDownloadServiceTests
 {
     [Test]
     public async Task PreparedDownloadUsesExistingEndpointAndCleansUpAbandonedFile()

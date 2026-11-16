@@ -21,16 +21,23 @@ using Newtonsoft.Json;
 
 namespace Rms.Risk.Mango.Pivot.Core.Models;
 
+/// <summary>Describes a MongoDB user and assigned roles.</summary>
 public class UserInfoModel
 {
+    /// <summary>Gets or sets the user name.</summary>
     public string UserName  { get; set; } = string.Empty;
+    /// <summary>Gets or sets the user's authentication database.</summary>
     public string Db        { get; set; } = string.Empty;
+    /// <summary>Gets or sets whether this is a built-in user.</summary>
     [JsonIgnore]                    
     public bool   IsBuiltin { get; set; }
+    /// <summary>Gets or sets the password used for user changes; it is excluded from JSON.</summary>
     [JsonIgnore]                    
     public string? Password          { get; set; }
+    /// <summary>Gets or sets the user's database roles.</summary>
     public List<RoleInDbModel> Roles { get; set; } = [];
 
+    /// <summary>Creates a user model from a MongoDB user document.</summary>
     public static UserInfoModel FromBson(BsonDocument bsonDocument) =>
         new()
         {
@@ -48,6 +55,7 @@ public class UserInfoModel
                 : []
         };
 
+    /// <summary>Copies user data and role records from another model.</summary>
     public void CopyFrom(UserInfoModel other)
     {
         if (other == null) throw new ArgumentNullException(nameof(other));
@@ -63,6 +71,7 @@ public class UserInfoModel
         }).ToList();
     }
 
+    /// <summary>Creates a copy of the user and assigned roles.</summary>
     public UserInfoModel Clone()
     {
         var clone = new UserInfoModel();
@@ -72,10 +81,13 @@ public class UserInfoModel
 
 }
 
+/// <summary>A collection of MongoDB user descriptions.</summary>
 public class UsersModel
 {
+    /// <summary>Gets or sets the user descriptions.</summary>
     public List<UserInfoModel> Users { get; set; } = [];
 
+    /// <summary>Creates user models from a MongoDB users response.</summary>
     public static UsersModel FromBson(BsonDocument bsonDocument)
     {
         var model = new UsersModel();
@@ -89,11 +101,13 @@ public class UsersModel
         return model;
     }
 
+    /// <summary>Copies users from another model.</summary>
     public void CopyFrom(UsersModel other)
     {
         Users = other.Users.Select(user => user.Clone()).ToList();
     }
 
+    /// <summary>Creates a copy with cloned users.</summary>
     public UsersModel Clone()
     {
         var clone = new UsersModel();

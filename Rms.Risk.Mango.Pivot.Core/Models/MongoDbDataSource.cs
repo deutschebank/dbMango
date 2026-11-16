@@ -840,9 +840,7 @@ public class MongoDbDataSource : IPivotTableDataSource, IPivotTableDataSourceMet
         finally
         {
             sw.Stop();
-#pragma warning disable CS8604 // Possible null reference argument.
             _log.Info( $"Executed. User=\"{userName}\" Pivot=\"{def.Name}\" PivotType={def.PivotType} Collection=\"{collectionName}\" ExtraFilter=\"{extraFilter}\" executed in Elapsed=\"{sw.Elapsed}\"" );
-#pragma warning restore CS8604 // Possible null reference argument.
         }
     }
 

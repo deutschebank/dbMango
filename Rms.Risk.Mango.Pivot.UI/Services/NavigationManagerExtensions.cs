@@ -21,8 +21,15 @@ using Microsoft.AspNetCore.WebUtilities;
 
 namespace Rms.Risk.Mango.Pivot.UI.Services;
 
+/// <summary>Helpers for reading the current navigation URI's query parameters.</summary>
 public static class NavigationManagerExtensions
 {
+    /// <summary>Reads an integer, decimal, or string query parameter, returning a default if unavailable or invalid.</summary>
+    /// <typeparam name="T">Supported query value type.</typeparam>
+    /// <param name="navManager">Navigation manager containing the current URI.</param>
+    /// <param name="key">Query parameter name.</param>
+    /// <param name="defaultValue">Value returned when the parameter cannot be converted.</param>
+    /// <returns>The converted value or the supplied default.</returns>
     public static T? TryGetQueryString<T>(this NavigationManager navManager, string key, T? defaultValue = default)
     {
         var uri = navManager.ToAbsoluteUri(navManager.Uri);
@@ -48,6 +55,9 @@ public static class NavigationManagerExtensions
         return defaultValue;
     }
 
+    /// <summary>Reads all query parameters, joining repeated values with commas.</summary>
+    /// <param name="navManager">Navigation manager containing the current URI.</param>
+    /// <returns>Parameter names and their joined values.</returns>
     public static Dictionary<string, string> GetQueryParameters( this NavigationManager navManager )
     {
         var uri    = navManager.ToAbsoluteUri(navManager.Uri);

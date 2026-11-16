@@ -23,7 +23,7 @@ using Rms.Risk.Mango.Controllers;
 namespace Tests.Rms.Risk.Mango.Controllers;
 
 [TestFixture]
-public class AfhEditorControllerTests
+internal class AfhEditorControllerTests
 {
     [Test]
     public void Analyze_RejectsEmptyScript()

@@ -19,7 +19,7 @@
 namespace Tests.Rms.Risk.Mango.Services;
 
 [TestFixture]
-public class TempFolderHelperTests
+internal class TempFolderHelperTests
 {
     [Test]
     public void GetTempFolder_ReturnsExistingDirectory()

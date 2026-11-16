@@ -23,7 +23,7 @@ using Rms.Risk.Mango.Pivot.Core;
 namespace Tests.Rms.Risk.Mango.PivotCore;
 
 [TestFixture]
-public class PivotDefinitionPersistenceTests
+internal class PivotDefinitionPersistenceTests
 {
     [Test]
     public void LegacyDefinitionHasNoModificationDate()

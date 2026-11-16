@@ -31,6 +31,7 @@ public class DelayedExecution
     // ReSharper disable once FieldCanBeMadeReadOnly.Global
     // ReSharper disable once ConvertToConstant.Global
     // ReSharper disable once MemberCanBePrivate.Global
+    /// <summary>Default delay in milliseconds when no explicit delay is supplied.</summary>
     public static int DefaultDelayMSec = 3000;
 
     private readonly TimeSpan                 _delay;

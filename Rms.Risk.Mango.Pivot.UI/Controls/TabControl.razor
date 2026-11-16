@@ -65,25 +65,7 @@
     [Parameter] public bool            Vertical       { get; set; }
     [Parameter] public bool            PersistAllTabs { get; set; }
 
-    [Parameter] public string ActivePage
-    {
-        get => _activePage?.Text ?? "";
-        set
-        {
-            if (value == null)
-                return;
-
-            if (_activePage?.Text == value)
-                return;
-
-            var page = _pages.FirstOrDefault(x => x.Text == value);
-            if ( page?.IsSelectable != true)
-                return;
-
-            _activePage = page;
-            ActivePageChanged.InvokeAsync(_activePage?.Text);
-        }
-    }
+    [Parameter] public string ActivePage { get; set; } = "";
 
     [Parameter] public EventCallback<string> ActivePageChanged { get; set; }
 
@@ -94,10 +76,11 @@
     private string TabPanelClass   => Vertical
         ? "nav nav-tabs flex-column"
         : "nav nav-tabs";
-    protected override void OnInitialized()
+    protected override void OnParametersSet()
     {
-        base.OnInitialized();
-        _pages = [];
+        var page = _pages.FirstOrDefault(x => x.Text == ActivePage && x.IsSelectable);
+        if (page != null)
+            _activePage = page;
     }
 
     private int IndexOf(TabPage tabPage)
@@ -110,7 +93,7 @@
         return -1;
     }
 
-    internal void AddPage(TabPage tabPage)
+    internal async Task AddPageAsync(TabPage tabPage)
     {
         if (string.IsNullOrWhiteSpace(tabPage?.Text))
             throw new ApplicationException("TabPage must have Text field filled in");
@@ -127,16 +110,30 @@
             StateHasChanged();
         }
 
-        if (_pages.Count == 1)
-            ActivePage = tabPage.Text;
+        if (tabPage.IsSelectable && tabPage.Text == ActivePage)
+            _activePage = tabPage;
+        else if (_activePage == null && tabPage.IsSelectable)
+        {
+            _activePage = tabPage;
+            if (string.IsNullOrEmpty(ActivePage))
+            {
+                ActivePage = tabPage.Text;
+                await ActivePageChanged.InvokeAsync(ActivePage);
+            }
+        }
     }
 
-    bool IsSelected(TabPage page) => ActivePage == page.Text;
+    internal bool IsSelected(TabPage page) => _activePage?.Text == page.Text;
 
-    string GetButtonClass(TabPage page) => page.Text == ActivePage ? "active show" : "";
+    string GetButtonClass(TabPage page) => IsSelected(page) ? "active show" : "";
 
-    void ActivatePage(TabPage page)
+    async Task ActivatePage(TabPage page)
     {
+        if (!page.IsSelectable || IsSelected(page))
+            return;
+
+        _activePage = page;
         ActivePage = page.Text;
+        await ActivePageChanged.InvokeAsync(ActivePage);
     }
 }

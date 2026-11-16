@@ -19,7 +19,7 @@
 namespace Tests.Rms.Risk.Mango.Services;
 
 [TestFixture]
-public class FileUtilsTests
+internal class FileUtilsTests
 {
     private string _root = null!;
 

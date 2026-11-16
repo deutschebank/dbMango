@@ -21,7 +21,7 @@ using Rms.Risk.Mango.Pivot.UI.Services;
 namespace Tests.Rms.Risk.Mango.PivotUI;
 
 [TestFixture]
-public class StringFilterTests
+internal class StringFilterTests
 {
     [Test]
     public void IsMatch_RequiresAllWhitespaceSeparatedTermsIgnoringCase()

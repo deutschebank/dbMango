@@ -23,7 +23,7 @@ using Rms.Risk.Mango.Services.Security;
 namespace Tests.Rms.Risk.Mango;
 
 [TestFixture]
-public class HealthProbeTests
+internal class HealthProbeTests
 {
     [Test]
     public void WhenDatabaseStatsAreUnshardedThenTopLevelValuesAreRead()

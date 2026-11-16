@@ -18,8 +18,13 @@
  */
 namespace Rms.Risk.Mango.Language.Ast;
 
+/// <summary>AFH stage removing one or more fields.</summary>
 public sealed class AstStageUnset : AstStage
 {
+    /// <summary>Creates an unset stage with scalar or array MongoDB representation.</summary>
+    /// <param name="fields">Nonempty field names to remove.</param>
+    /// <param name="useArray">Whether to serialize the field names as an array.</param>
+    /// <exception cref="ArgumentException">Fields are empty or scalar mode has more than one field.</exception>
     public AstStageUnset(IEnumerable<string> fields, bool useArray = true)
     {
         Fields = fields.ToArray();
@@ -30,9 +35,12 @@ public sealed class AstStageUnset : AstStage
         UseArray = useArray;
     }
 
+    /// <summary>Field names to remove.</summary>
     public IReadOnlyList<string> Fields { get; }
+    /// <summary>Whether to use an array rather than a scalar in JSON.</summary>
     public bool UseArray { get; }
 
+    /// <inheritdoc />
     public override void Append(StringBuilder sb, int indent)
     {
         sb.Append($"{Spaces(indent)}UNSET ");
@@ -49,6 +57,7 @@ public sealed class AstStageUnset : AstStage
         sb.AppendLine();
     }
 
+    /// <inheritdoc />
     public override JsonNode? AsJson() => new JsonObject
     {
         ["$unset"] = UseArray

@@ -18,8 +18,10 @@
  */
 namespace Rms.Risk.Mango.Language.Ast;
 
+/// <summary>Represents a supported structured MongoDB stage and its validated JSON body.</summary>
 public sealed class AstStageStructured : AstStage
 {
+    /// <inheritdoc />
     protected override bool RejectOptionCollisions => true;
 
     internal static bool CanRepresent(string name, JsonNode? body)
@@ -50,6 +52,7 @@ public sealed class AstStageStructured : AstStage
         return true;
     }
 
+    /// <summary>Gets the supported MongoDB stage names.</summary>
     public static IReadOnlySet<string> StageNames { get; } = new HashSet<string>
     {
         "$unionWith", "$graphLookup", "$geoNear", "$densify", "$fill",
@@ -57,9 +60,12 @@ public sealed class AstStageStructured : AstStage
     };
 
     private readonly JsonNode _body;
+    /// <summary>Gets the MongoDB stage name.</summary>
     public string StageName { get; }
+    /// <summary>Gets a copy of the validated stage body.</summary>
     public JsonNode Body => _body.DeepClone();
 
+    /// <summary>Creates a structured stage from a supported name and JSON body.</summary>
     public AstStageStructured(string stageName, JsonNode body)
     {
         if (!StageNames.Contains(stageName))
@@ -133,8 +139,10 @@ public sealed class AstStageStructured : AstStage
         }
     }
 
+    /// <inheritdoc />
     public override JsonNode? AsJson() => ApplyOptions(new JsonObject { [StageName] = _body.DeepClone() });
 
+    /// <inheritdoc />
     public override void Append(StringBuilder sb, int indent)
     {
         sb.Append(Spaces(indent));

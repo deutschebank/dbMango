@@ -108,43 +108,7 @@ else if (_pivotData is { Count: > 0 }
 
     public static int PivotMaxReturnedRows = 500_000;
 
-	[Parameter]
-	public IPivotedData PivotData
-	{
-		get => _pivotData;
-		set
-		{
-			if (ReferenceEquals(_pivotData, value)
-				&& _pivotData.Count == (value?.Count ?? 0)
-				&& _pivotData.Headers.SequenceEqual(value?.Headers ?? []))
-				return;
-
-			_pivotData  = value ?? ArrayBasedPivotData.NoData;
-			_tableVersion++;
-			SortMode    = TableControl.SortModeType.NoSort;
-			SortColumn  = null;
-			_filteredRows = null;
-			_totals.Clear();
-
-			if (_pivotData == ArrayBasedPivotData.NoData)
-			{
-				InvokeAsync(StateHasChanged);
-				return;
-			}
-
-			_shadowHeaders = _pivotData.GetColumnPositions();
-
-			_descriptorsCache.Clear();
-			_fieldDescriptorsCache.Clear();
-
-			_totals.Update(_pivotData!);
-
-			UpdateChart();
-
-			PivotDataChanged.InvokeAsync(_pivotData);
-			InvokeAsync(StateHasChanged);
-		}
-	}
+    [Parameter] public IPivotedData PivotData { get; set; } = ArrayBasedPivotData.NoData;
 
     [Parameter] public EventCallback<IPivotedData> PivotDataChanged      { get; set; }
 
@@ -187,17 +151,17 @@ else if (_pivotData is { Count: > 0 }
         }
     }
 
+    internal void SelectPivot(GroupedCollection? collection, string pivotName)
+    {
+        SelectedPivotNode = new() { Text = "", Pivot = new() };
+        SelectedCollectionNode = collection;
+        if (collection != null)
+            SelectedPivotNode = collection.Pivots.FirstOrDefault(x => x.Pivot.Name == pivotName);
+    }
+
     [Parameter] public int Rows                                           { get; set; } = 35;
     [Parameter] public FilterExpressionTree.ExpressionGroup? ExtraFilter  { get; set; }
-    [Parameter] public bool IsExportEnabled
-    {
-        get => !(CurrentPivot == null || _pivotData is not { Count: > 0 });
-        // ReSharper disable once ValueParameterNotUsed
-        set
-        {
-            // ignore
-        }
-    }
+    [Parameter] public bool IsExportEnabled { get; set; }
     [Parameter] public EventCallback<bool> IsExportEnabledChanged       { get; set; }
 
     [Parameter, EditorRequired] public IPivotTableDataSource      PivotService { get; set; } = null!;
@@ -328,6 +292,48 @@ else if (_pivotData is { Count: > 0 }
             else 
                 return string.Empty;
         }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        PivotData ??= ArrayBasedPivotData.NoData;
+        ApplyPivotData(PivotData);
+        await UpdateExportAvailabilityAsync();
+    }
+
+    private bool ApplyPivotData(IPivotedData? data)
+    {
+        data ??= ArrayBasedPivotData.NoData;
+        if (ReferenceEquals(_pivotData, data))
+            return false;
+
+        _pivotData = data;
+        _tableVersion++;
+        SortMode = TableControl.SortModeType.NoSort;
+        SortColumn = null;
+        _filteredRows = null;
+        _totals.Clear();
+        _shadowHeaders = _pivotData.GetColumnPositions();
+        _descriptorsCache.Clear();
+        _fieldDescriptorsCache.Clear();
+
+        if (_pivotData != ArrayBasedPivotData.NoData)
+        {
+            _totals.Update(_pivotData);
+            UpdateChart();
+        }
+
+        return true;
+    }
+
+    private async Task UpdateExportAvailabilityAsync()
+    {
+        var canExport = CurrentPivot != null && _pivotData is { Count: > 0 };
+        if (IsExportEnabled == canExport)
+            return;
+
+        IsExportEnabled = canExport;
+        await IsExportEnabledChanged.InvokeAsync(canExport);
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -640,6 +646,8 @@ else if (_pivotData is { Count: > 0 }
 
         _totals.Clear();
         PivotData = data;
+        if (ApplyPivotData(data))
+            await PivotDataChanged.InvokeAsync(data);
         _filteredRows = null;
 
         if (addToNavigation)
@@ -653,7 +661,7 @@ else if (_pivotData is { Count: > 0 }
         LastRefreshElapsed = sw.Elapsed;
 
         await LastRefreshChanged      .InvokeAsync(LastRefresh);
-        await IsExportEnabledChanged  .InvokeAsync(IsExportEnabled);
+        await UpdateExportAvailabilityAsync();
 
         p = Process.GetCurrentProcess();
         var memAfter = p.WorkingSet64;
@@ -935,7 +943,7 @@ else if (_pivotData is { Count: > 0 }
 
     private async Task CopyCsvInternal()
     {
-        if (!IsExportEnabled)
+        if (CurrentPivot == null || _pivotData is not { Count: > 0 })
             return;
 
         try
@@ -951,7 +959,7 @@ else if (_pivotData is { Count: > 0 }
 
     private async Task ExportCsvInternal(string destFileName)
     {
-        if (!IsExportEnabled)
+        if (CurrentPivot == null || _pivotData is not { Count: > 0 })
             return;
 
         try

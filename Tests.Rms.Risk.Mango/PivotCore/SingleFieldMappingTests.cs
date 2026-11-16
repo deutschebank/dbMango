@@ -21,7 +21,7 @@ using Rms.Risk.Mango.Pivot.Core.Models;
 namespace Tests.Rms.Risk.Mango.PivotCore;
 
 [TestFixture]
-public class SingleFieldMappingTests
+internal class SingleFieldMappingTests
 {
     [Test]
     public void TypeName_UpdatesRuntimeType()

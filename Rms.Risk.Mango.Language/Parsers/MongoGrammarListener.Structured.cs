@@ -58,6 +58,7 @@ public partial class MongoGrammarListener
         return body;
     }
 
+    /// <inheritdoc />
     public override void ExitUnion_def(Parser.Union_defContext context)
     {
         if (context.STRING() == null && context.pipeline_def() == null)
@@ -73,6 +74,7 @@ public partial class MongoGrammarListener
         }
     }
 
+    /// <inheritdoc />
     public override void ExitGraph_def(Parser.Graph_defContext context)
     {
         var body = new JsonObject
@@ -89,6 +91,7 @@ public partial class MongoGrammarListener
         Structured("$graphLookup", body);
     }
 
+    /// <inheritdoc />
     public override void ExitGeo_def(Parser.Geo_defContext context)
     {
         var body = new JsonObject { ["near"] = JsonListenerHelper.Convert(context.near) };
@@ -101,6 +104,7 @@ public partial class MongoGrammarListener
         Structured("$geoNear", body);
     }
 
+    /// <inheritdoc />
     public override void ExitDensify_def(Parser.Densify_defContext context)
     {
         var range = new JsonObject { ["step"] = JsonNode.Parse(context.NUMBER().GetText()) };
@@ -113,6 +117,7 @@ public partial class MongoGrammarListener
         Structured("$densify", body);
     }
 
+    /// <inheritdoc />
     public override void ExitFill_def(Parser.Fill_defContext context)
     {
         var body = new JsonObject();
@@ -128,6 +133,7 @@ public partial class MongoGrammarListener
         Structured("$fill", body);
     }
 
+    /// <inheritdoc />
     public override void ExitWindow_def(Parser.Window_defContext context)
     {
         var body = new JsonObject();
@@ -157,6 +163,7 @@ public partial class MongoGrammarListener
         Structured("$setWindowFields", body);
     }
 
+    /// <inheritdoc />
     public override void ExitDocuments_def(Parser.Documents_defContext context) =>
         Structured("$documents", context.json() != null
             ? JsonListenerHelper.Convert(context.json()) : Expression(context.expression())
@@ -166,6 +173,7 @@ public partial class MongoGrammarListener
         ? JsonValue.Create(Text(context.STRING(0).GetText()))!
         : new JsonObject { ["db"] = Text(context.database.Text), ["coll"] = Text(context.collection.Text) };
 
+    /// <inheritdoc />
     public override void ExitOut_def(Parser.Out_defContext context)
     {
         var target = Target(context.target_def());
@@ -178,6 +186,7 @@ public partial class MongoGrammarListener
         Structured("$out", target);
     }
 
+    /// <inheritdoc />
     public override void ExitMerge_def(Parser.Merge_defContext context)
     {
         var body = new JsonObject { ["into"] = Target(context.target_def()) };

@@ -18,18 +18,22 @@
  */
 namespace Rms.Risk.Mango.Language.Ast;
 
+/// <summary>Represents a lookup stage joining another collection or pipeline.</summary>
 public class AstStageJoin : AstStage
 {
+    /// <summary>Creates an initially empty join stage.</summary>
     public AstStageJoin()
     {
 
     }
 
+    /// <summary>Creates a join with its collection, output field, conditions, variables and optional pipeline.</summary>
     public AstStageJoin(string collection, string asField, IEnumerable<AstEquivalence> on, IEnumerable<AstLet> let, AstPipeline? pipeline = null)
     {
         Init(collection, asField, on, let, pipeline);
     }
 
+    /// <summary>Sets the collection and output field and adds conditions, variables and an optional pipeline.</summary>
     public void Init(string collection, string asField, IEnumerable<AstEquivalence> on, IEnumerable<AstLet> let, AstPipeline? pipeline = null)
     {
         Collection = collection.Trim('\"');
@@ -42,13 +46,19 @@ public class AstStageJoin : AstStage
             Add(pipeline);
     }
 
+    /// <summary>Gets the foreign collection name.</summary>
     public string Collection { get; private set;} = "";
+    /// <summary>Gets the field receiving matched documents.</summary>
     public string AsField { get; private set; } = "";
 
+    /// <summary>Gets the join field equivalences.</summary>
     public IReadOnlyList<AstEquivalence> On => Children.OfType<AstEquivalence>().ToList();
+    /// <summary>Gets variables passed to the joined pipeline.</summary>
     public IReadOnlyList<AstLet> Let => Children.OfType<AstLet>().ToList();
+    /// <summary>Gets the optional joined pipeline.</summary>
     public AstPipeline? Pipeline => Children.OfType<AstPipeline>().FirstOrDefault();
 
+    /// <inheritdoc />
     public override void Append(StringBuilder sb, int indent)
     {
         sb.Append($"{Spaces(indent)}JOIN ");
@@ -94,6 +104,7 @@ public class AstStageJoin : AstStage
         }
     }    
 
+    /// <inheritdoc />
     public override JsonNode? AsJson()
     {
         var body = new JsonObject();

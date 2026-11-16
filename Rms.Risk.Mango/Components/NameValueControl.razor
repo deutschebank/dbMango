@@ -203,17 +203,17 @@
 
     private void RefreshValuePivotData() => _valuePivotData = Value.ToPivotData();
 
-#pragma warning disable 1998
-    private async Task SetValue(ChangeEventArgs e, NameValuePair data)
+    private Task SetValue(ChangeEventArgs e, NameValuePair data)
     {
         var val = e.Value?.ToString();
         if (string.IsNullOrWhiteSpace(val))
-            return;
+            return Task.CompletedTask;
 
         var dataRef = Value.First(x => x.Id == data.Id);
         dataRef.Value = val;
         data.Value = val;
         StateHasChanged();
+        return Task.CompletedTask;
     }
 
     private Task SetName(ChangeEventArgs e, NameValuePair data) => SetName(data, e.Value?.ToString());
@@ -239,7 +239,6 @@
     {
         Value.Add(new () { Name = string.Empty, Value = string.Empty });
         RefreshValuePivotData();
-        StateHasChanged();
     }
 
     private Task Delete(NameValuePair data)
@@ -249,8 +248,7 @@
         return InvokeAsync(StateHasChanged);
     }
 
-#pragma warning restore 1998
-    private async void OnInputFileChange(InputFileChangeEventArgs e)
+    private async Task OnInputFileChange(InputFileChangeEventArgs e)
     {
         try
         {
@@ -268,7 +266,6 @@
                 ImportAsWhole(e, text);
 
             RefreshValuePivotData();
-            StateHasChanged();
         }
         catch (Exception ex)
         {

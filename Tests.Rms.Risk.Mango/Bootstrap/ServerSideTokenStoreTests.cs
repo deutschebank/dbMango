@@ -23,7 +23,7 @@ using System.Security.Claims;
 namespace Tests.Rms.Risk.Mango.Bootstrap;
 
 [TestFixture]
-public class ServerSideTokenStoreTests
+internal class ServerSideTokenStoreTests
 {
     [Test]
     public async Task StoreGetAndClear_UsesSubjectClaimAsKey()

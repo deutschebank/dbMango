@@ -18,8 +18,15 @@
  */
 namespace Rms.Risk.Mango.Interfaces;
 
+/// <summary>Coordinates validation and entry of a session's task number.</summary>
 public static class TaskNumberCheck
 {
+    /// <summary>Returns the current valid task number or requests and validates a replacement.</summary>
+    /// <param name="session">The session whose task number is checked and updated.</param>
+    /// <param name="requestTicket">Requests a task number, receiving the current value if present.</param>
+    /// <param name="reportError">Reports a failed validation of the requested number.</param>
+    /// <param name="checkExtraInfo">Whether validation should include extra information.</param>
+    /// <returns>The valid task number, or null if entry is cancelled or validation fails.</returns>
     public static async Task<string?> GetTicket(
         IUserSession session,
         Func<string?, Task<string?>> requestTicket,

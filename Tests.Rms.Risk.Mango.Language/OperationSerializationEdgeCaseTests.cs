@@ -19,7 +19,7 @@
 namespace Tests.Rms.Risk.Mango.Language;
 
 [TestFixture]
-public class OperationSerializationEdgeCaseTests
+internal class OperationSerializationEdgeCaseTests
 {
     [TestCase("$add", "+")]
     [TestCase("$multiply", "*")]

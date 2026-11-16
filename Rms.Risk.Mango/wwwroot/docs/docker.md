@@ -13,7 +13,7 @@ placeholder values (like hostnames, URLs) with your actual values before using t
 ```dockerfile
 # ---------------- MAKE BASE CONTAINER ---------------------
 
-FROM mcr.microsoft.com/dotnet/aspnet:9.0 AS base
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS base
 
 WORKDIR /app
 EXPOSE 8080
@@ -36,7 +36,7 @@ ENV NLS_LANG ENGLISH_UNITED KINGDOM.WE8MSWIN1252
 # ---------------- MAKE BUILD CONTAINER ---------------------
 
 # https://hub.docker.com/_/microsoft-dotnet
-FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 
 WORKDIR /src
 
@@ -59,7 +59,7 @@ RUN rm -rf /etc/localtime && \
 # This saves a lot of time on subsequent rebuilds
 #
 
-COPY ["nuget.config", "dbMango.sln", "Directory.Build.props", "Directory.Packages.props", "./"]
+COPY ["nuget.config", "dbMango.slnx", "Directory.Build.props", "Directory.Packages.props", "./"]
 
 COPY  Rms.Risk.Mango/Rms.Risk.Mango.csproj                                Rms.Risk.Mango/
 COPY  Rms.Risk.Mango.Pivot.Core/Rms.Risk.Mango.Pivot.Core.csproj          Rms.Risk.Mango.Pivot.Core/
@@ -73,7 +73,7 @@ COPY  Tests.Rms.Risk.Mango.Language/Tests.Rms.Risk.Mango.Language.csproj  Tests.
 
 # ---------------- RUN RESTORE ---------------------
 
-RUN dotnet restore dbMango.sln
+RUN dotnet restore dbMango.slnx
 
 # ---------------- COPY SOURCES AND RUN BUILD ---------------------
 
@@ -82,11 +82,11 @@ ARG CONFIGURATION=Release
 ARG BUILD_NUMBER=1.0.0
 
 # Prior to this need to set versions in GlobalAssemblyInfo.cs
-RUN dotnet build dbMango.sln -c $CONFIGURATION --no-restore -p:Version=$BUILD_NUMBER -p:AssemblyVersion=$BUILD_NUMBER
+RUN dotnet build dbMango.slnx -c $CONFIGURATION --no-restore -p:Version=$BUILD_NUMBER -p:AssemblyVersion=$BUILD_NUMBER
 
 # ---------------- RUN UNIT TESTS ---------------------
 
-RUN dotnet test dbMango.sln --logger "trx;logfilename=test-results.trx"  -c $CONFIGURATION --no-restore --no-build --results-directory /src/testresults
+RUN dotnet test dbMango.slnx --logger "trx;logfilename=test-results.trx"  -c $CONFIGURATION --no-restore --no-build --results-directory /src/testresults
 
 # ---------------- PUBLISH ---------------------
 
@@ -95,7 +95,7 @@ WORKDIR /src
 
 ARG CONFIGURATION=Release
 ARG BUILD_NUMBER=1.0.0
-RUN dotnet publish dbMango.sln -c $CONFIGURATION -o /app/publish --no-restore --no-build --no-self-contained -p:Version=$BUILD_NUMBER -p:AssemblyVersion=$BUILD_NUMBER
+RUN dotnet publish dbMango.slnx -m:1 -c $CONFIGURATION -o /app/publish --no-restore --no-build --no-self-contained -p:Version=$BUILD_NUMBER -p:AssemblyVersion=$BUILD_NUMBER
 
 # ---------------- MAKE THE FINAL CONTAINER ---------------------
 FROM base AS final
@@ -166,7 +166,7 @@ These arguments allow you to customize the build process and configure the resul
 
 **1. Base Container Creation**
 The `base` stage sets up the runtime environment for the application:
-- **Base Image**: `aspnet:9.0` is used as the base image, which includes the .NET runtime.
+- **Base Image**: `aspnet:11.0` is used as the base image, which includes the .NET runtime.
 - **Working Directory**: The working directory is set to `/app`.
 - **Certificates**: Database CA certificates are copied to the container and registered using `update-ca-certificates`.
 - **Artifactory Proxy**: Adds the Artifactory proxy to the `sources.list` for accessing custom package repositories.
@@ -175,12 +175,12 @@ The `base` stage sets up the runtime environment for the application:
 
 **2. Build Container Creation**
 The `build` stage sets up the build environment:
-- **Base Image**: `sdk:9.0` is used, which includes the .NET SDK for building the application.
+- **Base Image**: `sdk:11.0` is used, which includes the .NET SDK for building the application.
 - **Certificates**: Database CA certificates are copied and registered.
 - **Dependencies**: Installs `openjdk-17-jdk` for Java-related dependencies. It needed for ANTLR4 compiler.
 
 **3. Dependency Restoration**
-- **Project Files**: Copies the solution file (`dbMango.sln`), project files, and configuration files to the container.
+- **Project Files**: Copies the solution file (`dbMango.slnx`), project files, and configuration files to the container.
 - **Restore Dependencies**: Runs `dotnet restore` to restore NuGet packages for all projects in the solution. This step is optimized for caching to speed up subsequent builds.
 
 **4. Build the Application**

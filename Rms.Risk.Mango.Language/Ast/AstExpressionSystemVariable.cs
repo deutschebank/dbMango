@@ -18,10 +18,15 @@
  */
 namespace Rms.Risk.Mango.Language.Ast;
 
+/// <summary>AFH expression referencing a MongoDB system variable.</summary>
+/// <param name="name">Variable name, with or without the double-dollar prefix.</param>
 public sealed class AstExpressionSystemVariable(string name) : AstExpression
 {
+    /// <summary>Variable name without its double-dollar prefix.</summary>
     public string Name { get; } = name.StartsWith("$$", StringComparison.Ordinal) ? name[2..] : name;
 
+    /// <inheritdoc />
     public override void Append(StringBuilder sb, int indent) => sb.Append($"$${Name}");
+    /// <inheritdoc />
     public override JsonNode? AsJson() => JsonValue.Create($"$${Name}");
 }

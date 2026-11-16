@@ -23,9 +23,11 @@ using Microsoft.Extensions.Primitives;
 
 namespace Rms.Service.Bootstrap.Security;
 
+/// <summary>Registers options backed by protected configuration values.</summary>
 public static class ServiceCollectionExtensions
 {
 
+    /// <summary>Binds a configuration section after resolving references and decrypting protected values.</summary>
     public static IServiceCollection ConfigureProtected<TOptions>(this IServiceCollection services, IConfigurationSection section)
         where TOptions : class, new() =>
         services.AddSingleton(provider =>

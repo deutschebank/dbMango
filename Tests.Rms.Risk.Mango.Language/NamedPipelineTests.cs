@@ -19,7 +19,7 @@
 namespace Tests.Rms.Risk.Mango.Language;
 
 [TestFixture]
-public class NamedPipelineTests
+internal class NamedPipelineTests
 {
     [Test]
     public void NamedPipelineSerializesNameAndPipelineStages()

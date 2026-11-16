@@ -22,7 +22,7 @@ using Rms.Risk.Mango.Pivot.Core.Models;
 namespace Tests.Rms.Risk.Mango.PivotCore;
 
 [TestFixture]
-public class SimpleTransposeTests
+internal class SimpleTransposeTests
 {
     [Test]
     public void Transpose_RotatesRowsAndHeaders()

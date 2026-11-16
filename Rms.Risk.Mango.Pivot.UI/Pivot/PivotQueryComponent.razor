@@ -105,19 +105,7 @@
 @code {
     [CascadingParameter] public IModalService Modal { get; set; } = null!;
     [Parameter]          public string        Class { get; set; } = "";
-    [Parameter]
-    public PivotDefinition? Pivot
-    {
-        get => _pivot;
-        set
-        {
-            if (_pivot == value)
-                return;
-
-            _pivot = value;
-            InvokeAsync(StateHasChanged);
-        }
-    }
+    [Parameter] public PivotDefinition? Pivot { get; set; }
 
     [Parameter] public IPivotTableDataSource? PivotService               { get; set; }
     [Parameter] public string? Collection                                { get; set; }
@@ -137,7 +125,7 @@
         _                                  => "unsupported"
     };
 
-    private PivotDefinition?    _pivot;
+    private PivotDefinition?    _pivot => Pivot;
     private PivotDefinition? PivotDef => _pivot;
 
     // private DotNetObjectReference<PivotQueryComponent> _objRef;

@@ -19,7 +19,7 @@
 namespace Tests.Rms.Risk.Mango.Language;
 
 [TestFixture]
-public class BucketStageTests
+internal class BucketStageTests
 {
     [Test]
     public void PlainBucketSerializesBoundariesDefaultAndOutput()

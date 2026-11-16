@@ -19,7 +19,7 @@
 namespace Tests.Rms.Risk.Mango.Language;
 
 [TestFixture]
-public class PrimitiveExpressionFormattingTests
+internal class PrimitiveExpressionFormattingTests
 {
     [Test]
     public void NullExpressionFormatsAsARecognizedAfhLiteral()

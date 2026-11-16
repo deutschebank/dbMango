@@ -18,13 +18,18 @@
  */
 namespace Rms.Risk.Mango.Language.Ast;
 
+/// <summary>AFH expression referencing a field.</summary>
+/// <param name="_name">Field name to normalize and reference.</param>
 public partial class AstExpressionVariable(string _name) : AstExpression
 {
+    /// <summary>Normalized field name.</summary>
     public string Name => PreprocessFieldName(_name);
 
+    /// <inheritdoc />
     public override void Append(StringBuilder sb, int indent)
         =>AppendField(sb, Name);
 
+    /// <inheritdoc />
     public override JsonNode? AsJson() => JsonValue.Create($"${Name}");
 
 }

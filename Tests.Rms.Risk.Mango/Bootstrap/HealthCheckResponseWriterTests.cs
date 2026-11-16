@@ -23,7 +23,7 @@ using Rms.Service.Bootstrap.Health;
 namespace Tests.Rms.Risk.Mango.Bootstrap;
 
 [TestFixture]
-public class HealthCheckResponseWriterTests
+internal class HealthCheckResponseWriterTests
 {
     [Test]
     public async Task WriteResponse_WritesJsonStatusAndEntryDetails()

@@ -21,7 +21,7 @@ using Rms.Risk.Mango.Pivot.UI.Services;
 namespace Tests.Rms.Risk.Mango.PivotUI;
 
 [TestFixture]
-public class NumbersUtilsTests
+internal class NumbersUtilsTests
 {
     [TestCase(0, "0 B")]
     [TestCase(1024, "1 KB")]

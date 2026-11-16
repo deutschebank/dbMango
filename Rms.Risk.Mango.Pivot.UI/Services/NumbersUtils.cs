@@ -18,11 +18,20 @@
  */
 ﻿namespace Rms.Risk.Mango.Pivot.UI.Services;
 
+/// <summary>Formats byte counts with scaled units.</summary>
 public static class NumbersUtils
 {
+    /// <summary>Formats an integral byte count using binary scaling.</summary>
+    /// <param name="len">Size in bytes.</param>
+    /// <param name="format">Numeric format used for the scaled value.</param>
+    /// <returns>The scaled value and unit.</returns>
     public static string ToHumanReadable(long len, string? format = "0.##")
         => ToHumanReadable(Convert.ToDouble(len), format);
 
+    /// <summary>Formats a byte count using binary scaling.</summary>
+    /// <param name="len">Size in bytes.</param>
+    /// <param name="format">Numeric format used for the scaled value.</param>
+    /// <returns>The scaled value and unit.</returns>
     public static string ToHumanReadable(double len, string? format = "0.##")
     {
         string[] sizes = ["B", "KB", "MB", "GB", "TB"];

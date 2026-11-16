@@ -21,7 +21,13 @@ using Rms.Risk.Mango.Pivot.Core.MongoDb;
 
 namespace Rms.Risk.Mango.Interfaces;
 
+/// <summary>Loads collection statistics for a user's selected database.</summary>
 public interface IMongoCollectionStatsService
 {
+    /// <summary>Retrieves collection statistics and reports entries as they are loaded.</summary>
+    /// <param name="user">The session identifying the database and instance.</param>
+    /// <param name="callback">The callback invoked for a loaded statistics entry.</param>
+    /// <param name="token">A cancellation token for the operation.</param>
+    /// <returns>Statistics keyed by collection name.</returns>
     Task<Dictionary<string, CollectionStats>> LoadCollStats(IUserSession user, Func<CollectionStats, CancellationToken, Task> callback, CancellationToken token);
 }

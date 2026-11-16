@@ -18,11 +18,25 @@
  */
 namespace Rms.Risk.Mango.Language.Ast;
 
-public enum ScalarStageKind { Limit, Skip, Sample, Count }
+/// <summary>Identifies a pipeline stage with a scalar argument.</summary>
+public enum ScalarStageKind
+{
+    /// <summary>Limits the number of documents.</summary>
+    Limit,
+    /// <summary>Skips documents.</summary>
+    Skip,
+    /// <summary>Samples documents.</summary>
+    Sample,
+    /// <summary>Counts documents into a named output field.</summary>
+    Count
+}
 
+/// <summary>Represents a limit, skip, sample or count stage.</summary>
 public sealed class AstStageScalar : AstStage
 {
+    /// <inheritdoc />
     protected override bool RejectOptionCollisions => true;
+    /// <summary>Creates a limit, skip or sample stage with the specified amount.</summary>
     public AstStageScalar(ScalarStageKind kind, long amount)
     {
         if (kind == ScalarStageKind.Count)
@@ -33,6 +47,7 @@ public sealed class AstStageScalar : AstStage
         Amount = amount;
     }
 
+    /// <summary>Creates a count stage with the specified output field.</summary>
     public AstStageScalar(string outputName)
     {
         if (string.IsNullOrEmpty(outputName) || outputName.StartsWith('$') || outputName.Contains('.'))
@@ -41,10 +56,14 @@ public sealed class AstStageScalar : AstStage
         OutputName = outputName;
     }
 
+    /// <summary>Gets the operation performed by the stage.</summary>
     public ScalarStageKind Kind { get; }
+    /// <summary>Gets the numeric argument for a limit, skip or sample stage.</summary>
     public long Amount { get; }
+    /// <summary>Gets the output field name for a count stage.</summary>
     public string? OutputName { get; }
 
+    /// <inheritdoc />
     public override void Append(StringBuilder sb, int indent)
     {
         sb.Append(Spaces(indent));
@@ -61,6 +80,7 @@ public sealed class AstStageScalar : AstStage
         sb.AppendLine();
     }
 
+    /// <inheritdoc />
     public override JsonNode? AsJson()
     {
         JsonNode? body = Kind switch

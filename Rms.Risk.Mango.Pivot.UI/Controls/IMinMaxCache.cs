@@ -18,19 +18,29 @@
  */
 ﻿namespace Rms.Risk.Mango.Pivot.UI.Controls;
 
+/// <summary>Minimum, maximum, and total values for a numeric column.</summary>
 public class MinMax
 {
+    /// <summary>Smallest observed value.</summary>
     public double MinValue    { get; set; } = double.MaxValue;
+    /// <summary>Largest observed value.</summary>
     public double MaxValue    { get; set; } = double.MinValue;
+    /// <summary>Smallest observed absolute value.</summary>
     public double AbsMinValue { get; set; } = double.MaxValue;
+    /// <summary>Largest observed absolute value.</summary>
     public double AbsMaxValue { get; set; } = double.MinValue;
+    /// <summary>Sum of observed values.</summary>
     public double Total       { get; set; }
+    /// <summary>Sum of absolute observed values.</summary>
     public double AbsTotal    { get; set; }
 
+    /// <inheritdoc />
     public override string ToString() => $"{MinValue:N0} {MaxValue:N0} {Total:N0} {AbsTotal:N0}";
 }
 
+/// <summary>Provides cached numeric aggregates by column name.</summary>
 public interface IMinMaxCache
 {
+    /// <summary>Returns aggregates for the specified column, or null when unavailable.</summary>
     MinMax? TryGet( string columnName );
 }

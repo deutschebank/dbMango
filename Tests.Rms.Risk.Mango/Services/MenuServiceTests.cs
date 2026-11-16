@@ -19,7 +19,7 @@
 namespace Tests.Rms.Risk.Mango.Services;
 
 [TestFixture]
-public class MenuServiceTests
+internal class MenuServiceTests
 {
     private readonly string _menu = "test-menu-" + Guid.NewGuid().ToString("N");
 

@@ -18,10 +18,15 @@
  */
 namespace Rms.Risk.Mango.Language.Ast;
 
+/// <summary>AFH expression containing a raw JSON value.</summary>
+/// <param name="value">JSON value copied into the expression.</param>
 public sealed class AstExpressionRaw(JsonNode value) : AstExpression
 {
     private readonly JsonNode _value = value.DeepClone();
+    /// <summary>Returns a copy of the stored JSON value.</summary>
     public JsonNode Value => _value.DeepClone();
+    /// <inheritdoc />
     public override void Append(StringBuilder sb, int indent) => sb.Append($"JSON {_value.ToJsonString()}");
+    /// <inheritdoc />
     public override JsonNode? AsJson() => _value.DeepClone();
 }

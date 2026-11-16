@@ -19,7 +19,7 @@
 namespace Tests.Rms.Risk.Mango.Language;
 
 [TestFixture]
-public class ReplaceStageTests
+internal class ReplaceStageTests
 {
     [TestCase("""{ "_id": "$_id", "TA New": "$TA New" }""")]
     [TestCase("""{ "value": "$amount" }""")]
