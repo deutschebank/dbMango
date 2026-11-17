@@ -22,6 +22,7 @@ using System.Reflection;
 
 namespace Rms.Risk.Mango.Services;
 
+/// <summary>Manages a temporary directory and file names for the current process.</summary>
 public class TempFileStorage : ITempFileStorage, IDisposable
 {
     private static readonly ILog _log = LogManager.GetLogger(MethodBase.GetCurrentMethod()!.DeclaringType!);
@@ -32,6 +33,7 @@ public class TempFileStorage : ITempFileStorage, IDisposable
     private static int _counter;
 
 
+    /// <summary>Creates temporary storage under the supplied base folder or the default location.</summary>
     public TempFileStorage( string? useThisFolder = null )
     {
         LocalPersistentFolder = Path.Combine(
@@ -80,11 +82,13 @@ public class TempFileStorage : ITempFileStorage, IDisposable
         _log.Debug( $"Using temporary Folder=\"{TempFolder}\"" );
     }
 
+    /// <summary>Releases the temporary directory if storage was not disposed.</summary>
     ~TempFileStorage()
     {
         Dispose( false );
     }
 
+    /// <inheritdoc />
     public void Dispose()
     {
         Dispose(true);
@@ -122,13 +126,18 @@ public class TempFileStorage : ITempFileStorage, IDisposable
         }
     }
 
+    /// <inheritdoc />
     public string TempFolder            { get; }
+    /// <inheritdoc />
     public string LocalPersistentFolder { get; }
 
+    /// <inheritdoc />
     public string GetTempFileName( Type t ) => GetTempFileName( t.Name );
 
+    /// <inheritdoc />
     public string GetTempFileName<T>() => GetTempFileName(typeof(T));
 
+    /// <inheritdoc />
     public string GetTempFileName(string key)
     {
         var counter = Interlocked.Increment(ref _counter);

@@ -20,13 +20,17 @@
 
 namespace Rms.Risk.Mango.Pivot.Core.Models;
 
+/// <summary>Database information returned by MongoDB.</summary>
 public class MongoDatabaseInfo
 {
+    /// <summary>Gets or sets the database name.</summary>
     [JsonPropertyName("name")] public string Name { get; set; } = "";
 
+    /// <summary>Gets or sets the size on disk.</summary>
     [JsonPropertyName( "sizeOnDisk")]
     public decimal SizeOnDisk { get; set; }
 
+    /// <summary>Gets or sets whether the database is empty.</summary>
     [JsonPropertyName( "empty")]
     public bool Empty { get; set; }
 }

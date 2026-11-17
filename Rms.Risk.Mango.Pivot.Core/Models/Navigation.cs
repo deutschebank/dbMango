@@ -18,6 +18,9 @@
  */
 namespace Rms.Risk.Mango.Pivot.Core.Models;
 
+/// <summary>Tracks backward and forward navigation through pivot definitions and data.</summary>
+/// <typeparam name="T">The type of associated pivot data.</typeparam>
+/// <param name="apply">Callback that applies a selected history entry.</param>
 public class Navigation<T>(Action<PivotDefinition, T> apply) where T : class
 {
 
@@ -34,9 +37,12 @@ public class Navigation<T>(Action<PivotDefinition, T> apply) where T : class
     private readonly Stack<NavigationRecord>   _forwardStack = new();
     private          NavigationRecord?         _current;
 
+    /// <summary>Gets whether a previous entry is available.</summary>
     public bool CanGoBackward => _backStack.Count > 0;
+    /// <summary>Gets whether a subsequent entry is available.</summary>
     public bool CanGoForward  => _forwardStack.Count > 0;
 
+    /// <summary>Adds a current entry and clears forward history.</summary>
     public void Add( PivotDefinition defToAdd, T data )
     {
         var rec = new NavigationRecord
@@ -50,6 +56,7 @@ public class Navigation<T>(Action<PivotDefinition, T> apply) where T : class
         _forwardStack.Clear();
     }
 
+    /// <summary>Clears the current entry and all navigation history.</summary>
     public void Clear()
     {
         _current = null;
@@ -57,6 +64,7 @@ public class Navigation<T>(Action<PivotDefinition, T> apply) where T : class
         _forwardStack.Clear();
     }
 
+    /// <summary>Applies the previous entry, returning false if none exists.</summary>
     public bool Back()
     {
         if (_backStack.Count == 0)
@@ -70,6 +78,7 @@ public class Navigation<T>(Action<PivotDefinition, T> apply) where T : class
         return true;
     }
 
+    /// <summary>Applies the next entry, returning false if none exists.</summary>
     public bool Forward()
     {
         if (_forwardStack.Count == 0)

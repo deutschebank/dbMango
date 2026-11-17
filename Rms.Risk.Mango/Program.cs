@@ -40,10 +40,12 @@ using System.Security.Cryptography.X509Certificates;
 
 namespace Rms.Risk.Mango;
 
+/// <summary>Application startup and service configuration.</summary>
 public class Program
 {
     private static ILogger<Program>? _logger;
 
+    /// <summary>Configures and runs the web application.</summary>
     public static void Main(string[] args)
     {
         TaskScheduler.UnobservedTaskException += ( _, a ) => 

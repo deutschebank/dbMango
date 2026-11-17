@@ -23,10 +23,13 @@ using Markdig.Syntax.Inlines;
 
 namespace Rms.Risk.Mango.Services;
 
+/// <summary>Configures Markdown link handling for application documentation.</summary>
 public static class MarkdownPipelineBuilderExtensions
 {
+    /// <summary>Returns whether a URL does not start with an HTTP or HTTPS scheme.</summary>
     public static bool IsLocalUrl(string url) => !url.StartsWith("http://") && !url.StartsWith("https://");
 
+    /// <summary>Rewrites local Markdown links and opens external links in a new tab.</summary>
     public static MarkdownPipelineBuilder UseLocalUrlHandler(this MarkdownPipelineBuilder pipeline)
     {
         pipeline.DocumentProcessed += document =>

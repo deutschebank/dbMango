@@ -18,12 +18,17 @@
  */
 ﻿namespace Rms.Risk.Mango.Pivot.Core.MongoDb;
 
+/// <summary>MongoDB document associated with a close-of-business date and layer.</summary>
 public interface ICobDocument : IMongoDbDocumentBase
 {
+    /// <summary>Gets or sets the document expiration time.</summary>
     DateTime        ExpireAt { get; set; }
+    /// <summary>Gets or sets the layer name.</summary>
     string          Layer    { get; set; }
+    /// <summary>Gets or sets the close-of-business date.</summary>
     public DateTime COB      { get; set; }
 
+    /// <summary>Copies the identifier and close-of-business fields from another document.</summary>
     public void CopyFrom(ICobDocument other)
     {
         CopyFrom((IMongoDbDocumentBase)other);

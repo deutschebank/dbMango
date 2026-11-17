@@ -22,10 +22,16 @@ using Rms.Risk.Mango.Pivot.Core.MongoDb;
 
 namespace Rms.Risk.Mango.Services;
 
+/// <summary>A MongoDB command and its server-provided description.</summary>
+/// <param name="Name">Command name.</param>
+/// <param name="Description">HTML-formatted description.</param>
+/// <param name="AdminOnly">Whether the command requires an admin database.</param>
 public record CommandDef(string Name, MarkupString Description, bool AdminOnly);
 
+/// <summary>Provides the server's MongoDB command list.</summary>
 public interface ICommandListService
 {
+    /// <summary>Gets the available commands using an administration service.</summary>
     Task<IReadOnlyCollection<CommandDef>> GetCommands(IMongoDbDatabaseAdminService admin, CancellationToken token);
 }
 

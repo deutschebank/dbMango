@@ -24,6 +24,10 @@ using System.Reflection;
 
 namespace Rms.Risk.Mango.Services;
 
+/// <summary>Stores shared pivot definitions and prepares CSV download links.</summary>
+/// <param name="tempFileStorage">Temporary file storage.</param>
+/// <param name="passwordManager">Service protecting download paths.</param>
+/// <param name="singleUseTokenService">Service issuing download tokens.</param>
 public class PivotSharingService(
     ITempFileStorage tempFileStorage,
     IPasswordManager passwordManager,
@@ -32,6 +36,7 @@ public class PivotSharingService(
 {
     private static readonly ILog _log = LogManager.GetLogger(MethodBase.GetCurrentMethod()!.DeclaringType!);
 
+    /// <inheritdoc />
     public async Task<string> ExportToCsv(string destFileName, string fileContents)
     {
         var url = await DownloadController.GetDownloadLink(
@@ -45,6 +50,7 @@ public class PivotSharingService(
         return url;
     }
 
+    /// <inheritdoc />
     public async Task<string> SharePivot(SharedPivotDef def)
     {
         // Serialize SharedPivotDef to JSON using Newtonsoft.Json
@@ -58,6 +64,7 @@ public class PivotSharingService(
         return guid;
     }
 
+    /// <inheritdoc />
     public async Task<SharedPivotDef?> GetSharedPivot(string guid)
     {
 

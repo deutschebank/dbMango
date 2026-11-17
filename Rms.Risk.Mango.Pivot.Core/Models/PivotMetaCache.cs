@@ -23,13 +23,16 @@ using static Rms.Risk.Mango.Pivot.Core.IPivotTableDataSource;
 
 namespace Rms.Risk.Mango.Pivot.Core.Models;
 
+/// <summary>Loads and caches collection and pivot metadata.</summary>
 public static class PivotMetaCache
 {
     private static readonly ILog          _log  = LogManager.GetLogger(MethodBase.GetCurrentMethod()!.DeclaringType!);
     private static readonly SemaphoreSlim _lock = new(1, 1);
 
+    /// <summary>Marker representing any metadata value.</summary>
     public const string Any = "<Any>";
 
+    /// <summary>Loads collection metadata and available pivots, returning whether pivots were added.</summary>
     public static async Task<bool> PreloadCollections(this IPivotTableDataSourceMetaProvider pivotService, List<GroupedCollection> collections, string? userEmail = null, CancellationToken token = default)
     {
         if ( pivotService == null )
@@ -88,8 +91,10 @@ public static class PivotMetaCache
         }
     }
 
+    /// <summary>Clears the collection metadata cache.</summary>
     public static void Clear() => _collectionsCache?.Clear();
 
+    /// <summary>Removes one collection's cached metadata.</summary>
     public static void Reset(IPivotTableDataSourceMetaProvider pivotService, string collection)
     {
         var id = MakeId(pivotService, collection);

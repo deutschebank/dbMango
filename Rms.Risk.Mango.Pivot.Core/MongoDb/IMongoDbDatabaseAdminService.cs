@@ -20,6 +20,7 @@ using MongoDB.Bson;
 
 namespace Rms.Risk.Mango.Pivot.Core.MongoDb;
 
+/// <summary>Provides collection discovery and command execution for a MongoDB database.</summary>
 public interface IMongoDbDatabaseAdminService
 {
     /// <summary>

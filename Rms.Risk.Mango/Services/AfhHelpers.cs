@@ -24,6 +24,7 @@ using Rms.Risk.Mango.Pivot.Core.Models;
 
 namespace Rms.Risk.Mango.Services;
 
+/// <summary>Integrates Aggregation for Humans queries with pivot definitions.</summary>
 public static class AfhHelpers
 {
     private static readonly System.Text.Json.JsonSerializerOptions _prettyPrint = new()
@@ -35,12 +36,14 @@ public static class AfhHelpers
 
     private static Func<PivotDefinition, FilterExpressionTree.ExpressionGroup? /*extra filter*/, Dictionary<string, Type> /*fieldTypes*/, Func<string,string> /*getAggregationOperator*/, string>? _prevConvertToJson;
 
+    /// <summary>Registers the AFH-aware pivot JSON converter.</summary>
     public static void Init()
     {
         _prevConvertToJson            = PivotDefinition.ConvertToJson;
         PivotDefinition.ConvertToJson = ConvertToJson;
     }
 
+    /// <summary>Converts an AFH pivot to aggregation JSON or delegates other pivot types.</summary>
     public static string ConvertToJson(
         PivotDefinition       pivot,
         FilterExpressionTree.ExpressionGroup? extraFilter,

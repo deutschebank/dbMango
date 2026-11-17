@@ -29,6 +29,13 @@ using System.Collections;
 
 namespace Rms.Risk.Mango.Pages.User;
 
+/// <summary>Opens pivot cell documents and handles authorized edits or deletion.</summary>
+/// <param name="auth">Authorization service.</param>
+/// <param name="schemaLoader">Collection schema loader.</param>
+/// <param name="userSession">Current user session.</param>
+/// <param name="modal">Dialog service.</param>
+/// <param name="invokeAsync">Dispatcher for UI updates.</param>
+/// <param name="showError">Callback for reporting document errors.</param>
 public class CellClickHelper(
     IAuthorizationService         auth,
     ISchemaLoader                 schemaLoader,
@@ -38,8 +45,10 @@ public class CellClickHelper(
     Func<BsonValue, string, Task> showError
     )
 {
+    /// <summary>Gets or sets the operation timeout in seconds.</summary>
     public string Timeout { get; set; } = "20";
 
+    /// <summary>Displays the clicked row as a document and applies permitted changes.</summary>
     public async Task<bool> OnCellClick(string collection, List<BsonDocument>  resultBson, IPivotedData data, int row, string columnName)
     {
         try
@@ -248,4 +257,3 @@ public class CellClickHelper(
     }
 
 }
-

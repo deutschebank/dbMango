@@ -25,11 +25,14 @@ using Rms.Risk.Mango.Language;
 
 namespace Rms.Risk.Mango.Controllers
 {
+    /// <summary>Provides conversion and formatting endpoints for Aggregation for Humans.</summary>
+    /// <param name="logger">Logger for invalid conversion requests.</param>
     [AllowAnonymous]
     [Route("api/[controller]")]
     [ApiController]
     public class AfhController(ILogger<AfhController> logger) : ControllerBase
     {
+        /// <summary>Converts a MongoDB aggregation array to AFH script.</summary>
         [AllowAnonymous]
         [HttpPost("from-json-to-script")]
         [RequestSizeLimit(1_000_000)]
@@ -51,6 +54,7 @@ namespace Rms.Risk.Mango.Controllers
             }
         }
 
+        /// <summary>Converts an AFH script in the request body to a JSON pipeline.</summary>
         [AllowAnonymous]
         [HttpPost("from-script-to-json")]
         [RequestSizeLimit(1_000_000)]
@@ -78,6 +82,7 @@ namespace Rms.Risk.Mango.Controllers
             }
         }
 
+        /// <summary>Formats an AFH script in the request body.</summary>
         [AllowAnonymous]
         [HttpPost("format")]
         [RequestSizeLimit(1_000_000)]

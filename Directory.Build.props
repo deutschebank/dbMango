@@ -4,7 +4,6 @@
     <Version>1.0.0</Version>
     <LangVersion>preview</LangVersion>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
-    <NoWarn Condition="'$(MSBuildProjectName)' != 'Rms.Risk.Mango.Interfaces' and '$(MSBuildProjectName)' != 'Rms.Service.Bootstrap' and '$(MSBuildProjectName)' != 'Rms.Risk.Mango.Language' and '$(MSBuildProjectName)' != 'Rms.Risk.Mango.Pivot.UI' and '$(MSBuildProjectName)' != 'Tests.Rms.Risk.Mango.Language' and '$(MSBuildProjectName)' != 'Tests.Rms.Risk.Mango'">$(NoWarn);1591</NoWarn>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
 	  <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
 	  <AppendTargetFrameworkToOutputPath>true</AppendTargetFrameworkToOutputPath>

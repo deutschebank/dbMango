@@ -18,8 +18,11 @@
  */
 ﻿namespace Rms.Risk.Mango.Services;
 
+/// <summary>Issues and validates short-lived single-use tokens.</summary>
 public interface ISingleUseTokenService
 {
+    /// <summary>Issues a new token.</summary>
     string GetSingleUseToken();
+    /// <summary>Validates and consumes an unexpired token.</summary>
     bool CheckSingleUseToken( string token );
 }

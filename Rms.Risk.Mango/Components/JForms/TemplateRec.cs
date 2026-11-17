@@ -21,22 +21,34 @@ using Rms.Risk.Mango.Pivot.UI.Services;
 
 namespace Rms.Risk.Mango.Components.JForms;
 
+/// <summary>JSON command template and editable parameters.</summary>
 public class TemplateRec
 {
+    /// <summary>Describes a template parameter and its current text value.</summary>
     public class ParamRec
     {
+        /// <summary>Gets the parameter name.</summary>
         public string  Name    { get; init; } = "";
+        /// <summary>Gets the optional parameter icon.</summary>
         public string? Icon    { get; init; }
+        /// <summary>Gets the editor or value type.</summary>
         public string  Type    { get; init; } = "text";
+        /// <summary>Gets the type argument used by select editors.</summary>
         public string  TypeArg { get; init; } = "";
+        /// <summary>Gets the JSON path of the parameter.</summary>
         public string  Path    { get; init; } = "$";
+        /// <summary>Gets the parameter's CSS class.</summary>
         public string  Class   { get; init; } = "";
+        /// <summary>Gets or sets the current editor text.</summary>
         public string  Text    { get; set;  } = "";
     }
 
+    /// <summary>Gets or sets the optional documentation URI.</summary>
     public Uri? DocUri { get; set; }
+    /// <summary>Gets or sets the editable parameters.</summary>
     public List<ParamRec> Parameters { get; set; } = [];
 
+    /// <summary>Updates parameter text from the corresponding JSON paths.</summary>
     public void UpdateText(string value)
     {
         var root = JsonUtils.FromJson<JToken>(value);
@@ -49,6 +61,7 @@ public class TemplateRec
         }
     }
 
+    /// <summary>Applies parameter values to valid JSON command text.</summary>
     public string UpdateCommand(string value)
     {
         if (!JsonUtils.IsValidJson(value))
@@ -146,4 +159,3 @@ public class TemplateRec
         return obj.ToString();
     }
 }
-

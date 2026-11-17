@@ -21,6 +21,7 @@ using MongoDB.Driver;
 
 namespace Rms.Risk.Mango.Pivot.Core.Models;
 
+/// <summary>Loads and stores cached string metadata in MongoDB.</summary>
 public static class MongoDbCachingHelper
 {
     private class CachedValuesDoc
@@ -34,6 +35,7 @@ public static class MongoDbCachingHelper
 
     private static string GetCachedDocId(string fieldName) => $"Cached{fieldName}";
 
+    /// <summary>Loads cached field values and reports whether they remain valid.</summary>
     public static async Task<Tuple<bool, string[]>> LoadCached(this MongoDbDataSource source, string collectionName, string fieldName, TimeSpan ttl, CancellationToken token = default)
     {
         if ( string.IsNullOrWhiteSpace(fieldName) )
@@ -61,6 +63,7 @@ public static class MongoDbCachingHelper
         }
     }
 
+    /// <summary>Stores nonempty field values with the specified cache lifetime.</summary>
     public static async Task StoreCached(this MongoDbDataSource source, string collectionName, string fieldName, string[] values, TimeSpan ttl, CancellationToken token = default)
     {
         if ( values.Length == 0 || string.IsNullOrWhiteSpace(fieldName) || ttl <= TimeSpan.Zero )

@@ -22,10 +22,12 @@ using log4net;
 
 namespace Rms.Risk.Mango.Services;
 
+/// <summary>File operations, retries and path interpolation helpers.</summary>
 public static class FileUtils
 {
     private static readonly ILog _log = LogManager.GetLogger(MethodBase.GetCurrentMethod()!.DeclaringType!);
 
+    /// <summary>Environment name used by path interpolation.</summary>
     public static string ExecutionEnvironment = "";
 
     /// <summary>
@@ -119,6 +121,7 @@ public static class FileUtils
             // swallow
         }
     }
+    /// <summary>Replaces invalid filename characters with the supplied separator.</summary>
     public static string Shield(string key, string replace = ".") =>
         //remove any illegal filename chars (:,/,\,<,> etc) and replace with a replacement string
         string.Join(replace, key.Split(Path.GetInvalidFileNameChars(), StringSplitOptions.RemoveEmptyEntries));
@@ -151,6 +154,7 @@ public static class FileUtils
         }
     }
 
+    /// <summary>Retries an action for up to ten seconds and reports failures.</summary>
     public static T DoSafe<T>( Func<T> action, string message )
     {
         Exception? firstException = null;
@@ -174,9 +178,11 @@ public static class FileUtils
         throw new ApplicationException( $"{message}: {firstException?.Message}", firstException );
     }
 
+    /// <summary>Opens a text file using the retry policy.</summary>
     public static StreamReader SafeOpenText( string fileName )
         => DoSafe( () => File.OpenText( fileName ), $"Can't open File=\"{fileName}\"" );
 
+    /// <summary>Replaces a destination file by renaming the source with retries.</summary>
     public static void SafeRename( string srcFileName, string destFileName )
         => DoSafe( () =>
                    {
@@ -185,6 +191,7 @@ public static class FileUtils
                        return true;
                    }, $"Can't rename File=\"{srcFileName}\" To=\"{destFileName}\"" );
 
+    /// <summary>Attempts to delete a folder and its contents, returning whether deletion succeeded.</summary>
     public static bool SafeDeleteFolder( string folder )
     {
         if ( string.IsNullOrWhiteSpace( folder ) || !Directory.Exists( folder ) ) 
@@ -223,6 +230,7 @@ public static class FileUtils
         return false;
     }
 
+    /// <summary>Enumerates files under the traversed directory, optionally throwing on listing errors.</summary>
     public static IEnumerable<string> GetFiles(string path, bool throwOnError = false)
     {
         var queue = new Queue<string>();
@@ -279,6 +287,7 @@ public static class FileUtils
     //
     // Nothing is saved or created here! Just building path name with (optional) substitutions.
     //
+    /// <summary>Combines path components and substitutes environment and optional date placeholders.</summary>
     public static string? InterpolatePath(string    baseFolder,  string folderName, string fileName,
                                          DateTime? date = null, bool   useFullPath = true)
     {
@@ -357,6 +366,7 @@ public static class FileUtils
         Directory.Delete(targetDir, false);
     }
 
+    /// <summary>Recursively copies a directory into a target directory.</summary>
     public static void CopyDirectory(string source, string target)
     {
         if ( !Directory.Exists(target))

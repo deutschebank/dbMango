@@ -25,24 +25,34 @@ namespace Rms.Risk.Mango.Pivot.Core.Models;
 /// <summary>
 /// Implements drilldown functionality.
 /// </summary>
+/// <param name="_collections">Available collection metadata.</param>
 // ReSharper disable once InconsistentNaming
 public class DrilldownSupport(List<GroupedCollection> _collections)
 {
     private static readonly ILog _log = LogManager.GetLogger(MethodBase.GetCurrentMethod()!.DeclaringType!);
 
+    /// <summary>Marker for the default drilldown condition.</summary>
     public const string DefaultDrilldownField = "<Default>";
 
+    /// <summary>Gets or sets the callback that displays a document by key.</summary>
     public Func<KeyValuePair<string, object>[], Task> ShowDocument        { get; set; } = _ => Task.CompletedTask;
+    /// <summary>Gets or sets the callback that displays a message.</summary>
     public Func<string, Task>                         MessageBoxShow      { get; set; } = _ => Task.CompletedTask;
+    /// <summary>Gets or sets the callback that asks for confirmation.</summary>
     public Func<string, string, Task<bool>>           MessageBoxShowYesNo { get; set; } = (_,_) => Task.FromResult(false);
+    /// <summary>Gets or sets the callback that displays an exception.</summary>
     public Func<Exception, Task>                      ShowException       { get; set; } = _ => Task.CompletedTask;
+    /// <summary>Gets or sets the callback that resolves a pivot by collection and name.</summary>
     public Func<string, string, PivotDefinition?>     GetPivotDefinition  { get; set; } = (_,_) => null;
+    /// <summary>Gets or sets the callback that resolves custom drilldown targets.</summary>
     public Func<string, string, Task<Tuple<string,PivotDefinition>?>> GetCustomDrilldown  { get; set; } = (_,_) => Task.FromResult<Tuple<string,PivotDefinition>?>(null);
+    /// <summary>Gets or sets the callback that retrieves a collection schema.</summary>
     public Func<string, Task<BsonDocument?>>          GetSchema           { get; set; } = (_) => Task.FromResult<BsonDocument?>(null);
 
     private GroupedCollection GetCollection(string name) => _collections.FirstOrDefault( x => x.CollectionNameWithPrefix == name ) ?? throw new ApplicationException($"Collection=\"{name}\" is not found");
 
     // ReSharper disable once UnusedAutoPropertyAccessor.Global
+    /// <summary>Gets or sets whether all keys are shown in drilldown results.</summary>
     public static bool ShowAllKeysInDrilldowns { get; set; }
 
     /// <summary>

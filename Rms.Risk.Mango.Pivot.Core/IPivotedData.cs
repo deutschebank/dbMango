@@ -18,9 +18,11 @@
  */
 namespace Rms.Risk.Mango.Pivot.Core;
 
+/// <summary>Tabular pivot results with row and column access.</summary>
 public interface IPivotedData
 {
 
+    /// <summary>Gets the result identifier.</summary>
     public string Id { get; }
 
     /// <summary>
@@ -58,6 +60,7 @@ public interface IPivotedData
     /// <returns></returns>
     object? Get( int col, int row );
 
+    /// <summary>Gets the value type for a column index.</summary>
     Type GetColumnType( int col );
 
     /// <summary>

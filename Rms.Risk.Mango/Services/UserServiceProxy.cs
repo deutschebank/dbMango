@@ -22,25 +22,32 @@ using System.Security.Claims;
 
 namespace Rms.Risk.Mango.Services
 {
+    /// <summary>Adapts the bootstrap user service to the application user interface.</summary>
+    /// <param name="_userService">Underlying bootstrap user service.</param>
     public class UserServiceProxy(UserService _userService) : IUserService
     {
+        /// <inheritdoc />
         public ClaimsPrincipal GetUser()
         {
             return _userService.GetUser();
         }
 
+        /// <inheritdoc />
         public bool IsAuthenticated => _userService.IsAuthenticated;
 
+        /// <inheritdoc />
         public string GetEmail()
         {
             return _userService.GetEmail();
         }
 
+        /// <inheritdoc />
         public string? Get(string claimType)
         {
             return _userService.Get(claimType);
         }
 
+        /// <inheritdoc />
         public Task<UserTokens?> GetTokens()
         {
             return _userService.GetTokens();

@@ -22,11 +22,16 @@ using Rms.Service.Bootstrap.Security;
 
 namespace Rms.Risk.Mango.Services;
 
+/// <summary>Prepares temporary files and protected download links.</summary>
+/// <param name="storage">Temporary file storage.</param>
+/// <param name="passwords">Download link protection.</param>
+/// <param name="tokens">Single-use download token service.</param>
 public sealed class FileDownloadService(
     ITempFileStorage storage,
     IPasswordManager passwords,
     ISingleUseTokenService tokens) : IFileDownloadService
 {
+    /// <inheritdoc />
     public async Task<IPreparedFileDownload> Prepare(ReadOnlyMemory<byte> content, string fileName, CancellationToken token = default)
     {
         var path = storage.GetTempFileName(nameof(FileDownloadService));

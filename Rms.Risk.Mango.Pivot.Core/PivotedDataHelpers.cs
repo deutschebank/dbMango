@@ -20,8 +20,10 @@ using System.Text;
 
 namespace Rms.Risk.Mango.Pivot.Core;
 
+/// <summary>Exports pivot data to CSV text or a writer.</summary>
 public static class PivotedDataHelpers
 {
+    /// <summary>Creates CSV text containing headers and rows.</summary>
     public static string CopyToCsv(this IPivotedData data)
     {
         var csv = new StringBuilder(1024);
@@ -49,6 +51,7 @@ public static class PivotedDataHelpers
         return csv.ToString();
     }
 
+    /// <summary>Writes pivot rows to a CSV file and returns the number of rows written.</summary>
     public static int WriteToCsv( this IPivotedData data, string fileName, bool writeHeader=true, bool append = false, Dictionary<string, string>? formats = null )
     {
         using var writer = new StreamWriter( fileName, append );
@@ -58,6 +61,7 @@ public static class PivotedDataHelpers
         return count;
     }
 
+    /// <summary>Writes pivot rows to a text writer and returns the number of rows written.</summary>
     public static int WriteToCsv(this IPivotedData data, TextWriter writer, bool writeHeader = true, Dictionary<string, string>? formats = null)
     {
         var       count  = 0;

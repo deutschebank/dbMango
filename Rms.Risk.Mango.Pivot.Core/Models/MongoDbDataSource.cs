@@ -62,6 +62,7 @@ public class MongoDbDataSource : IPivotTableDataSource, IPivotTableDataSourceMet
     private          DateTime                _allMetaValidUntil = DateTime.MinValue;
 
 
+    /// <inheritdoc />
     public string User { get; set; } = "";
 
     readonly SemaphoreSlim _threadLock = new(1);
@@ -85,7 +86,9 @@ public class MongoDbDataSource : IPivotTableDataSource, IPivotTableDataSourceMet
         }
     }
 
+    /// <inheritdoc />
     public string SourceId => _config!.GetKey(_databaseInstance);
+    /// <inheritdoc />
     public string Prefix => SourcePrefix;
     /// <inheritdoc />
     public override string ToString() => SourceId;
@@ -157,6 +160,7 @@ public class MongoDbDataSource : IPivotTableDataSource, IPivotTableDataSourceMet
         }
     }
 
+    /// <inheritdoc />
     public async Task<List<GroupedCollection>> GetAllMeta(bool force = false, CancellationToken token = default)
     {
         if ( force )
@@ -522,6 +526,7 @@ public class MongoDbDataSource : IPivotTableDataSource, IPivotTableDataSourceMet
             allCollections.Contains(collectionName + "-Meta");
     }
 
+    /// <inheritdoc />
     public async Task<string[]> GetKeyFieldsAsync(string collectionName, CancellationToken token = default)
     {
         var fields = await GetFieldMapping(collectionName, token);
@@ -579,6 +584,7 @@ public class MongoDbDataSource : IPivotTableDataSource, IPivotTableDataSourceMet
             ;
     }
 
+    /// <inheritdoc />
     public async Task<string[]> GetDrilldownKeyFieldsAsync(string collectionName,PivotFieldPurpose keyLevel, CancellationToken token = default)
     {
         var fields = await GetFieldMapping(collectionName, token);
@@ -597,12 +603,14 @@ public class MongoDbDataSource : IPivotTableDataSource, IPivotTableDataSourceMet
         .ToArray();
     }
 
+    /// <inheritdoc />
     public async Task<string> GetDrilldownAsync(string collectionName, string name, string nullValue = "\"\"", bool equals = false, CancellationToken token = default)
     {
         var fields = await GetFieldMapping(collectionName, token);
         return fields.GetDrilldown(name, nullValue, equals );
     }
 
+    /// <inheritdoc />
     public async Task<string[]> GetDataFieldsAsync(string collectionName, CancellationToken token = default)
     {
         var fields = await GetFieldMapping(collectionName, token);
@@ -664,6 +672,7 @@ public class MongoDbDataSource : IPivotTableDataSource, IPivotTableDataSourceMet
         }
     }
 
+    /// <inheritdoc />
     public async Task<string[]> GetCobDatesAsync(string collectionName, bool force = false, CancellationToken token = default)
     {
         var cobs = force
@@ -725,6 +734,7 @@ public class MongoDbDataSource : IPivotTableDataSource, IPivotTableDataSourceMet
         return filterBuilder.Eq(cobField, latestCob);
     }
 
+    /// <inheritdoc />
     public async Task<string[]> GetDepartmentsAsync(string collectionName, CancellationToken token = default)
     {
         var (stillValid, cached) = await this.LoadCached(collectionName, "Departments", TimeSpan.FromHours(1), token);
@@ -746,6 +756,7 @@ public class MongoDbDataSource : IPivotTableDataSource, IPivotTableDataSourceMet
         return departments;
     }
 
+    /// <inheritdoc />
     public async Task<(string, string)[]> GetDesksWithDepartmentAsync(string collectionName, CancellationToken token = default)
     {
         var (stillValid, cachedValues) = await this.LoadCached(collectionName, "Desks", TimeSpan.FromHours(24), token);
@@ -806,6 +817,7 @@ public class MongoDbDataSource : IPivotTableDataSource, IPivotTableDataSourceMet
     }
 
 
+    /// <inheritdoc />
     public async Task<IPivotedData> PivotAsync(
         string collectionName, 
         PivotDefinition def, 
@@ -926,6 +938,7 @@ public class MongoDbDataSource : IPivotTableDataSource, IPivotTableDataSourceMet
         }
     }
 
+    /// <inheritdoc />
     public Task<string> GetQueryTextAsync(string collectionName, PivotDefinition def, FilterExpressionTree.ExpressionGroup? extraFilter, CancellationToken token = default ) => Task.FromResult( GetQueryText(collectionName, def, extraFilter ) );
 
     private string GetQueryText(string collectionName, PivotDefinition def, FilterExpressionTree.ExpressionGroup? extraFilter) =>
@@ -1289,6 +1302,7 @@ public class MongoDbDataSource : IPivotTableDataSource, IPivotTableDataSourceMet
         }
     }
 
+    /// <inheritdoc />
     public async Task<List<PivotDefinition>> GetPivotsAsync(string collectionName,
                                                             IPivotTableDataSource.PivotType pivotType,
                                                             string? userName = null, CancellationToken token = default)
@@ -1342,6 +1356,7 @@ public class MongoDbDataSource : IPivotTableDataSource, IPivotTableDataSourceMet
     }
 
 
+    /// <inheritdoc />
     public async Task UpdatePredefinedPivotsAsync(string collectionName, IEnumerable<PivotDefinition> pivots, bool predefined = false, string? userName = null, CancellationToken token = default )
     {
         var coll = GetCollectionWithRetries<PivotDefinitions>($"{collectionName}-Meta");
@@ -1417,6 +1432,7 @@ public class MongoDbDataSource : IPivotTableDataSource, IPivotTableDataSourceMet
     // ReSharper restore UnusedAutoPropertyAccessor.Local
     // ReSharper restore MemberCanBePrivate.Local
 
+    /// <inheritdoc />
     public async Task<PivotColumnDescriptor[]> GetColumnDescriptorsAsync(string collectionName, CancellationToken token = default)
     {
         var coll = GetCollectionWithRetries<InternalPivotColumnDescriptors>($"{collectionName}-Meta");
@@ -1431,6 +1447,7 @@ public class MongoDbDataSource : IPivotTableDataSource, IPivotTableDataSourceMet
         return descriptors?.Fields.Select( x => x.ToPivotColumnDescriptor() ).ToArray() ?? [];
     }
 
+    /// <inheritdoc />
     public Dictionary<string, PivotFieldDescriptor> GetFieldTypes(string collectionName)
     {
         var fields = _fieldMap[collectionName];
@@ -1522,6 +1539,7 @@ public class MongoDbDataSource : IPivotTableDataSource, IPivotTableDataSourceMet
         return res?.ToJson(new() { Indent = true }) ?? $"Not found: {extraFilter}";
     }
 
+    /// <inheritdoc />
     public async Task DeletePivotAsync(string collectionName, string pivotName, string groupName, string userName, CancellationToken token = default)
     {
         _log.Debug($"Deleting Pivot=\"{pivotName}\" from Group=\"{groupName}\" for User=\"{userName}\"...");

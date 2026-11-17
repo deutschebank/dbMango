@@ -24,6 +24,9 @@ using Rms.Risk.Mango.Services;
 
 namespace Rms.Risk.Mango.Controllers;
 
+/// <summary>Serves temporary files through authenticated single-use download links.</summary>
+/// <param name="_singleUseTokenService">Service that validates download tokens.</param>
+/// <param name="_passwordManager">Service that protects source file paths.</param>
 [Route("api/[controller]")]
 [ApiController]
 [Authorize]
@@ -34,6 +37,7 @@ public class DownloadController(
 {
     private const string DownloadDataUrl = "data/[TOKEN]/[SECRET]?fileName=[FILE_NAME]";
 
+    /// <summary>Writes a temporary file and creates a single-use download link for it.</summary>
     public static async Task<string> GetDownloadLink(
         ITempFileStorage storage, 
         IPasswordManager passwordManager, 
@@ -48,6 +52,7 @@ public class DownloadController(
         return GetDownloadLink(passwordManager, singleUseTokenService, fileName, destFileName);
     }
 
+    /// <summary>Creates a single-use link for an existing file.</summary>
     public static string GetDownloadLink(
         IPasswordManager       passwordManager, 
         ISingleUseTokenService singleUseTokenService,
@@ -68,10 +73,15 @@ public class DownloadController(
     }
 
 
+    /// <summary>Serves a physical file and deletes its temporary file after execution.</summary>
+    /// <param name="fileName">Path to the file to serve.</param>
+    /// <param name="mime">Response content type.</param>
     public class TempFileStreamResult(string fileName, string mime) : PhysicalFileResult(fileName, mime)
     {
+        /// <summary>Gets the path to delete after sending the response.</summary>
         public required string TempFileName { get; init; }
 
+        /// <inheritdoc />
         public override async Task ExecuteResultAsync(ActionContext context)
         {
             try {
@@ -83,6 +93,7 @@ public class DownloadController(
         }
     }
 
+    /// <summary>Validates a single-use token and serves the protected temporary file.</summary>
     [HttpGet( "data/{token}/{secret}" )]
     public Task<PhysicalFileResult> GetCsv( 
         [FromRoute] string token,

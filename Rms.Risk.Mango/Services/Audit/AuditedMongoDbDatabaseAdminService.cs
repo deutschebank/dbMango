@@ -22,6 +22,12 @@ using Rms.Risk.Mango.Pivot.Core.MongoDb;
 
 namespace Rms.Risk.Mango.Services.Audit;
 
+/// <summary>Executes administrative MongoDB commands with task validation and auditing.</summary>
+/// <param name="_config">MongoDB connection configuration.</param>
+/// <param name="_settings">MongoDB connection settings.</param>
+/// <param name="_session">Current user session.</param>
+/// <param name="_audit">Audit service for command checks and records.</param>
+/// <param name="databaseInstance">Optional database override.</param>
 public class AuditedMongoDbDatabaseAdminService(
     MongoDbConfigRecord _config,
     MongoDbSettings     _settings,
@@ -31,10 +37,13 @@ public class AuditedMongoDbDatabaseAdminService(
 {
     private        MongoDbDatabaseAdminService       _mongo = new (_config, _settings, databaseInstance ?? _session.DatabaseInstance);
 
+    /// <inheritdoc />
     public string Database => _mongo.Database;
 
+    /// <inheritdoc />
     public         Task<IReadOnlyCollection<string>> ListCollections(CancellationToken token = default) => _mongo.ListCollections(token);
 
+    /// <inheritdoc />
     public async Task<BsonDocument> RunCommand(BsonDocument doc, string? originalCommand, CancellationToken token = default)
     {
         var database = _session.Database;

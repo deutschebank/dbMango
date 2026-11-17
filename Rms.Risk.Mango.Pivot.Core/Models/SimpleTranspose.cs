@@ -18,9 +18,11 @@
  */
 namespace Rms.Risk.Mango.Pivot.Core.Models;
 
+/// <summary>Transposes tabular pivot data using the first column as new headers.</summary>
 public static class SimpleTranspose
 {
 
+    /// <summary>Returns transposed data, or the original data when it cannot be transposed.</summary>
     public static IPivotedData? Transpose(IPivotedData? src)
     {
         if (   src == null
