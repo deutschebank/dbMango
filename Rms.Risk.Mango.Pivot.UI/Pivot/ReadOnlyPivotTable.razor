@@ -24,6 +24,8 @@
  * limitations under the License.
  *@
 
+@implements IDisposable
+
 <div class="@Class">
 
 <style>
@@ -61,6 +63,7 @@
         <h2>@Title</h2>
     }
     <TableControl Class="table table-hover table-striped table-forge fit-content" 
+                  Grouping="@BoundGrouping"
                   Items="@PivotData" 
                   PageSize="@Rows" 
                   @bind-FilteredRowIndices="FilteredRows"
@@ -88,6 +91,10 @@
 </div>
 
 @code{
+    [Parameter] public ITableGroupingAdapter? Grouping { get; set; }
+    private ITableGroupingAdapter? BoundGrouping { get; set; }
+    private readonly PivotDefinitionGrouping _definitionGrouping = new();
+    public void Dispose() => _definitionGrouping.Dispose();
     [CascadingParameter] public IModalService Modal { get; set; } = null!;
 
     [Parameter] public string Class { get; set; } = "";
@@ -162,6 +169,7 @@
 
     protected override async Task OnParametersSetAsync()
     {
+        BoundGrouping = await _definitionGrouping.BindAsync(PivotData, PivotDef, Grouping);
         var canExport = PivotData is { Count: > 0 };
         if (IsExportEnabled != canExport)
         {
@@ -243,8 +251,17 @@
         _descriptors ??= SelectedCollectionNode?.ColumnDescriptors;
 
         desc = GetColumnDescriptor(columnName)
-            ?? _descriptors?.FirstOrDefault(x => x.NameRegex.IsMatch(columnName)) 
-            ?? _defaultPivotColumnDescriptor;
+            ?? _descriptors?.FirstOrDefault(x => x.NameRegex.IsMatch(columnName));
+        if (desc == null)
+            desc = PivotDef?.PivotType == PivotTypeEnum.CustomQuery
+                ? new PivotColumnDescriptor
+                {
+                    Format = _defaultPivotColumnDescriptor.Format,
+                    Background = _defaultPivotColumnDescriptor.Background,
+                    AlternateBackground = _defaultPivotColumnDescriptor.AlternateBackground,
+                    ShowTotals = NumericColumnSampling.IsNumeric(PivotData, columnName)
+                }
+                : _defaultPivotColumnDescriptor;
 
         _descriptorsCache[columnName] = desc;
         return desc;

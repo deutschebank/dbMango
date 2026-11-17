@@ -79,6 +79,7 @@ public class PivotDefinition : ICloneable, IComparable<PivotDefinition>, ICompar
 
         o.KeyFields  = (string[])KeyFields.Clone();
         o.DataFields = (string[])DataFields.Clone();
+        o.GroupingFields = [..GroupingFields];
         o.Drilldown = Drilldown
                         .Select( 
                              x => new DrilldownDef
@@ -302,6 +303,11 @@ public class PivotDefinition : ICloneable, IComparable<PivotDefinition>, ICompar
     public List<DrilldownDef> Drilldown { get; set; } = [];
 
     // options
+
+    /// <summary>Gets or sets whether to group displayed table rows without changing the query.</summary>
+    public bool EnableGrouping { get; set; }
+    /// <summary>Gets or sets ordered original key field names for table grouping; empty selects string-typed keys.</summary>
+    public List<string> GroupingFields { get; set; } = [];
 
     /// <summary>Gets or sets highlighting settings.</summary>
     public Highlighting Highlighting   { get; set; } = new();

@@ -23,6 +23,7 @@
 
 <div class="@Class">
     <PivotTableComponent @ref="PivotTable"
+        Grouping="@Grouping"
         @bind-PivotData="PivotData"
         Rows="Rows"
         ExtraFilter="@ExtraFilter"
@@ -35,6 +36,7 @@
 
 @code
 {
+    [Parameter] public ITableGroupingAdapter? Grouping { get; set; }
     private static readonly ILog _log = LogManager.GetLogger(MethodBase.GetCurrentMethod()!.DeclaringType!);
 
     [Parameter]

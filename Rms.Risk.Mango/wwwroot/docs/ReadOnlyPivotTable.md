@@ -1,5 +1,17 @@
 # ReadOnlyPivotTable Component  
 
+## Optional table grouping
+
+Supply `ITableGroupingAdapter? Grouping` to enable editable presentation-only grouping. The adapter
+is bound to the displayed `PivotData` and `PivotDef`; `PivotTableGroupingAdapter` supplies the default
+zero-cell-copy implementation. Settings, expansion commands and notifications live on the supplied
+object. Drilldown still receives original source rows, charts/totals use matching detail rows, and
+CSV actions remain flat.
+Alternatively set `PivotDef.EnableGrouping` and optional ordered `PivotDef.GroupingFields` without
+supplying an adapter. Empty fields use string-typed keys. The interactive editor updates `PivotDef` so a
+caller saving that definition retains the selected order. Clearing all fields disables grouping.
+See [TableControl grouping](TableControl.md#optional-grouping).
+
 The `ReadOnlyPivotTable` component is a Blazor component designed to display pivoted data in a tabular format with optional charting capabilities. It supports dynamic data rendering, customizable styles, and interactive features such as sorting and cell click handling.  
 
 ## Features  

@@ -93,6 +93,7 @@
     <div class="flex-4 ml-3 mr-3">
         <div class="fit-content">
             <PivotTableComponent @ref="PivotTable"
+                                 Grouping="@Grouping"
                                  Collections="@Collections"
                                  @bind-PivotData="PivotData"
                                  @bind-CurrentPivot="CurrentPivot"
@@ -119,6 +120,7 @@
 
 @code 
 {
+    [Parameter] public ITableGroupingAdapter? Grouping { get; set; }
     private const string SavePivotDialogHeader = "Save Pivot";
     private const string SharePivotDialogHeader = "Share Pivot";
 
@@ -433,6 +435,7 @@
         if (IsSaveDisabled)
             return;
 
+        PivotTable?.CaptureGroupingSettings();
         var user = await GetUserName();
         if (string.IsNullOrWhiteSpace(user))
             return;
@@ -491,6 +494,7 @@
             return;
         }
 
+        PivotTable?.CaptureGroupingSettings();
         // Build the definition to share from the live pivot settings (SelectedPivotNode.Pivot),
         // which reflect the currently selected settings the user may have changed in the panel.
         // Preserve the full executed drilldown context from CurrentPivot: drilldown can merge prior
@@ -562,6 +566,7 @@
         if (IsSaveDisabled)
             return;
 
+        PivotTable?.CaptureGroupingSettings();
         var user = await GetUserName();
         if (string.IsNullOrWhiteSpace(user))
             return;

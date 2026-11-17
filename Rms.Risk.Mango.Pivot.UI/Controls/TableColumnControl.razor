@@ -57,7 +57,7 @@
             if (field == value)
                 return;
             field = value;
-            FilterChanged(value.Split(",", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList());
+            _ = ApplyParameterFilterAsync();
         }
     } = string.Empty;
 
@@ -101,7 +101,6 @@
         if (FilterString == filterString)
             return;
         FilterString = filterString;
-        FilterChanged(FilterString.Split(",", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList());
     }
 
     protected override void OnInitialized()
@@ -119,7 +118,7 @@
             var values = await GetCheckedValues();
             if (!string.IsNullOrEmpty(values))
             {
-                FilterChanged(values.Split(",").Where(v => !string.IsNullOrEmpty(v)).Select(x =>
+                await FilterChangedAsync(values.Split(",").Where(v => !string.IsNullOrEmpty(v)).Select(x =>
                 {
                     x = x.Trim();
                     if (x.Equals("Blanks")) return "";
@@ -132,7 +131,7 @@
     public async Task CheckboxClicked()
     {
         var values = await GetCheckedValues();
-        FilterChanged(values
+        await FilterChangedAsync(values
             .Split(",")
             .Where(v => !string.IsNullOrEmpty(v))
             .Select(x => x.Trim().Equals("Blanks") ? "" : x)
@@ -179,19 +178,35 @@
         };
     }
 
-    private void SortAction()
+    private async Task SortAction()
     {
         if (!string.IsNullOrEmpty(Field))
         {
-            TableControl?.SetColumnSort(Field);
+            if (TableControl != null)
+                await TableControl.SetColumnSort(Field);
         }
     }
 
-    private void FilterChanged(List<string> filterValue)
+    private List<string> ParseFilterString() =>
+        FilterString.Split(",", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+
+    private async Task ApplyParameterFilterAsync()
+    {
+        try
+        {
+            await InvokeAsync(() => FilterChangedAsync(ParseFilterString()));
+        }
+        catch (Exception ex)
+        {
+            // Synchronous public setters cannot return a task; route failures to the renderer.
+            await DispatchExceptionAsync(ex);
+        }
+    }
+
+    private async Task FilterChangedAsync(List<string> filterValue)
     {
         if (Field == null || TableControl == null)
             return;
-        var task = TableControl.SetColumnFilter(Field, filterValue, ExactMatch);
-        task.Wait();
+        await TableControl.SetColumnFilter(Field, filterValue, ExactMatch);
     }
 }

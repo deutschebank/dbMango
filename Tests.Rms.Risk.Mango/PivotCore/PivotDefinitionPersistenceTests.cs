@@ -26,6 +26,33 @@ namespace Tests.Rms.Risk.Mango.PivotCore;
 internal class PivotDefinitionPersistenceTests
 {
     [Test]
+    public void GroupingOptionsDefaultToDisabledAndRoundTripIndependentlyOfQuery()
+    {
+        var legacyJson = JsonConvert.DeserializeObject<PivotDefinition>("{\"Name\":\"Legacy\"}")!;
+        var legacyBson = BsonSerializer.Deserialize<PivotDefinition>(new BsonDocument("Name", "Legacy"));
+        Assert.That(legacyJson.EnableGrouping || legacyBson.EnableGrouping, Is.False);
+        Assert.That(legacyJson.GroupingFields, Is.Empty);
+        Assert.That(legacyBson.GroupingFields, Is.Empty);
+
+        var definition = new PivotDefinition { KeyFields = ["Region", "Desk"], DataFields = ["Amount"] };
+        var query = definition.ToJson(null, [], _ => "$sum");
+        definition.EnableGrouping = true;
+        definition.GroupingFields = ["Desk", "Region"];
+        var fromJson = JsonConvert.DeserializeObject<PivotDefinition>(JsonConvert.SerializeObject(definition))!;
+        var fromBson = BsonSerializer.Deserialize<PivotDefinition>(definition.ToBsonDocument());
+        var clone = definition.Clone();
+        foreach (var copy in new[] { fromJson, fromBson, clone })
+        {
+            Assert.That(copy.EnableGrouping, Is.True);
+            Assert.That(copy.GroupingFields, Is.EqualTo(new[] { "Desk", "Region" }));
+            Assert.That(copy.GroupingFields, Is.Not.SameAs(definition.GroupingFields));
+            Assert.That(copy.ToJson(null, [], _ => "$sum"), Is.EqualTo(query));
+        }
+        clone.GroupingFields.Clear();
+        Assert.That(definition.GroupingFields, Has.Count.EqualTo(2));
+    }
+
+    [Test]
     public void LegacyDefinitionHasNoModificationDate()
     {
         Assert.That(JsonConvert.DeserializeObject<PivotDefinition>("{\"Name\":\"Legacy\"}")!.LastModified, Is.Null);
