@@ -101,6 +101,9 @@ invoke these operations on their renderer context.
 
 ### Behavior and scale
 
+- Grouped rows use Blazor `Virtualize`. Hosts that serve their own copy of `blazor.web.js` must keep
+  it in sync with the ASP.NET Core runtime; a stale copy fails with
+  "The call to 'OnSpacerBeforeVisible' expects '4' parameters, but received '3'".
 - Grouping is presentation-only; it never changes query `KeyFields` or reruns a query.
   TableControl itself does not persist settings. Pivot components can persist field selection through
   `PivotDefinition.EnableGrouping` and `GroupingFields`; see [Pivot options](PivotOptionsComponent.md).
