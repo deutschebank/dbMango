@@ -10,7 +10,7 @@
     <PackageVersion Include="AspNetCore.HealthChecks.Uris" Version="9.0.0" />
     <PackageVersion Include="BlazorDateRangePicker" Version="6.2.0" />
     <PackageVersion Include="Blazored.Modal" Version="7.3.1" />
-    <PackageVersion Include="Blazorise.Splitter" Version="2.4.3" />
+    <PackageVersion Include="Blazorise.Splitter" Version="2.4.4" />
     <PackageVersion Include="coverlet.collector" Version="10.1.1" />
     <PackageVersion Include="Grpc.AspNetCore" Version="2.85.0" />
     <PackageVersion Include="log4net" Version="3.6.0" />
@@ -24,14 +24,14 @@
     <PackageVersion Include="Microsoft.Extensions.Configuration.UserSecrets" Version="11.0.0" />
     <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="11.0.0" />
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="11.0.0" />
-    <PackageVersion Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.23.0" />
+    <PackageVersion Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.25.0" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
     <PackageVersion Include="Microsoft.SourceLink.Bitbucket.Git" Version="11.0.100" />
-    <PackageVersion Include="MongoDB.Driver" Version="3.14.0" />
+    <PackageVersion Include="MongoDB.Driver" Version="3.14.1" />
     <PackageVersion Include="Moq" Version="4.21.0" />
     <PackageVersion Include="Newtonsoft.Json" Version="13.0.4" />
     <PackageVersion Include="NJsonSchema" Version="11.6.2" />
-    <PackageVersion Include="Novell.Directory.Ldap.NETStandard" Version="4.0.0" />
+    <PackageVersion Include="Novell.Directory.Ldap.NETStandard" Version="4.1.0" />
     <PackageVersion Include="NUnit" Version="5.0.0" />
     <PackageVersion Include="NUnit.Analyzers" Version="4.15.0" />
     <PackageVersion Include="NUnit3TestAdapter" Version="6.3.1" />
@@ -40,7 +40,7 @@
     <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.21.0" />
     <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.21.0" />
     <PackageVersion Include="Oracle.ManagedDataAccess.Core" Version="23.26.401" />
-    <PackageVersion Include="pax.BlazorChartJs" Version="0.9.1" />
+    <PackageVersion Include="pax.BlazorChartJs" Version="0.9.2" />
     <PackageVersion Include="System.DirectoryServices.AccountManagement" Version="11.0.0" />
   </ItemGroup>
 </Project>
