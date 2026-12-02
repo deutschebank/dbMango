@@ -45,11 +45,18 @@ public static class JsonHtmlFormatter
         {
             using var doc = JsonDocument.Parse(json);
             var sb = new StringBuilder();
-            sb.Append("{");
-            sb.AppendLine();
-            WriteObjectMembers(sb, doc.RootElement, 1);
-            sb.AppendLine();
-            sb.Append("}");
+            if (doc.RootElement.ValueKind == JsonValueKind.Object)
+            {
+                sb.Append("{");
+                sb.AppendLine();
+                WriteObjectMembers(sb, doc.RootElement, 1);
+                sb.AppendLine();
+                sb.Append("}");
+            }
+            else
+            {
+                WriteElement(sb, doc.RootElement, 0);
+            }
 
             return "<pre>" + sb.ToString() + "</pre>";
         }

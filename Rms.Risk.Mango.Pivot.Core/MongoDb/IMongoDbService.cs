@@ -58,7 +58,10 @@ public interface IGenericMongoDbServices
     /// <summary>
     /// Explain the command execution plan
     /// </summary>
-    Task<BsonDocument> ExplainAsync(string command, CancellationToken token = default);
+    /// <param name="command">Command to explain (find or aggregate).</param>
+    /// <param name="token">Cancellation token.</param>
+    /// <param name="executionStats">When true the command is executed to collect timings and examined counts (verbosity executionStats).</param>
+    Task<BsonDocument> ExplainAsync(string command, CancellationToken token = default, bool executionStats = false);
 
     /// <summary>
     /// Clear all data for given COB/layer/book/root

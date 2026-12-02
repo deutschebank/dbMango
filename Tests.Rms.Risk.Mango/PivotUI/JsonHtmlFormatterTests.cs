@@ -41,6 +41,15 @@ internal class JsonHtmlFormatterTests
     }
 
     [Test]
+    public void ToHtml_FormatsRootArray()
+    {
+        var html = JsonHtmlFormatter.ToHtml("[{\"stage\":\"IXSCAN\"}]");
+
+        Assert.That(html, Does.StartWith("<pre>["));
+        Assert.That(html, Does.Contain("IXSCAN"));
+    }
+
+    [Test]
     public void ToHtml_InvalidJsonHtmlEncodesOriginalText()
     {
         var html = JsonHtmlFormatter.ToHtml("<invalid>");

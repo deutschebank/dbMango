@@ -121,12 +121,14 @@ public abstract class MongoDbServiceBase<T> : IMongoDbService<T> where T : class
     ;
 
     /// <inheritdoc />
-    public async Task<BsonDocument> ExplainAsync(string command, CancellationToken token)
+    public async Task<BsonDocument> ExplainAsync(string command, CancellationToken token, bool executionStats = false)
     {
         var explain = new BsonDocument
         {
             { "explain", BsonDocument.Parse(command) }
         };
+        if (executionStats)
+            explain.Add("verbosity", "executionStats");
 
         var res = await Collection.Database.RunCommandAsync(new BsonDocumentCommand<BsonDocument>(explain), cancellationToken: token);
         return res;

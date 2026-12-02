@@ -100,8 +100,9 @@
 
     </EditForm>
 
-    <div class="row">
-        <div class="col-6">
+    <SplitPanel Orientation="horizontal" InitialSplit="0.5">
+        <First>
+        <div class="col">
             <TabControl ActivePage="@InputActivePage" ActivePageChanged="@OnActivePageChanged" PersistAllTabs="true">
                 <TabPage Text="Text">
                     <div class="js-field">
@@ -113,10 +114,10 @@
                         <FormCodeEditor @ref="_jsonEditor" @bind-Text="TextJson" MediaType="application/json" Class="" Readonly="true" />
                     </div>
                 </TabPage>
-            </TabControl>
-        </div>
-
-        <div class="col-6">
+            </TabControl></div>
+        </First>
+        <Second>
+        <div class="col">
             <TabControl @bind-ActivePage="ResultActivePage" PersistAllTabs="true">
                 <TabPage Text="Table">
                     <SimplePivotComponent PivotName="find"
@@ -131,9 +132,13 @@
                         <FormJson Class="" Value="@Result"/>
                     </div>
                 </TabPage>
+                <TabPage Text="Plan">
+                    <div class="js-field"><ExplainPlanView Document="@ResultPlan" /></div>
+                </TabPage>
             </TabControl>
         </div>
-    </div>
+        </Second>
+    </SplitPanel>
 </AuthorizedOnly>
 
 @code {
@@ -233,6 +238,7 @@
     private string              TextJson         { get; set; } = "";
     private string              Result           { get; set; } = "{}";
     private List<BsonDocument>  ResultBson       { get; set; } = [];
+    private BsonDocument?       ResultPlan       { get; set; }
     public  ArrayBasedPivotData ResultPivot      { get; set; } = new([]);
 
     private EditContext?     _editContext;
@@ -313,8 +319,9 @@
         }
     }
 
-    private Task Run()     => Run(false);
-    private Task Explain() => Run(true);
+    private Task Run()          => Run(false);
+    private Task Explain()      => Run(true);
+
 
     private async Task Run(bool explain)
     {
@@ -422,9 +429,10 @@
     ""pipeline"" : {json},
     ""cursor"" : {{}}
 }}";
-        var res = await service.ExplainAsync(command, token);
-        ResultActivePage = "Json";
-        return (ArrayBasedPivotData.NoData, [res]);
+        var res = await service.ExplainAsync(command, token, true);
+        ResultPlan       = res;
+        ResultActivePage = "Plan";
+        return (ArrayBasedPivotData.NoData, []);
     }
 
     private async Task<(ArrayBasedPivotData, List<BsonDocument>)> RunAggregate(string text, CancellationToken token)

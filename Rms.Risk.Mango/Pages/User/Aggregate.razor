@@ -63,7 +63,6 @@
             <FormItemSelect   Enabled="@IsReady" Class="mr-2" Name="Collection"     @bind-Value="SelectedCollection" Values="@Collections" Icon="icon-folder-outline-sm" />
             <FormItemText     Enabled="@IsReady" Class="mr-2" Name="Timeout (sec)"  @bind-Value="Timeout"   InputType="number" Icon="icon-clock-sm"/>
             <FormItemText     Enabled="@IsReady" Class="mr-2" Name="Max fetch size" @bind-Value="FetchSize" InputType="number" Icon="icon-download-selected-sm" />
-            <FormItemCheckBox Enabled="@IsReady" Class="mr-2" Name="Show as Json"   @bind-Value="ShowAsJson"                   Icon="icon-tos-sm" />
             <div class="flex-stack-vertical">
                 <div class="flex-stack-horizontal">
                     <div class="form-group">
@@ -96,8 +95,9 @@
 
     </EditForm>
 
-    <div class="row">
-        <div class="col-6">
+    <SplitPanel Orientation="horizontal" InitialSplit="0.5">
+        <First>
+        <div class="col">
             @for (var i = 0; i < Stages.Count; i++)
             {
                 var index = i;
@@ -131,23 +131,27 @@
                 <div class="js-field">
                     <FormCodeEditor @bind-Text="Stages[index].Text" MediaType="application/x-json" Class=""/>
                 </div>
-            }
+            }</div>
+        </First>
+        <Second>
+        <div class="col">
+            <TabControl @bind-ActivePage="ResultActivePage" PersistAllTabs="true">
+                <TabPage Text="Table">
+                    <SimplePivotComponent PivotName="find"
+                        CollectionName="find"
+                        PivotData="@ResultPivot"
+                        />
+                </TabPage>
+                <TabPage Text="Json">
+                    <FormJson Class="res-field row" Value="@Result"/>
+                </TabPage>
+                <TabPage Text="Plan">
+                    <div class="res-field"><ExplainPlanView Document="@ResultPlan" /></div>
+                </TabPage>
+            </TabControl>
         </div>
-
-        <div class="col-6">
-            @if (ShowAsJson)
-            {
-                <FormJson Class="res-field row" Value="@Result"/>
-            }
-            else
-            {
-                <SimplePivotComponent PivotName="find"
-                    CollectionName="find"
-                    PivotData="@ResultPivot"
-                    />
-            }
-        </div>
-    </div>
+        </Second>
+    </SplitPanel>
 </AuthorizedOnly>
 
 @code {
@@ -259,8 +263,14 @@
     private string Timeout     { get; set; } = "20";
     private string FetchSize   { get; set; } = "10";
     private bool   IsReady     { get; set; }
-    private bool   ShowAsJson  { get; set; }
+    private string ResultActivePage { get; set; } = "Table";
+    private bool   ShowAsJson
+    {
+        get => ResultActivePage == "Json";
+        set => ResultActivePage = value ? "Json" : "Table";
+    }
 
+    private BsonDocument?       ResultPlan  { get; set; }
     private string              Result      { get; set; } = "{}";
     private List<BsonDocument>  ResultBson  { get; set; } = [];
     public  ArrayBasedPivotData ResultPivot { get; set; } = new([]);
@@ -330,8 +340,9 @@
         await InvokeAsync(StateHasChanged);
     }
 
-    private Task Run()     => Run(false);
-    private Task Explain() => Run(true);
+    private Task Run()          => Run(false);
+    private Task Explain()      => Run(true);
+
 
     private async Task Run(bool explain)
     {
@@ -396,9 +407,10 @@
     ""pipeline"" : {text},
     ""cursor"" : {{}}
 }}";
-        var res = await service.ExplainAsync(command, token);
-        ShowAsJson = true;
-        return (ArrayBasedPivotData.NoData, [res]);
+        var res = await service.ExplainAsync(command, token, true);
+        ResultPlan       = res;
+        ResultActivePage = "Plan";
+        return (ArrayBasedPivotData.NoData, []);
     }
 
     private async Task<(ArrayBasedPivotData, List<BsonDocument>)> RunAggregate(string text, CancellationToken token)
