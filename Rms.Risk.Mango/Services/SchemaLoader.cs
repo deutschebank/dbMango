@@ -83,7 +83,8 @@ public class SchemaLoader(
     {
         try
         {
-            var metaCollection = collection + "-Meta";
+            // A -Meta collection holds its own schema document; don't look for -Meta-Meta.
+            var metaCollection = collection.EndsWith("-Meta", StringComparison.Ordinal) ? collection : collection + "-Meta";
 
             var admin = _userSession.MongoDbAdmin;
 

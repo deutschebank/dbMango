@@ -374,16 +374,6 @@ public static class JsonSchemaExtractor
             schema["items"] = BuildSchema(stats.ItemsStats);
         }
 
-        if (stats.MinProperties is not null)
-        {
-            schema["minProperties"] = stats.MinProperties.Value;
-        }
-
-        if (stats.MaxProperties is not null)
-        {
-            schema["maxProperties"] = stats.MaxProperties.Value;
-        }
-
         if (stats.Properties.Count > 0)
         {
             var children = stats.Properties
