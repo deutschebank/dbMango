@@ -941,6 +941,25 @@ public class MongoDbDataSource : IPivotTableDataSource, IPivotTableDataSourceMet
     /// <inheritdoc />
     public Task<string> GetQueryTextAsync(string collectionName, PivotDefinition def, FilterExpressionTree.ExpressionGroup? extraFilter, CancellationToken token = default ) => Task.FromResult( GetQueryText(collectionName, def, extraFilter ) );
 
+    /// <inheritdoc />
+    public Task<BsonDocument> ExplainAsync(string collectionName, string pipelineJson, CancellationToken token = default)
+    {
+        var pipeline = MongoDB.Bson.Serialization.BsonSerializer.Deserialize<BsonArray>(pipelineJson);
+        var command = new BsonDocument
+        {
+            { "explain", new BsonDocument
+                {
+                    { "aggregate", collectionName },
+                    { "pipeline", pipeline },
+                    { "cursor", new BsonDocument() },
+                    { "allowDiskUse", true }
+                }
+            },
+            { "verbosity", "executionStats" }
+        };
+        return Database.RunCommandAsync(new BsonDocumentCommand<BsonDocument>(command), cancellationToken: token);
+    }
+
     private string GetQueryText(string collectionName, PivotDefinition def, FilterExpressionTree.ExpressionGroup? extraFilter) =>
         GetPivotPipelineText(collectionName, def, extraFilter );
         //"""

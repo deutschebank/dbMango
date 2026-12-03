@@ -17,6 +17,7 @@
  * limitations under the License.
  */
 ﻿using Rms.Risk.Mango.Pivot.Core;
+using MongoDB.Bson;
 using Rms.Risk.Mango.Pivot.Core.Models;
 using Rms.Risk.Mango.Pivot.UI.Services;
 
@@ -196,6 +197,13 @@ public class MongoDbOnlyProxyDataSource(IPivotTableDataSource mongoDb) : IPivotT
     {
         var coll = ParseCollectionName(collectionName);
         return (coll.IsClickHouse ? ClickHouse : MongoDb).GetQueryTextAsync(coll.Name, def, extraFilter, token);
+    }
+
+    /// <inheritdoc />
+    public Task<BsonDocument> ExplainAsync(string collectionName, string pipelineJson, CancellationToken token = default)
+    {
+        var coll = ParseCollectionName(collectionName);
+        return (coll.IsClickHouse ? ClickHouse : MongoDb).ExplainAsync(coll.Name, pipelineJson, token);
     }
 
     /// <inheritdoc />

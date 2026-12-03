@@ -35,7 +35,6 @@
                              ExtraFilter="@GetExtraFilter()"
             Collection="@SelectedCollectionName"
             PivotService="@PivotService"
-            GetQueryText="@GetQueryText"
             />
     </TabPage>
     <TabPage Text="DD">
@@ -135,15 +134,5 @@
 
         return res;
     }
-
-    private async Task<string> GetQueryText(string collectionName, PivotDefinition def, FilterExpressionTree.ExpressionGroup? extraFilter, CancellationToken token = default)
-    {
-        if (Pivot == null)
-            return "";
-
-        var text = await PivotService.GetQueryTextAsync(SelectedCollectionName!, Pivot, extraFilter, token);
-        return text;
-    }
-
 
 }

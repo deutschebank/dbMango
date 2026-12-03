@@ -91,6 +91,9 @@
                 <button class="btn btn-secondary" type="button" @onclick="RevealTheQuery" title="Reveal the query">
                     <span class="p-1">Show query</span>
                 </button>
+                <button class="btn btn-secondary" type="button" disabled="@(!IsReady)" @onclick="Explain" title="Explain">
+                    <span class="ui-icon-font icon-layers-sm"></span><span class="p-1">Explain</span>
+                </button>
             </div>
         </div>
     }
@@ -111,10 +114,11 @@
     [Parameter] public string? Collection                                { get; set; }
     [Parameter] public FilterExpressionTree.ExpressionGroup? ExtraFilter { get; set; }
 
-    [Parameter] public Func<string /*collectionName*/, PivotDefinition /*def*/, FilterExpressionTree.ExpressionGroup? /*extraFilter*/, CancellationToken /*token = default*/, Task<string>> GetQueryText { get; set; } = (_, _, _, _) => Task.FromResult("");
+    [Parameter] public Func<string /*collectionName*/, PivotDefinition /*def*/, FilterExpressionTree.ExpressionGroup? /*extraFilter*/, CancellationToken /*token = default*/, Task<string>>? GetQueryText { get; set; }
 
     private string SimpleClass => PivotDef?.PivotType == PivotTypeEnum.SimpleAggregation ? "" : "d-none";
     private string CustomClass => PivotDef?.PivotType is PivotTypeEnum.CustomQuery or PivotTypeEnum.AggregationForHumans ? "" : "d-none";
+    private bool IsReady => PivotService != null && Pivot != null && !string.IsNullOrWhiteSpace(Collection);
     private string _rowClass = "";
 
     private string PivotTypeName => PivotDef?.PivotType switch
@@ -204,6 +208,33 @@
         {
             await ModalDialogUtils.ShowExceptionDialog(Modal, "Exception", ex);
         }
+    }
+
+    private async Task Explain()
+    {
+        if (PivotService == null || string.IsNullOrWhiteSpace(Collection) || Pivot == null)
+            return;
+
+        var source = PivotService;
+        var collection = Collection;
+        var pivot = Pivot.Clone();
+        var extraFilter = (FilterExpressionTree.ExpressionGroup?)ExtraFilter?.Clone();
+        var getQueryText = GetQueryText;
+        Func<CancellationToken, Task<string>> loadQuery = token => getQueryText == null
+            ? source.GetQueryTextAsync(collection, pivot, extraFilter, token)
+            : getQueryText(collection, pivot, extraFilter, token);
+        Func<string, CancellationToken, Task<BsonDocument>> explainQuery =
+            (json, token) => source.ExplainAsync(collection, json, token);
+
+        var parameters = new ModalParameters
+        {
+            { "Collection", collection },
+            { "LoadQuery", loadQuery },
+            { "ExplainQuery", explainQuery }
+        };
+        var options = new ModalOptions { HideCloseButton = true, DisableBackgroundCancel = true };
+        var form = Modal.Show<MessageBoxQueryComponent>("Explain", parameters, options);
+        await form.Result;
     }
 
     private async Task ShowQueryDialog(IModalService service, string header, string text, string collection)

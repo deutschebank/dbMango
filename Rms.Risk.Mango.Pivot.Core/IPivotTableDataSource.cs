@@ -17,6 +17,7 @@
  * limitations under the License.
  */
 using Newtonsoft.Json;
+using MongoDB.Bson;
 using Rms.Risk.Mango.Pivot.Core.Models;
 using System.Drawing;
 using System.Text.RegularExpressions;
@@ -255,6 +256,10 @@ public interface IPivotTableDataSource
     /// <param name="token"></param>
     /// <returns>Processed query</returns>
     Task<string> GetQueryTextAsync(string collectionName, PivotDefinition def, FilterExpressionTree.ExpressionGroup? extraFilter, CancellationToken token = default );
+
+    /// <summary>Explains the generated aggregation pipeline with execution statistics.</summary>
+    Task<BsonDocument> ExplainAsync(string collectionName, string pipelineJson, CancellationToken token = default)
+        => throw new NotSupportedException("Explain is not supported by this pivot data source.");
 
     /// <summary>
     /// Get a single document
