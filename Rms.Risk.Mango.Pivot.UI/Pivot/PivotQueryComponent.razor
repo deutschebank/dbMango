@@ -192,12 +192,13 @@
 
         try
         {
+            var collection = Collection;
             var text = GetQueryText == null
-                    ? await PivotService.GetQueryTextAsync(Collection, Pivot, ExtraFilter)
-                    : await GetQueryText(Collection, Pivot, ExtraFilter, CancellationToken.None)
+                    ? await PivotService.GetQueryTextAsync(collection, Pivot, ExtraFilter)
+                    : await GetQueryText(collection, Pivot, ExtraFilter, CancellationToken.None)
                 ;
 
-            await ShowQueryDialog(Modal, "Query", text);
+            await ShowQueryDialog(Modal, "Query", text, collection);
         }
         catch (Exception ex)
         {
@@ -205,12 +206,13 @@
         }
     }
 
-    private async Task ShowQueryDialog(IModalService service, string header, string text)
+    private async Task ShowQueryDialog(IModalService service, string header, string text, string collection)
     {
         var parameters = new ModalParameters();
         if (!string.IsNullOrWhiteSpace(text))
             parameters.Add(Pivot!.PivotType != PivotTypeEnum.AggregationForHumans ? "TextJson" : "Text", text);
-        parameters.Add("ShowJson", Collection?.StartsWith("BFG:") != true);
+        parameters.Add("Collection", collection);
+        parameters.Add("ShowJson", !collection.StartsWith("BFG:"));
 
         var options = new ModalOptions
             {

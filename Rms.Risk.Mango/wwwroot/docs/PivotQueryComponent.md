@@ -34,6 +34,7 @@ The `PivotQueryComponent` is a Blazor component designed to provide a user inter
 - **Dynamic State Updates**: The component dynamically updates its state when the `Pivot` parameter changes.  
 - **Pivot Type Visibility**: Fields for `Simple Aggregation` and `Custom Query` are conditionally displayed based on the selected pivot type.  
 - **Query Execution**: The `RevealTheQuery` method generates and displays the query for the current pivot configuration.  
+- **Query Preview Source**: Generated AFH uses the selected collection name, without the `Forge: ` source prefix.
 - **JavaScript Interop**: Supports JavaScript-based code editors for advanced query editing.  
 
 ## Methods  

@@ -64,6 +64,7 @@
 
     [Parameter] public string Text            { get; set; } = "";
     [Parameter] public string TextJson        { get; set; } = "";
+    [Parameter] public string? Collection     { get; set; }
     [Parameter] public bool   ShowJson        { get; set; } = true;
     [Parameter] public string OkButtonName    { get; set; } = "OK";
     [Parameter] public string MimeType        { get; set; } = "text/x-afh";
@@ -71,6 +72,22 @@
     private string ActivePage { get; set; } = "Script";
 
     private string? ErrorMessage { get; set; }
+
+    private string CollectionName
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(Collection))
+                throw new InvalidOperationException("A collection name is required to convert the query to a script.");
+
+            var collection = Collection.StartsWith("Forge: ", StringComparison.OrdinalIgnoreCase)
+                ? Collection["Forge: ".Length..]
+                : Collection;
+            if (string.IsNullOrWhiteSpace(collection))
+                throw new InvalidOperationException("A collection name is required to convert the query to a script.");
+            return collection;
+        }
+    }
 
     protected override void OnParametersSet()
     {
@@ -118,7 +135,7 @@
 
         try
         {
-            var ast  = LanguageParser.ParseAggregationJsonToAST("collection-name-here", TextJson);
+            var ast  = LanguageParser.ParseAggregationJsonToAST(CollectionName, TextJson);
             Text = ast.AsText();
         }
         catch (Exception e)
@@ -132,7 +149,7 @@
                 if (BsonDocument.TryParse(TextJson, out var bson))
                 {
                     var newJson = bson.ToJson(new() { Indent = true, OutputMode = JsonOutputMode.RelaxedExtendedJson });
-                    var ast     = LanguageParser.ParseAggregationJsonToAST("collection-name-here", newJson);
+                    var ast     = LanguageParser.ParseAggregationJsonToAST(CollectionName, newJson);
                     Text       = ast.AsText();
                     ActivePage = "Json";
                     return;
