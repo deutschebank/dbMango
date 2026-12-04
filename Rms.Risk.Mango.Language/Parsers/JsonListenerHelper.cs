@@ -84,6 +84,10 @@ public static class JsonListenerHelper
         return array;
     }
 
+    /// <summary>Converts a parsed JSON object used as a WHERE predicate.</summary>
+    public static JsonObject ConvertObject(MongoAggregationForHumansParser.ObjectContext context)
+        => ConvertToJsonObject(context);
+
     private static JsonObject ConvertToJsonObject(MongoAggregationForHumansParser.ObjectContext context)
     {
         var pairs = new JsonObject();

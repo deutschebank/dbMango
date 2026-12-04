@@ -101,7 +101,8 @@ public partial class MongoGrammarListener : MongoAggregationForHumansBaseListene
     public override void ExitMatch_def(Parser.Match_defContext context)
     {
         var stage = _stage.Pop();
-        var expression = ListenerHelper.BuildAst(context.expression());
+        var expression = context.expression() != null ? ListenerHelper.BuildAst(context.expression())
+            : new AstExpressionRaw(JsonListenerHelper.ConvertObject(context.@object()));
         stage.Add(expression);
         _currentPipeline.Add(stage);
     }

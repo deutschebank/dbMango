@@ -27,6 +27,9 @@ public static class LanguageParser
     /// <summary>Parses an AFH script into an aggregation tree.</summary>
     public static AstAggregation ParseScriptToAST(string input)
     {
+        var parameters = AggregationTemplate.Names(input, includeLegacy: false);
+        if (parameters.Count > 0)
+            throw new InvalidOperationException("Resolve template parameters before execution: " + string.Join(", ", parameters.Select(p => "[" + p + "]")));
         var str    = new AntlrInputStream(input);
         var lexer  = new MongoAggregationForHumansLexer(str);
         var tokens = new CommonTokenStream(lexer);

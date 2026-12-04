@@ -1,4 +1,5 @@
 ﻿@inject IJSRuntime JsRuntime
+@implements IAsyncDisposable
 
 @*
  *                                dbMango
@@ -83,6 +84,8 @@
     [Parameter] public string?               Icon        { get; set; }
 
     [Parameter] public bool Readonly { get; set; }
+    /// <summary>Reports user changes immediately instead of using the host's typing debounce.</summary>
+    [Parameter] public bool ImmediateChanges { get; set; }
 
 
     private ElementReference                       _scriptEditorReference;
@@ -91,7 +94,26 @@
     private bool                                   _refreshRequired = false;
     private string?                                _appliedText;
     private bool                                   _appliedReadonly;
+    private string?                                _appliedMediaType;
+    private bool                                   _disposed;
+    private IJSObjectReference?                     _module, _binding;
 
+    /// <summary>Reads current text immediately, including edits awaiting the change callback.</summary>
+    public async Task<string> GetText()
+    {
+        if (!_initialized) return Text;
+        try
+        {
+            if (_appliedText != Text)
+            {
+                await InvokeEditorAsync("DashboardUtils.CodeEditor_SetValue", _scriptEditorReference, Text);
+                _appliedText = Text;
+            }
+            return await JsRuntime.InvokeAsync<string>("DashboardUtils.CodeEditor_GetValue", _scriptEditorReference)
+                ?? throw new InvalidOperationException("The code editor has not initialized.");
+        }
+        catch (JSException ex) { throw new InvalidOperationException("Cannot read code editor text.", ex); }
+    }
     public Task InsertAtCursor(string text) 
         => InvokeEditorAsync("DashboardUtils.CodeEditor_InsertTextAtCursor", _scriptEditorReference, text).AsTask();
 
@@ -100,20 +122,25 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (_disposed) return;
         if (firstRender)
         {
             _objRef = DotNetObjectReference.Create(this);
 
             var initialReadonly = Readonly;
-            await InvokeEditorAsync( "DashboardUtils.LoadCodeEditor",
-                                                _id,
-                                                MediaType,
-                                                _scriptEditorReference,
-                                                _objRef,
-                                                "UpdateScriptField",
-                                                initialReadonly );
+            var initialMediaType = MediaType;
+            try
+            {
+                _module = await JsRuntime.InvokeAsync<IJSObjectReference>("import", "./_content/Rms.Risk.Mango.Pivot.UI/js/formCodeEditor.js");
+                if (_disposed) { await DisposeAsync(); return; }
+                _binding = await _module.InvokeAsync<IJSObjectReference>("create", _id, initialMediaType,
+                    _scriptEditorReference, _objRef, "UpdateScriptField", initialReadonly, ImmediateChanges);
+            }
+            catch (JSException ex) { throw new InvalidOperationException("Code editor initialization failed.", ex); }
             _appliedReadonly = initialReadonly;
+            _appliedMediaType = initialMediaType;
             _initialized = true;
+            if (_disposed) { await DisposeAsync(); return; }
             _refreshRequired = true;
 
             await InvokeAsync(StateHasChanged);
@@ -146,6 +173,11 @@
             await InvokeEditorAsync("DashboardUtils.CodeEditor_SetParam", _scriptEditorReference, "readOnly", readOnly);
             _appliedReadonly = readOnly;
         }
+        if (_appliedMediaType != MediaType)
+        {
+            await InvokeEditorAsync("DashboardUtils.CodeEditor_SetParam", _scriptEditorReference, "mode", MediaType);
+            _appliedMediaType = MediaType;
+        }
     }
 
     private async ValueTask InvokeEditorAsync(string identifier, params object?[] args)
@@ -163,6 +195,7 @@
     [JSInvokable("UpdateScriptField")]
     public async Task UpdateScriptField(string codeValue)
     {
+        if (_disposed) return;
         if (Text == codeValue)
             return;
 
@@ -171,4 +204,26 @@
         await TextChanged.InvokeAsync(codeValue);
     }
 
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        try
+        {
+            if (_binding != null)
+            {
+                await _binding.InvokeVoidAsync("dispose");
+                await _binding.DisposeAsync();
+                _binding = null;
+            }
+            if (_module != null)
+            {
+                await _module.DisposeAsync();
+                _module = null;
+            }
+        }
+        catch (JSException ex) { throw new InvalidOperationException("Code editor cleanup failed.", ex); }
+        catch (JSDisconnectedException) { }
+        finally { _initialized = false; _objRef?.Dispose(); }
+    }
 }

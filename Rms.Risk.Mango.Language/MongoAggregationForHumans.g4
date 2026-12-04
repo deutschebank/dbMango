@@ -153,7 +153,7 @@ merge_def
     ;
 matched_action: 'REPLACE' | 'KEEP' 'EXISTING' | 'MERGE' | 'FAIL' | pipeline_def;
 
-match_def: 'WHERE' expression
+match_def: 'WHERE' (expression | object)
     ;
 
 bucket_def
@@ -217,7 +217,8 @@ let_list
     ;
 
 let_list_item
-    : expression ('AS' (identifier | STRING))?        # LetExpressionAs
+    : 'JSON'? parameter                             # LetParameter
+    | expression ('AS' (identifier | STRING))?        # LetExpressionAs
     | '[' let_list ']' ('AS' (identifier | STRING))?  # LetArray
     | '{' let_list '}' ('AS' (identifier | STRING))?  # LetObject
     ;
@@ -276,7 +277,9 @@ expression_array_item
 
 
 atom
-    : STRING
+    : parameter
+    | 'JSON' parameter
+    | STRING
     | NUMBER
     | 'true'
     | 'false'

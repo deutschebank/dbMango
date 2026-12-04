@@ -24,7 +24,8 @@ json
     ;
 
 value
-    : object
+    : parameter
+    | object
     | array
     | 'true'
     | 'false'
@@ -40,8 +41,11 @@ object
     ;
 
 pair
-    : object_name ':' value
+    : parameter
+    | object_name ':' value
     ;
+
+parameter: PARAMETER;
 
 object_name
     : VARIABLE
@@ -71,6 +75,7 @@ fragment HEX : [0-9a-fA-F];
 
 // Tokens
 
+PARAMETER  : '[' [A-Z_] [A-Z_0-9]* ']';
 NUMBER     : INT | FLOAT;
 STRING     : STRING_FRAGMENT;
 VARIABLE   : VAR_FRAGMENT;

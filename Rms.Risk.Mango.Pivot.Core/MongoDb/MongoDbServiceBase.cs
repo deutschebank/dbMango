@@ -68,6 +68,13 @@ public abstract class MongoDbServiceBase<T> : IMongoDbService<T> where T : class
         Collection = db.GetCollection<T>(collectionName);
     }
 
+    /// <summary>Creates a service over an explicitly supplied collection and settings.</summary>
+    protected MongoDbServiceBase(IMongoCollection<T> collection, MongoDbSettings settings)
+    {
+        Collection = collection;
+        _settings = settings;
+    }
+
     /// <summary>
     /// When inserting items into the collection, sometimes we have duplicates, so this method handles the duplicate items
     /// </summary>
@@ -99,6 +106,13 @@ public abstract class MongoDbServiceBase<T> : IMongoDbService<T> where T : class
     public IAsyncEnumerable<BsonDocument> AggregateAsyncRaw(string jsonPipeline,
                                                             int    maxFetchSize = -1, CancellationToken token = default)
         => AggregateInternalAsync(jsonPipeline, maxFetchSize, token);
+
+    /// <inheritdoc />
+    public IAsyncEnumerable<BsonDocument> AggregatePreviewAsync(string jsonPipeline, AggregationReadOptions options, CancellationToken token = default)
+    {
+        options.Validate();
+        return AggregateInternalAsync(jsonPipeline, options.DocumentLimit, token, options);
+    }
 
     /// <inheritdoc />
     public Task ClearCOBAsync(DateTime cob, string? layer, string? book = null, string? root = null, CancellationToken token = default) 
@@ -551,13 +565,16 @@ public abstract class MongoDbServiceBase<T> : IMongoDbService<T> where T : class
     private async IAsyncEnumerable<BsonDocument> AggregateInternalAsync(
         string jsonPipeline, 
         int maxFetchSize,
-        [EnumeratorCancellation] CancellationToken token = default
+        [EnumeratorCancellation] CancellationToken token = default,
+        AggregationReadOptions? readOptions = null
         )
     {
         var options = new AggregateOptions
         {
             BypassDocumentValidation = true,
             AllowDiskUse             = true,
+            MaxTime                  = readOptions?.MaxTime,
+            BatchSize                = readOptions?.DocumentLimit,
         };
 
         var pipeline = BsonSerializer.Deserialize<BsonArray>(jsonPipeline).Select(p => p.AsBsonDocument).ToList();
@@ -569,10 +586,12 @@ public abstract class MongoDbServiceBase<T> : IMongoDbService<T> where T : class
         {
             var batch = cursor.Current;
             foreach (var doc in batch)
+            {
+                token.ThrowIfCancellationRequested();
                 yield return doc;
-
-            if ( maxFetchSize > 0 && docs++ >= maxFetchSize)
-                yield break;
+                if (maxFetchSize > 0 && ++docs >= maxFetchSize)
+                    yield break;
+            }
         }
     }
 

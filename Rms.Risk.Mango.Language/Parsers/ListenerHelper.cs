@@ -72,26 +72,10 @@ internal static class ListenerHelper
     }
 
     private static AstLetArray ParseLetObject(Parser.LetObjectContext oc)
-    {
-        var fields = new List<AstLet>();
-        foreach (var field in oc.let_list().let_list())
-        {
-            var x = BuildLet(field);
-            fields.AddRange(x);
-        }
-        return new ((oc.identifier()?.GetText() ?? oc.STRING()?.GetText()), fields, false);
-    }
+        => new(oc.identifier()?.GetText() ?? oc.STRING()?.GetText(), BuildLet(oc.let_list()), false);
 
     private static AstLetArray ParseLetArray(Parser.LetArrayContext ac)
-    {
-        var fields = new List<AstLet>();
-        foreach (var field in ac.let_list().let_list())
-        {
-            var x = BuildLet(field);
-            fields.AddRange(x);
-        }
-        return new ((ac.identifier()?.GetText() ?? ac.STRING()?.GetText()), fields, true);
-    }
+        => new(ac.identifier()?.GetText() ?? ac.STRING()?.GetText(), BuildLet(ac.let_list()), true);
 
     public static List<AstSortField> BuildSortFieldList(Parser.Sort_var_listContext context)
     {

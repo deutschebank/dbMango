@@ -17,6 +17,7 @@
  * limitations under the License.
  */
 ﻿using System.Text.Json.Serialization.Metadata;
+using System.Text.Json.Nodes;
 using Rms.Risk.Mango.Language;
 using Rms.Risk.Mango.Language.Ast;
 using Rms.Risk.Mango.Pivot.Core;
@@ -56,36 +57,32 @@ public static class AfhHelpers
         if ( pivot.PivotType != PivotTypeEnum.AggregationForHumans )
             return _prevConvertToJson(pivot, extraFilter, fieldTypes, getAggregationOperator );
 
-        var filterText = "";
-        if ( extraFilter?.IsEmpty == false )
+        var query = AggregationTemplate.ResolveLegacy(pivot.CustomQuery, (token, member) => token switch
         {
-            var afhFilter = ConvertToExpression(extraFilter!, fieldTypes);
-            filterText = $" AND ( {afhFilter.AsText()} )";
-        }
-
-        var keys         = ConvertKeys(pivot.KeyFields);
-        var preserveKeys = ConvertKeysPreserve(pivot.KeyFields);
-        var idToRootKeys = ConvertKeysFromIdToRoot(pivot.KeyFields);
-
-        var query = pivot.CustomQuery
-               .Replace("/*[EXTRA_FILTER]*/",         filterText)
-               .Replace("/*[KEYS]*/",                 keys)
-               .Replace("/*[KEYS_PRESERVE]*/",        preserveKeys)
-               .Replace("/*[KEYS_FROM_ID_TO_ROOT]*/", idToRootKeys)
-            ;
-
-        var ast  = LanguageParser.ParseScriptToAST(query);
+            "[KEYS]" => ConvertKeys(pivot.KeyFields),
+            "[KEYS_PRESERVE]" => ConvertKeysPreserve(pivot.KeyFields),
+            "[KEYS_FROM_ID_TO_ROOT]" => ConvertKeysFromIdToRoot(pivot.KeyFields),
+            "[EXTRA_FILTER]" when member => pivot.ResolveJsonQueryTemplate(token, extraFilter, fieldTypes)[1..^1],
+            "[EXTRA_FILTER]" => extraFilter?.IsEmpty == false
+                ? $" AND ( {ConvertToExpression(extraFilter, fieldTypes).AsText()} )" : "",
+            _ => throw new InvalidOperationException($"Unsupported legacy Pivot parameter: {token}")
+        });
+        var template = AggregationTemplate.Afh(query);
+        var ast = LanguageParser.ParseScriptToAST(template.ParsingSource);
         ast.ValidateForExecution();
         if (ast.SourceKind != AggregationSourceKind.Collection)
             throw new NotSupportedException("Pivot queries require a collection source; use a database-level executor for this pipeline.");
         var json = ast.AsJson() ?? throw new ApplicationException("Failed to convert AST to JSON");
+        var resolved = template.Resolve(json, token => JsonNode.Parse(pivot.ResolveJsonQueryTemplate(token, extraFilter, fieldTypes))
+            ?? throw new InvalidOperationException($"Pivot parameter {token} did not resolve to a JSON value."));
+        LanguageParser.ParseAggregationJsonToAST(ast.Collection, resolved.AsArray()).ValidateForExecution();
+        return resolved.ToJsonString(_prettyPrint);
 
-        return json.ToJsonString(_prettyPrint);
     }
 
-    private static string? ConvertKeys(string[] keys) => string.Join(", ", keys.Select(x => $"'${x}'"));
-    private static string? ConvertKeysPreserve(string[] keys) => string.Join(", ", keys.Select(x => $"'${x}' AS '${x}'"));
-    private static string? ConvertKeysFromIdToRoot(string[] keys) => string.Join(", ", keys.Select(x => $"'$_id.{x}' AS '${x}'"));
+    private static string ConvertKeys(string[] keys) => string.Join(", ", keys.Select(x => $"'${x}'"));
+    private static string ConvertKeysPreserve(string[] keys) => string.Join(", ", keys.Select(x => $"'${x}' AS '${x}'"));
+    private static string ConvertKeysFromIdToRoot(string[] keys) => string.Join(", ", keys.Select(x => $"'$_id.{x}' AS '${x}'"));
 
     private static AstExpressionOperation ConvertToExpression(FilterExpressionTree.ExpressionGroup filter, Dictionary<string, Type> fieldTypes)
     {

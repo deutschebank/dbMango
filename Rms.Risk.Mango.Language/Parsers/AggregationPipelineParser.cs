@@ -275,6 +275,65 @@ internal static class AggregationPipelineParser
         return new AstStageWhere(and);
     }
 
+    internal static AstExpression ParsePredicate(JsonObject body, Func<JsonObject, AstExpression?> parameter)
+    {
+        if (parameter(body) is { } symbolic) return symbolic;
+        if (body.Count == 0) return new AstExpressionRaw(body);
+        var predicates = new List<AstExpression>();
+        foreach (var field in body)
+        {
+            var part = new JsonObject { [field.Key] = field.Value?.DeepClone() };
+            if (parameter(part) is { } member) predicates.Add(member);
+            else if (field.Key is "$and" or "$or")
+            {
+                if (field.Value is not JsonArray { Count: > 0 } children)
+                    throw new ArgumentException($"{field.Key} requires a nonempty predicate array.");
+                predicates.Add(Combine(field.Key, children.Select(child =>
+                    ParsePredicate(child as JsonObject ?? throw new ArgumentException("Expected a predicate object."), parameter))));
+            }
+            else if (field.Key.StartsWith('$')) predicates.Add(new AstExpressionRaw(part));
+            else if (field.Value is JsonObject condition && !IsDateConstructor(condition) && condition.Any(pair => pair.Key.StartsWith('$')))
+            {
+                if (condition.Any(operation => !_projectionLogicalOperations.Contains(operation.Key) && operation.Key != "$exists"))
+                {
+                    predicates.Add(new AstExpressionProjection(field.Key, condition.DeepClone()));
+                    continue;
+                }
+                var comparisons = new List<AstExpression>();
+                foreach (var operation in condition)
+                {
+                    if (_projectionLogicalOperations.Contains(operation.Key))
+                        comparisons.Add(new AstExpressionOperation(operation.Key, new AstExpressionVariable(field.Key), Value(operation.Value)));
+                    else if (operation.Key == "$exists" && operation.Value is JsonValue exists && exists.TryGetValue<bool>(out var present))
+                        comparisons.Add(new AstExpressionExists(field.Key, present));
+                    else comparisons.Add(new AstExpressionProjection(field.Key,
+                        new JsonObject { [operation.Key] = operation.Value?.DeepClone() }));
+                }
+                predicates.Add(Combine("$and", comparisons));
+            }
+            else predicates.Add(new AstExpressionOperation("$eq", new AstExpressionVariable(field.Key), Value(field.Value)));
+        }
+        return Combine("$and", predicates);
+
+        AstExpression Value(JsonNode? value)
+        {
+            if (value is JsonObject obj) return parameter(obj) ?? (IsDateConstructor(obj) ? ParseExpression(obj) : new AstExpressionRaw(obj));
+            if (value is JsonValue literal && literal.TryGetValue<string>(out var text)) return new AstExpressionString(text);
+            return ParseExpression(value);
+        }
+
+        static bool IsDateConstructor(JsonObject value) => value.Count == 1 && value.ContainsKey("$date");
+
+        static AstExpression Combine(string operation, IEnumerable<AstExpression> operands)
+        {
+            var args = operands.ToArray();
+            if (args.Length == 1) return args[0];
+            return new AstExpressionOperation(operation, args.Select(arg =>
+                arg is AstExpressionOperation { Operator: AstExpressionOperation.OperationType.AND or AstExpressionOperation.OperationType.OR }
+                    ? (AstExpression)new AstExpressionBrackets(arg) : arg));
+        }
+    }
+
     private static readonly HashSet<string> _operations = [
         "$and",
         "$or",

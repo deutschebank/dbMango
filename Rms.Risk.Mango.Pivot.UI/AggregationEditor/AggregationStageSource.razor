@@ -1,0 +1,166 @@
+﻿@using Rms.Risk.Mango.Pivot.Core.Models
+@*
+ *                                dbMango
+ *
+ * Copyright 2025 Deutsche Bank AG
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *@
+@implements IAsyncDisposable
+@if (_error != null) { <p role="alert" class="text-warning">@_error</p> }
+<div class="ae-stage-code" aria-label="Selected stage source">
+    <FormCodeEditor @ref="_codeEditor" Text="@_source" TextChanged="SourceChanged" ImmediateChanges="true" MediaType="@(_sourceSyntax == AggregationSyntax.Afh ? "text/x-afh" : "application/json")" Readonly="ReadOnly" />
+</div>
+@code {
+    /// <summary>Selected unresolved stage.</summary>
+    [Parameter, EditorRequired] public AggregationEditorStage Stage { get; set; } = null!;
+    /// <summary>Source collection.</summary>
+    [Parameter] public string Collection { get; set; } = "";
+    /// <summary>Preferred presentation syntax.</summary>
+    [Parameter] public AggregationSyntax Syntax { get; set; }
+    /// <summary>Returns replacement stage data.</summary>
+    [Parameter] public EventCallback<AggregationEditorStage> Changed { get; set; }
+    /// <summary>Prevents source changes in a read-only host.</summary>
+    [Parameter] public bool ReadOnly { get; set; }
+    /// <summary>Enables automatic application while the visual editor is active.</summary>
+    [Parameter] public bool Active { get; set; } = true;
+    /// <summary>Registers the currently selected source control with its owner.</summary>
+    [Parameter] public Action<AggregationStageSource>? Register { get; set; }
+    private string _source = "", _previous = "";
+    private string _loadedSource = "";
+    private AggregationSyntax _sourceSyntax;
+    private FormCodeEditor? _codeEditor;
+    private string? _error;
+    private AggregationPreviewScheduler _applyScheduler = new();
+    private Task _pendingApply = Task.CompletedTask;
+    private string? _applyingSource;
+    private AggregationSyntax _applyingSyntax;
+    private bool _disposed;
+    protected override void OnParametersSet()
+    {
+        Register?.Invoke(this);
+        if (!Active || ReadOnly) _applyScheduler.Cancel();
+        var fingerprint = Stage.Id + Stage.Text + Collection + System.Text.Json.JsonSerializer.Serialize(Stage.Pipelines);
+        if (_previous == fingerprint) { TrySetSyntax(Syntax); return; }
+        _previous = fingerprint;
+        if (_applyingSource != null)
+        {
+            _loadedSource = _sourceSyntax == _applyingSyntax ? _applyingSource : AggregationDocument.Text(Stage, _sourceSyntax, Collection);
+            return;
+        }
+        _applyScheduler.Cancel();
+        _error = null;
+        try
+        {
+            _source = _loadedSource = AggregationDocument.Text(Stage, Syntax, Collection);
+            _sourceSyntax = Syntax;
+        }
+        catch (Exception ex)
+        {
+            _source = _loadedSource = Stage.Text;
+            _sourceSyntax = Stage.Syntax;
+            _error = "Cannot present stage in " + Syntax + ": " + ex.Message;
+        }
+    }
+    /// <summary>Converts pending source edits before the owning editor changes syntax.</summary>
+    public bool TrySetSyntax(AggregationSyntax syntax)
+    {
+        if (_sourceSyntax == syntax) return true;
+        _applyScheduler.Cancel();
+        try
+        {
+            var edited = _source == _loadedSource ? Stage : AggregationDocument.Create(_source, _sourceSyntax);
+            var source = AggregationDocument.Text(edited, syntax, Collection);
+            var baseline = AggregationDocument.Text(Stage, syntax, Collection);
+            _source = source; _loadedSource = baseline; _sourceSyntax = syntax;
+            _error = null;
+            ScheduleApply();
+            StateHasChanged();
+            return true;
+        }
+        catch (Exception ex) { _error = "Cannot switch stage syntax: " + ex.Message; return false; }
+    }
+    /// <summary>Reads the current editor value without waiting for its typing debounce.</summary>
+    public async Task CaptureText()
+    {
+        _applyScheduler.Cancel();
+        await _pendingApply;
+        if (_codeEditor != null) _source = await _codeEditor.GetText();
+    }
+    private void SourceChanged(string source)
+    {
+        if (_disposed || _source == source) return;
+        _source = source;
+        if (_source == _loadedSource) _error = null;
+        ScheduleApply();
+    }
+    private void ScheduleApply()
+    {
+        _applyScheduler.Cancel();
+        if (_disposed || !Active || ReadOnly || _source == _loadedSource) return;
+        _pendingApply = _applyScheduler.Schedule(token => InvokeAsync(async () =>
+        {
+            token.ThrowIfCancellationRequested();
+            if (!_disposed && Active && !ReadOnly) await ApplyCurrent();
+        }));
+    }
+    /// <summary>Applies a valid pending source draft, preserving disabled branches.</summary>
+    public async Task<bool> ApplyPending()
+    {
+        _applyScheduler.Cancel();
+        try
+        {
+            await CaptureText();
+            return await ApplyCurrent();
+        }
+        catch (Exception ex) { _error = ex.Message; await InvokeAsync(StateHasChanged); return false; }
+    }
+    private async Task<bool> ApplyCurrent()
+    {
+        try
+        {
+            if (_source == _loadedSource) { _error = null; return true; }
+            if (ReadOnly) throw new InvalidOperationException("This stage is read-only.");
+            var replacement = AggregationDocument.Create(_source, _sourceSyntax);
+            replacement.Id = Stage.Id; replacement.Enabled = Stage.Enabled;
+            foreach (var branch in Stage.Pipelines)
+            {
+                if (!replacement.Pipelines.TryGetValue(branch.Key, out var updated)) continue;
+                var oldJson = new BsonArray(branch.Value.Where(s => s.Enabled).Select(s => AggregationDocument.Json(s, Collection)));
+                var newJson = new BsonArray(updated.Where(s => s.Enabled).Select(s => AggregationDocument.Json(s, Collection)));
+                if (oldJson.Equals(newJson)) replacement.Pipelines[branch.Key] = branch.Value.Select(s => s.Clone()).ToList();
+                else if (AggregationDocument.All(branch.Value).Any(s => !s.Enabled))
+                    throw new InvalidOperationException("This source change conflicts with disabled nested stages. Edit the branch in its container instead.");
+            }
+            var appliedSource = _source;
+            var appliedSyntax = _sourceSyntax;
+            _applyingSource = appliedSource;
+            _applyingSyntax = appliedSyntax;
+            await Changed.InvokeAsync(replacement);
+            _loadedSource = _sourceSyntax == appliedSyntax ? appliedSource : AggregationDocument.Text(replacement, _sourceSyntax, Collection);
+            _error = null;
+            if (!_disposed) await InvokeAsync(StateHasChanged);
+            return true;
+        }
+        catch (Exception ex) { _error = ex.Message; if (!_disposed) await InvokeAsync(StateHasChanged); return false; }
+        finally { _applyingSource = null; }
+    }
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        await _applyScheduler.DisposeAsync();
+    }
+}

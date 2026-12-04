@@ -55,6 +55,10 @@ public interface IGenericMongoDbServices
     /// <returns></returns>
     IAsyncEnumerable<BsonDocument> AggregateAsyncRaw(string jsonPipeline, int maxFetchSize = -1, CancellationToken token = default);
 
+    /// <summary>Runs a bounded interactive read with a server-side execution timeout.</summary>
+    IAsyncEnumerable<BsonDocument> AggregatePreviewAsync(string jsonPipeline, AggregationReadOptions options, CancellationToken token = default)
+        => throw new NotSupportedException("Bounded aggregation previews are not supported by this data source.");
+
     /// <summary>
     /// Explain the command execution plan
     /// </summary>

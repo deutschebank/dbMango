@@ -13,6 +13,7 @@
 - [AFH expression syntax](afh-expressions.md)
 - [AFH worked pipelines](afh-examples.md)
 - [Text editor](/doc/editor)
+- [Visual aggregation editor](visual-aggregation-editor.md)
 
 #### Pivot
 

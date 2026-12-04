@@ -56,7 +56,7 @@ internal class CodeEditorInteropTests
             }));
             await (Task)onAfterRender.Invoke(editor, [false])!;
 
-            Assert.That(js.Calls, Does.Contain("DashboardUtils.LoadCodeEditor"));
+            Assert.That(js.Calls, Does.Contain(editorType == typeof(FormCodeEditor) ? "create" : "DashboardUtils.LoadCodeEditor"));
             Assert.That(js.Calls.Count(x => x == "DashboardUtils.CodeEditor_SetValue"), Is.GreaterThanOrEqualTo(2));
             Assert.That(js.Calls, Does.Contain("DashboardUtils.CodeEditor_SetParam"));
         });
@@ -97,6 +97,32 @@ internal class CodeEditorInteropTests
             js.Fail = true;
             var error = await Assert.ThrowsAsync<InvalidOperationException>(async () => await (Task)afterRender.Invoke(editor, [false])!);
             Assert.That(error!.InnerException, Is.TypeOf<JSException>());
+            js.Fail = false;
+        });
+    }
+
+    [Test]
+    public async Task FormEditorChangesLanguageReadsPendingTextAndDisposes()
+    {
+        var js = new TestJavaScript();
+        var activator = new CapturingActivator();
+        await using var provider = new ServiceCollection().AddLogging().AddSingleton<IJSRuntime>(js)
+            .AddSingleton<IComponentActivator>(activator).BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            await renderer.RenderComponentAsync<FormCodeEditor>(ParameterView.FromDictionary(new Dictionary<string, object?> { ["MediaType"] = "text/x-afh" }));
+            var editor = (FormCodeEditor)activator.Component!;
+            var afterRender = typeof(FormCodeEditor).GetMethod("OnAfterRenderAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            await (Task)afterRender.Invoke(editor, [true])!;
+            await (Task)afterRender.Invoke(editor, [false])!;
+            await editor.SetParametersAsync(ParameterView.FromDictionary(new Dictionary<string, object?> { ["MediaType"] = "application/json" }));
+            await (Task)afterRender.Invoke(editor, [false])!;
+            Assert.That(js.Mode, Is.EqualTo("application/json"));
+            Assert.That(await editor.GetText(), Is.EqualTo("pending editor text"));
+            await editor.DisposeAsync();
+            Assert.That(js.Calls, Does.Contain("dispose").And.Contain("release editor").And.Contain("release module")
+                .And.Not.Contain("DashboardUtils.CodeEditor_Dispose"));
         });
     }
 
@@ -142,12 +168,21 @@ internal class CodeEditorInteropTests
     {
         public List<string> Calls { get; } = [];
         public bool Fail { get; set; }
+        public string? Mode { get; private set; }
 
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
         {
             Calls.Add(identifier);
             if (Fail)
                 throw new JSException("editor failed");
+            if (identifier == "DashboardUtils.CodeEditor_Dispose")
+                throw new JSException("DashboardUtils.CodeEditor_Dispose is not a function.");
+            if (identifier == "import" && typeof(TValue) == typeof(IJSObjectReference))
+                return new ValueTask<TValue>((TValue)(object)new TestReference(this, true));
+            if (identifier == "DashboardUtils.CodeEditor_SetParam" && args?[1] is "mode")
+                Mode = (string)args[2]!;
+            if (identifier == "DashboardUtils.CodeEditor_GetValue" && typeof(TValue) == typeof(string))
+                return new ValueTask<TValue>((TValue)(object)"pending editor text");
             return new ValueTask<TValue>(default(TValue)!);
         }
 
@@ -157,6 +192,31 @@ internal class CodeEditorInteropTests
             if (Fail)
                 throw new JSException("editor failed");
             return new ValueTask<TValue>(default(TValue)!);
+        }
+
+        private sealed class TestReference(TestJavaScript owner, bool module) : IJSObjectReference
+        {
+            public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
+            {
+                owner.Calls.Add(identifier);
+                if (owner.Fail) throw new JSException("editor failed");
+                if (identifier == "create" && typeof(TValue) == typeof(IJSObjectReference))
+                    return new ValueTask<TValue>((TValue)(object)new TestReference(owner, false));
+                return new ValueTask<TValue>(default(TValue)!);
+            }
+
+            public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
+            {
+                owner.Calls.Add(identifier);
+                if (owner.Fail) throw new JSException("editor failed");
+                return new ValueTask<TValue>(default(TValue)!);
+            }
+
+            public ValueTask DisposeAsync()
+            {
+                owner.Calls.Add(module ? "release module" : "release editor");
+                return ValueTask.CompletedTask;
+            }
         }
     }
 }

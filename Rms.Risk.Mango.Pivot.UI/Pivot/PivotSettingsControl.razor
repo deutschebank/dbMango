@@ -33,6 +33,7 @@
     <TabPage Text="Query">
         <PivotQueryComponent Class="mt-1 pivot-settings-tab" Pivot="Pivot"
                              ExtraFilter="@GetExtraFilter()"
+                             CreateAggregationEditorContext="@CreateAggregationEditorContext"
             Collection="@SelectedCollectionName"
             PivotService="@PivotService"
             />
@@ -66,6 +67,9 @@
     [Parameter] public Func<FilterExpressionTree.ExpressionGroup?>  GetExtraFilter { get; set; } = () => null;
     [Parameter] public IPivotTableDataSource PivotService                          { get; set; } = null!;
     [Parameter] public bool                  Vertical                              { get; set; }
+
+    /// <summary>Optional host callbacks for the MongoDB visual query editor.</summary>
+    [Parameter] public Func<string, PivotDefinition, FilterExpressionTree.ExpressionGroup?, Rms.Risk.Mango.Pivot.UI.AggregationEditor.AggregationEditorContext>? CreateAggregationEditorContext { get; set; }
 
     private string Filter
     {

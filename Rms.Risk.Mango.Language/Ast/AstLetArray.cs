@@ -78,13 +78,18 @@ public class AstLetArray : AstLet
         if ( string.IsNullOrWhiteSpace(Name))
             throw new ("Array name must be specified");
 
-        var body = new JsonArray();
-        foreach (var field in Fields)
+        if (IsArray)
         {
-            field.AddToJson(body, simplifyTargetNames);
+            var body = new JsonArray();
+            foreach (var field in Fields) field.AddToJson(body, simplifyTargetNames);
+            res.Add(Name!, body);
         }
-
-        res.Add(Name!, body);
+        else
+        {
+            var body = new JsonObject();
+            foreach (var field in Fields) field.AddToJson(body, simplifyTargetNames);
+            res.Add(Name!, body);
+        }
     }
 
     /// <inheritdoc />

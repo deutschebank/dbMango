@@ -8,6 +8,7 @@
 @inject IJSRuntime                  JsRuntime
 @inject NavigationManager           NavigationManager
 @inject ISchemaLoader               SchemaLoader
+@inject IAuthorizationService       Authorization
 
 @*
  *                                dbMango
@@ -45,6 +46,7 @@ else
                         @bind-Rows="_state.Rows"
                         PivotType="@IPivotTableDataSource.PivotType.All"
                         GetExtraFilter="@GetExtraFilter"
+                        CreateAggregationEditorContext="@((collection, definition, filter) => AggregationEditorHost.Create(UserSession, Authorization, collection, definition, filter))"
                         CurrentPivotChanged="@OnCurrentPivotChanged">
             <ExtraFilter>
 

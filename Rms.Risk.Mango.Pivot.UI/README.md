@@ -16,6 +16,57 @@ As indicated by its package tags (`pivot forge ui blazor razor shared form compo
 *   **Form Support Components**: A comprehensive set of reusable Blazor components to build forms, including inputs, validation helpers, and more.
 *   **Shared UI Elements**: Common UI elements and utilities to ensure a consistent look and feel.
 *   **Static Assets**: Includes necessary static assets (CSS/JS) in its `wwwroot` folder, accessible via `_content/Rms.Risk.Mango.Pivot.UI/`.
+*   **Visual aggregation editor**: Reusable MongoDB stage, expression and bounded document-preview controls in `AggregationEditor`, using the Night palette.
+
+## Visual aggregation editor
+
+`AggregationEditor.AggregationEditor` takes an `AggregationEditorState` through
+`Value`/`ValueChanged` and optional captured `AggregationEditorContext` callbacks
+for previews and field discovery. It does not depend on app session services.
+Use `ReadOnly`/`ReadOnlyReason` to disable authoring and `Active` to suspend
+execution while retaining a hidden editor's undo history.
+
+The host owns authorization, preprocessing, persistence and database access.
+Callbacks must honor cancellation and enforce server-side result/time bounds;
+the application's `AggregationEditorHost` is the MongoDB/Pivot implementation.
+Persist the unresolved document metadata, not preview results, and update
+`Context.Identity` whenever the captured execution context changes.
+
+The host must load its generated `{AssemblyName}.styles.css` stylesheet. The UI
+library uses `StaticWebAssetProjectMode=Default` so this bundle automatically
+imports the library's scoped styles, including the editor's three-column layout.
+The highlighted stage editor reuses the host's CodeMirror initialization helpers.
+Its lifecycle is owned by the UI library's `formCodeEditor.js` module, including
+cleanup and guarding delayed callbacks after stage selection changes; hosts do
+not need a global `DashboardUtils.CodeEditor_Dispose` function.
+
+The editor defaults to AFH presentation. The AFH/JSON selection controls stage
+cards, the selected stage's `FormCodeEditor` and generated pipeline source together.
+Only the selected card is editable, using a double-height source area and a
+palette-derived orange border. The three columns scroll independently; the right
+column contains stage syntax help followed by incoming field suggestions.
+The grouped library covers every `stage_def` family, including search/ranking,
+diagnostics, document sources and output stages. AFH and muted MongoDB operator
+names appear together in the library and cards; search accepts either name or a
+category. Existing execution guards still reject write/stream previews.
+Changed stage source is validated and applied after a 600 ms typing pause, without
+an Apply button. Invalid drafts keep the last valid stage and display the blocking
+error; unexpanded parameters alone are not errors. Pending stage edits are also validated before selection changes, dialog acceptance
+and host editor switches or execution.
+`AggregationEditorDialog` accepts the selected syntax, not the opening syntax;
+Pivot applies the matching query type. The standalone `/user/aggregate` page always
+shows the visual editor and retains JSON storage; clipboard export and formatting
+follow the selected mode, and paste accepts either syntax. The separate `/user/afh`
+page is removed. Its viewport-height layout and help links now belong to Aggregation.
+
+`AggregationTemplate` provides shared, grammar-recognized `[NAME]` parameters,
+preserving each occurrence's expression/member position through conversion and
+execution. It does not generate comment parameters or move predicates. Legacy
+AFH comments remain executable but require an explicit rewrite before conversion.
+JSON and complete source editing remain available. Stage options and
+expressions are edited directly in the selected stage; nested pipelines have independent
+stage containers. See the [user guide](../Rms.Risk.Mango/wwwroot/docs/visual-aggregation-editor.md)
+for limits, placeholders and mode-switch behavior.
 
 ## Installation
 

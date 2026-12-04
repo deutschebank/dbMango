@@ -1,0 +1,567 @@
+﻿@using Rms.Risk.Mango.Pivot.Core.Models
+@using Rms.Risk.Mango.Language
+@using Rms.Risk.Mango.Language.Ast
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+@*
+ *                                dbMango
+ *
+ * Copyright 2025 Deutsche Bank AG
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *@
+<div @ref="_element" class="ae-editor @(_fullscreen ? "ae-fullscreen" : "")" style="@Theme" data-ae-readonly="@ReadOnly.ToString().ToLowerInvariant()" @onkeydown="KeyDown">
+    <div class="ae-toolbar">
+        <strong>Visual aggregation</strong>
+        <button type="button" class="btn btn-secondary btn-sm" @onclick="() => SetSyntax(AggregationSyntax.Afh)" aria-pressed="@((_syntax == AggregationSyntax.Afh).ToString().ToLowerInvariant())">AFH</button>
+        <button type="button" class="btn btn-secondary btn-sm" @onclick="() => SetSyntax(AggregationSyntax.Json)" aria-pressed="@((_syntax == AggregationSyntax.Json).ToString().ToLowerInvariant())">JSON</button>
+        <button type="button" class="btn btn-secondary btn-sm" disabled="@(ReadOnly || !_session.CanUndo)" @onclick="Undo">Undo</button>
+        <button type="button" class="btn btn-secondary btn-sm" disabled="@(ReadOnly || !_session.CanRedo)" @onclick="Redo">Redo</button>
+        <button type="button" class="btn btn-secondary btn-sm" @onclick="() => _palette = !_palette">Stage library</button>
+        <button type="button" class="btn btn-secondary btn-sm" @onclick="ToggleAuto">@(_auto ? "Pause auto preview" : "Resume auto preview")</button>
+        <button type="button" class="btn btn-secondary btn-sm" @onclick="Refresh">Refresh expanded</button>
+        <button type="button" class="btn btn-secondary btn-sm" @onclick="Cancel">Cancel previews</button>
+        <label>Documents <input aria-label="Preview document limit" type="number" min="1" max="10" value="@_limit" @onchange="SetLimit" /></label>
+        <button type="button" class="btn btn-secondary btn-sm" @onclick="() => _fullscreen = !_fullscreen">@(_fullscreen ? "Exit fullscreen" : "Fullscreen")</button>
+    </div>
+    @if (_error != null) { <div role="alert" class="ae-alert">@_error</div> }
+    @if (_fieldError != null) { <div role="alert" class="ae-alert">@_fieldError</div> }
+    @if (ReadOnly) { <div role="status" class="ae-alert">Read-only: @(ReadOnlyReason ?? "Editing is disabled by the host.")</div> }
+    @if (Context?.UnavailableReason is { } reason) { <div role="status" class="ae-alert">@reason</div> }
+    @if (Context?.Preview == null) { <div role="status" class="ae-alert">Preview unavailable. This host has not provided a MongoDB preview connection.</div> }
+    <CascadingValue Value="this" IsFixed="true">
+        <div class="ae-layout">
+            @if (_palette)
+            {
+                <aside class="ae-palette">
+                    <h4>Stages</h4>
+                    <input class="form-control form-control-sm" aria-label="Search stage library" placeholder="Search stages" @bind="_search" @bind:event="oninput" />
+                    @foreach (var group in FilteredPalette)
+                    {
+                        <section class="ae-palette-group" aria-label="@group.Category">
+                            <h5>@group.Category</h5>
+                            @foreach (var entry in group.Entries)
+                            {
+                                <div class="ae-palette-item">
+                                    <span data-ae-palette="@entry.Key" class="ae-grip" title="Drag to insert">::</span>
+                                    <button type="button" class="btn btn-secondary btn-sm" disabled="@ReadOnly" @onclick="() => Add(entry.Key)">
+                                        <strong>@entry.Key</strong><code class="ae-json-name">@PaletteOperator(entry.Key)</code>
+                                    </button>
+                                </div>
+                            }
+                        </section>
+                    }
+                </aside>
+            }
+            <section class="ae-flow" aria-label="Aggregation pipeline">
+                <div class="ae-source"><strong>FROM</strong> @_session.Document.Collection</div>
+                <div class="ae-drop" data-ae-owner="" data-ae-branch="" data-ae-index="0">+ Insert stage</div>
+                @for (var i = 0; i < _session.Document.Stages.Count; i++)
+                {
+                    var index = i;
+                    <AggregationStage @key="_session.Document.Stages[index].Id" Stage="_session.Document.Stages[index]" Index="index" />
+                    <div class="ae-drop" data-ae-owner="" data-ae-branch="" data-ae-index="@(index + 1)">+ Insert stage</div>
+                }
+                <button type="button" class="btn btn-secondary" disabled="@ReadOnly" @onclick="() => Add(string.Empty)">+ Add stage</button>
+                <details class="ae-help">
+                    <summary>Generated source / template import (@_syntax)</summary>
+                    <p>Edits here replace the pipeline when explicitly applied, including disabled stages. Undo restores the previous document.</p>
+                    <textarea aria-label="Pipeline source" class="form-control ae-source-input" readonly="@ReadOnly" @bind="_import"></textarea>
+                    <button type="button" class="btn btn-secondary" @onclick="LoadSource">Load current source</button>
+                    <button type="button" class="btn btn-primary" disabled="@ReadOnly" @onclick="Import">Replace pipeline with source</button>
+                </details>
+                <p class="ae-muted">Only expanded outputs run automatically, after 600 ms. Results are independent examples, not one shared execution trace. Output limits do not bound database scans.</p>
+            </section>
+                <aside class="ae-reference" aria-label="Stage syntax and incoming fields">
+                    @if (Selected is { } selected)
+                    {
+                        var help = SyntaxHelp(selected);
+                        <h4>@Name(selected) syntax</h4>
+                        <p>@help.Description</p>
+                        <pre class="ae-syntax-example">@help.Example</pre>
+                        <p class="ae-muted">[NAME] parameters stay bare. Field suggestions below are optional; manual entry is supported.</p>
+                    }
+                    else { <p>Select a stage for syntax help.</p> }
+                    <h4>Fields entering selection</h4>
+                    <p class="ae-muted">Suggestions, not a guaranteed schema.</p>
+                    <button type="button" class="btn btn-secondary btn-sm" @onclick="Discover">Refresh fields</button>
+                    @foreach (var field in InputFields.Take(200))
+                    {
+                        <div class="ae-field" title="@($"{field.Type}; {field.Origin}")"><code>@field.Path</code><small>@field.Type</small></div>
+                    }
+                </aside>
+        </div>
+    </CascadingValue>
+</div>
+
+@code {
+    /// <summary>Unresolved editor document owned by the host.</summary>
+    [Parameter, EditorRequired] public AggregationEditorState Value { get; set; } = new();
+    /// <summary>Returns updated editor state without changing the host's storage syntax.</summary>
+    [Parameter] public EventCallback<AggregationEditorState> ValueChanged { get; set; }
+    /// <summary>Captured source callbacks and preview capabilities.</summary>
+    [Parameter] public AggregationEditorContext? Context { get; set; }
+    /// <summary>Disables authoring without hiding the pipeline or its preview disclosures.</summary>
+    [Parameter] public bool ReadOnly { get; set; }
+    /// <summary>Visible explanation of the host's read-only restriction.</summary>
+    [Parameter] public string? ReadOnlyReason { get; set; }
+    /// <summary>Pauses execution while a retained editor is hidden by its host.</summary>
+    [Parameter] public bool Active { get; set; } = true;
+    /// <summary>Whether the visual draft has edits which cannot be represented in the host syntax.</summary>
+    public bool HasUnexportedChanges { get; private set; }
+    /// <summary>The syntax selected for source editing and export.</summary>
+    public AggregationSyntax SelectedSyntax => _syntax;
+    private AggregationEditorSession _session = new(new());
+    private AggregationEditorState? _accepted;
+    private string? _contextIdentity;
+    private readonly AggregationPreviewScheduler _scheduler = new();
+    private readonly HashSet<string> _expanded = [];
+    private readonly Dictionary<string, PreviewEntry> _results = [];
+    private IReadOnlyList<AggregationField> _fields = [];
+    private string? _selected;
+    private string? _error;
+    private string? _fieldError;
+    private string _search = "", _import = "", _loadedImport = "";
+    private AggregationSyntax _syntax = AggregationSyntax.Afh;
+    private AggregationStageSource? _stageSource;
+    private int _limit = 3;
+    private bool _auto = true, _palette = true, _fullscreen, _disposed;
+    private ElementReference _element;
+    private IJSObjectReference? _module, _binding;
+    private DotNetObjectReference<AggregationEditor>? _reference;
+    private CancellationTokenSource _discovery = new();
+    private bool _discovered;
+    private static string Theme => $"--ae-bg:{Night.Background};--ae-panel:{Night.white};--ae-border:{Night.Border};--ae-text:{Night.light};--ae-accent:{Night.Link};--ae-selection:{Night.warning};--ae-muted:{Night.secondary}";
+    internal string Collection => _session.Document.Collection;
+    internal IEnumerable<KeyValuePair<string, string>> Destinations => AggregationDocument.All(_session.Document.Stages)
+        .SelectMany(owner => owner.Pipelines.Keys.Select(branch => new KeyValuePair<string, string>(owner.Id + "|" + branch, Name(owner) + " / " + branch)));
+    internal void RegisterSource(AggregationStageSource source) => _stageSource = source;
+    /// <summary>Applies the selected source draft before accepting or hiding the visual editor.</summary>
+    public Task<bool> ApplyStageSource() => _stageSource != null && _stageSource.Stage.Id == Selected?.Id
+        ? _stageSource.ApplyPending() : Task.FromResult(true);
+    /// <summary>Formats the current draft in the selected mode, preserving visual metadata and history.</summary>
+    public async Task FormatSource()
+    {
+        if (ReadOnly) throw new InvalidOperationException("This editor is read-only.");
+        if (!await ApplyStageSource()) throw new InvalidOperationException("Repair the selected stage source before formatting.");
+        var formatted = AggregationDocument.Format(_session.Document, _syntax);
+        _session.Edit(state => state.Stages = formatted.Stages);
+        LoadSource();
+        await Commit();
+        await InvokeAsync(StateHasChanged);
+    }
+    private sealed record PreviewEntry(string Fingerprint, string Status, AggregationPreviewResult? Result = null);
+    internal AggregationEditorStage? Selected => AggregationDocument.All(_session.Document.Stages).FirstOrDefault(s => s.Id == _selected);
+    private IReadOnlyList<AggregationField> InputFields
+    {
+        get
+        {
+            if (Selected == null) return _fields;
+            var list = AggregationEditorSession.FindList(_session.Document.Stages, Selected.Id)!;
+            var previous = list.TakeWhile(s => s.Id != Selected.Id).LastOrDefault(s => s.Enabled);
+            return previous != null && _results.TryGetValue(previous.Id, out var entry) && entry.Result != null
+                ? entry.Result.Fields : AggregationFields.Input(_session.Document, Selected.Id, _fields);
+        }
+    }
+    private static readonly Dictionary<string, string> Palette = CreatePalette();
+    private static Dictionary<string, string> CreatePalette()
+    {
+        var stages = new Dictionary<string, string>
+        {
+            ["WHERE"] = """{"$match":{}}""",
+            ["SORT"] = """{"$sort":{"_id":1}}""", ["LIMIT"] = """{"$limit":20}""",
+            ["SKIP"] = """{"$skip":0}""", ["SAMPLE"] = """{"$sample":{"size":20}}""",
+            ["PROJECT"] = """{"$project":{"field":1}}""",
+            ["ADD"] = """{"$addFields":{"newField":"$field"}}""",
+            ["SET"] = """{"$set":{"newField":"$field"}}""", ["UNSET"] = """{"$unset":"field"}""",
+            ["GROUP"] = """{"$group":{"_id":"$field","Total":{"$sum":"$amount"}}}""",
+            ["COUNT"] = """{"$count":"total"}""", ["COUNT BY"] = """{"$sortByCount":"$field"}""",
+            ["BUCKET"] = """{"$bucket":{"groupBy":"$amount","boundaries":[0,100,1000],"default":"other"}}""",
+            ["BUCKET AUTO"] = """{"$bucketAuto":{"groupBy":"$amount","buckets":5}}""",
+            ["REPLACE"] = """{"$replaceWith":{"field":"$field"}}""",
+            ["REPLACE ROOT"] = """{"$replaceRoot":{"newRoot":"$Data"}}""",
+            ["REDACT"] = """{"$redact":"$$DESCEND"}""",
+            ["WINDOW"] = """{"$setWindowFields":{"sortBy":{"_id":1},"output":{"Total":{"$sum":"$amount","window":{"documents":["unbounded","current"]}}}}}""",
+            ["DENSIFY"] = """{"$densify":{"field":"value","range":{"step":1,"bounds":"full"}}}""",
+            ["FILL"] = """{"$fill":{"output":{"amount":{"value":0}}}}""",
+            ["JOIN"] = """{"$lookup":{"from":"collection","as":"joined","pipeline":[]}}""",
+            ["GRAPH JOIN"] = """{"$graphLookup":{"from":"collection","as":"related","startWith":"$parentId","connectFromField":"parentId","connectToField":"_id","maxDepth":5}}""",
+            ["GEO NEAR"] = """{"$geoNear":{"near":{"type":"Point","coordinates":[0,0]},"distanceField":"distance","key":"location","spherical":true}}""",
+            ["UNWIND"] = """{"$unwind":{"path":"$items","preserveNullAndEmptyArrays":false}}""",
+            ["FACET"] = """{"$facet":{"items":[],"totals":[]}}""",
+            ["UNION"] = """{"$unionWith":{"coll":"collection","pipeline":[]}}""",
+            ["DOCUMENTS"] = """{"$documents":[{"field":"value"}]}""",
+            ["OUT"] = """{"$out":"output"}""",
+            ["MERGE"] = """{"$merge":{"into":"output","whenMatched":"merge","whenNotMatched":"insert"}}""",
+            ["DO / raw JSON"] = """{"$match":{}}"""
+        };
+        foreach (var (operation, keyword) in AstStageRawBody.Keywords)
+            stages.Add(keyword, new BsonDocument(operation, new BsonDocument()).ToJson());
+        return stages;
+    }
+    private static readonly (string Category, string[] Stages)[] PaletteGroups =
+    [
+        ("Filter & order", ["WHERE", "SORT", "LIMIT", "SKIP", "SAMPLE", "GEO NEAR"]),
+        ("Shape & calculate", ["PROJECT", "ADD", "SET", "UNSET", "GROUP", "COUNT", "COUNT BY", "BUCKET", "BUCKET AUTO", "REPLACE", "REPLACE ROOT", "REDACT", "WINDOW", "DENSIFY", "FILL"]),
+        ("Join & branch", ["JOIN", "GRAPH JOIN", "UNWIND", "FACET", "UNION"]),
+        ("Search & ranking", AstStageRawBody.Keywords.Values.Where(k => k.StartsWith("SEARCH", StringComparison.Ordinal) ||
+            k.StartsWith("VECTOR", StringComparison.Ordinal) || k.StartsWith("RANK", StringComparison.Ordinal) || k.StartsWith("SCORE", StringComparison.Ordinal)).ToArray()),
+        ("Sources & streams", ["DOCUMENTS", "CHANGE STREAM", "SPLIT LARGE EVENTS"]),
+        ("Diagnostics", AstStageRawBody.Keywords.Values.Where(k => k.StartsWith("INSPECT", StringComparison.Ordinal)).ToArray()),
+        ("Output", ["OUT", "MERGE"]),
+        ("Advanced", ["DO / raw JSON"])
+    ];
+    private IEnumerable<(string Category, KeyValuePair<string, string>[] Entries)> FilteredPalette => PaletteGroups
+        .Select(group => (group.Category, Entries: group.Stages
+            .Where(name => name.Contains(_search, StringComparison.OrdinalIgnoreCase) ||
+                group.Category.Contains(_search, StringComparison.OrdinalIgnoreCase) ||
+                PaletteOperator(name).Contains(_search, StringComparison.OrdinalIgnoreCase))
+            .Select(name => new KeyValuePair<string, string>(name, Palette[name])).ToArray()))
+        .Where(group => group.Entries.Length > 0);
+    private static string PaletteOperator(string name) => name == "DO / raw JSON" ? "raw JSON" : BsonDocument.Parse(Palette[name]).GetElement(0).Name;
+
+    protected override void OnParametersSet()
+    {
+        if (!ReferenceEquals(Value, _accepted))
+        {
+            _session = new(Value);
+            _accepted = Value;
+            _selected = Value.Stages.FirstOrDefault()?.Id;
+            _error = null;
+            HasUnexportedChanges = false;
+            _results.Clear();
+            LoadSource();
+            Queue();
+        }
+        if (_contextIdentity != Context?.Identity)
+        {
+            _contextIdentity = Context?.Identity;
+            _fields = [];
+            _fieldError = null;
+            _discovered = false;
+            _results.Clear();
+            _discovery.Cancel();
+            _discovery.Dispose();
+            _discovery = new();
+            Queue();
+        }
+        if (!Active) { Cancel(); _discovery.Cancel(); _discovered = false; }
+        else if (_discovery.IsCancellationRequested) { _discovery.Dispose(); _discovery = new(); Queue(); }
+    }
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try
+            {
+                _module = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/Rms.Risk.Mango.Pivot.UI/js/aggregationEditor.js");
+                _reference = DotNetObjectReference.Create(this);
+                _binding = await _module.InvokeAsync<IJSObjectReference>("attach", _element, _reference);
+            }
+            catch (JSException ex) { _error = "Drag/drop initialization failed: " + ex.Message; }
+        }
+        if (Active && !_discovered) { _discovered = true; await Discover(); }
+    }
+    internal async Task Select(string id)
+    {
+        if (_selected != id && !await ApplyStageSource()) return;
+        _selected = id;
+        await InvokeAsync(StateHasChanged);
+    }
+    internal bool IsSelected(string id) => _selected == id;
+    internal bool Expanded(string id) => _expanded.Contains(id);
+    internal string Status(string id) => _results.TryGetValue(id, out var r) ? r.Status : "Not run";
+    internal AggregationPreviewResult? Result(string id) => _results.GetValueOrDefault(id)?.Result;
+    internal string StageText(AggregationEditorStage stage) => StageText(stage, _syntax);
+    internal string Name(AggregationEditorStage stage) => Name(StageText(stage), _syntax);
+    internal string AfhName(AggregationEditorStage stage) => Name(StageText(stage, AggregationSyntax.Afh), AggregationSyntax.Afh);
+    internal string JsonName(AggregationEditorStage stage) => Name(StageText(stage, AggregationSyntax.Json), AggregationSyntax.Json);
+    private string StageText(AggregationEditorStage stage, AggregationSyntax syntax)
+    {
+        try { return AggregationDocument.Text(stage, syntax, Collection); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { return $"Original {stage.Syntax} (AFH/JSON conversion unavailable: {ex.Message})\n{stage.Text}"; }
+    }
+    internal static string Name(string source, AggregationSyntax syntax)
+    {
+        if (source.StartsWith("Original ", StringComparison.Ordinal)) return "Unconverted";
+        if (syntax == AggregationSyntax.Afh) return Palette.Keys.OrderByDescending(name => name.Length)
+            .FirstOrDefault(name => source.StartsWith(name, StringComparison.Ordinal) &&
+                (source.Length == name.Length || char.IsWhiteSpace(source[name.Length]))) ??
+                source.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "Stage";
+        var first = source.IndexOf('$');
+        if (first < 0) return "Template";
+        var end = source.IndexOfAny(['"', '\'', ':', ' ', '}'], first);
+        return end < 0 ? "Stage" : source[first..end];
+    }
+    private (string Description, string Example) SyntaxHelp(AggregationEditorStage stage)
+    {
+        var jsonSource = StageText(stage, AggregationSyntax.Json);
+        if (jsonSource.StartsWith("Original ", StringComparison.Ordinal))
+            return ("Syntax help is unavailable until the stage conversion error is resolved.", jsonSource);
+        var operation = BsonDocument.Parse(AggregationTemplate.Json(jsonSource).ParsingSource).GetElement(0).Name;
+        var (description, afh, json) = operation switch
+        {
+            "$match" => ("Keep matching documents. Combine predicates with AND / OR and parentheses.",
+                "WHERE amount > 0 AND [EXTRA_FILTER]", """{"$match":{"amount":{"$gt":0},"$and":[[EXTRA_FILTER]]}}"""),
+            "$project" => ("Choose fields or assign expressions to output names.",
+                "PROJECT Desk, objectToArray(Data) AS Items, [KEYS]", """{"$project":{"Desk":1,"Items":{"$objectToArray":"$Data"},[KEYS]}}"""),
+            "$group" => ("Group by keys and calculate accumulated values.",
+                "GROUP BY Desk LET sum(amount) AS Total", """{"$group":{"_id":"$Desk","Total":{"$sum":"$amount"}}}"""),
+            "$set" => ("Add or replace fields without removing other fields.",
+                "SET amount * 2 AS Doubled", """{"$set":{"Doubled":{"$multiply":["$amount",2]}}}"""),
+            "$addFields" => ("Add or replace fields without removing other fields.",
+                "ADD amount * 2 AS Doubled", """{"$addFields":{"Doubled":{"$multiply":["$amount",2]}}}"""),
+            "$unset" => ("Remove named fields.",
+                "UNSET temporary", """{"$unset":"temporary"}"""),
+            "$replaceWith" => ("Replace the current document with an object expression.",
+                "REPLACE WITH Data", """{"$replaceWith":"$Data"}"""),
+            "$sort" => ("Order by fields. DESC reverses the order.",
+                "SORT BY Desk, Total DESC", """{"$sort":{"Desk":1,"Total":-1}}"""),
+            "$limit" => ("Keep at most this many documents.",
+                "LIMIT 20", """{"$limit":20}"""),
+            "$skip" => ("Skip this many documents.",
+                "SKIP 10", """{"$skip":10}"""),
+            "$count" => ("Return the document count in the named field.",
+                "COUNT AS Total", """{"$count":"Total"}"""),
+            "$unwind" => ("Emit one document for each array item. INDEX retains its position.",
+                "UNWIND Items INDEX Position", """{"$unwind":{"path":"$Items","includeArrayIndex":"Position"}}"""),
+            "$lookup" => ("Join a collection; edit nested pipelines in their stage containers.",
+                """JOIN "other" AS Joined ON Key == _id""", """{"$lookup":{"from":"other","localField":"Key","foreignField":"_id","as":"Joined"}}"""),
+            "$facet" => ("Run named branches on the same input documents.",
+                "FACET Items PIPELINE { LIMIT 3 }, Totals PIPELINE { COUNT AS Total }", """{"$facet":{"Items":[{"$limit":3}],"Totals":[{"$count":"Total"}]}}"""),
+            "$unionWith" => ("Append another collection's pipeline results.",
+                """UNION WITH "other" PIPELINE { LIMIT 3 }""", """{"$unionWith":{"coll":"other","pipeline":[{"$limit":3}]}}"""),
+            _ => AdditionalSyntaxHelp(stage)
+        };
+        return (description, _syntax == AggregationSyntax.Afh ? afh : json);
+    }
+    private (string Description, string Afh, string Json) AdditionalSyntaxHelp(AggregationEditorStage stage)
+    {
+        var afh = StageText(stage, AggregationSyntax.Afh);
+        var keyword = Name(afh, AggregationSyntax.Afh);
+        var metadata = Rms.Risk.Mango.Language.AfhEditorAnalysis.AfhStageCatalog.GetStage(keyword.Split(' ')[0]);
+        var description = metadata?.Description ?? "Edit the complete MongoDB stage object for advanced options.";
+        if (keyword is "OUT" or "MERGE") description += " Writes are not run by stage previews.";
+        if (keyword is "CHANGE STREAM" or "SPLIT LARGE EVENTS") description += "Streaming stages are not run by stage previews.";
+        if (keyword == "DOCUMENTS") description += " Requires collectionless input or an eligible nested pipeline.";
+        if (keyword.StartsWith("INSPECT", StringComparison.Ordinal)) description += " Must be first; some diagnostics require a top-level admin database source.";
+        return (description, afh, StageText(stage, AggregationSyntax.Json));
+    }
+    internal async Task Expand(string id)
+    {
+        if (!_expanded.Add(id)) _expanded.Remove(id);
+        await Commit(false);
+    }
+    internal Task Toggle(string id) => Edit(s => { var stage = AggregationDocument.All(s.Stages).Single(x => x.Id == id); stage.Enabled = !stage.Enabled; });
+    internal Task Delete(string id) => Edit(s => { var list = AggregationEditorSession.FindList(s.Stages, id)!; list.RemoveAll(x => x.Id == id); });
+    internal async Task Duplicate(string id)
+    {
+        if (!await ApplyStageSource()) return;
+        await Edit(s =>
+        {
+            var list = AggregationEditorSession.FindList(s.Stages, id)!;
+            var copy = list.Single(x => x.Id == id).Clone();
+            foreach (var child in AggregationDocument.All([copy])) child.Id = Guid.NewGuid().ToString("N");
+            list.Insert(list.FindIndex(x => x.Id == id) + 1, copy);
+        });
+    }
+    internal async Task MoveRelative(string id, int direction)
+    {
+        if (ReadOnly) return;
+        if (!await ApplyStageSource()) return;
+        try
+        {
+            var list = AggregationEditorSession.FindList(_session.Document.Stages, id)!;
+            var index = list.FindIndex(x => x.Id == id);
+            var owner = AggregationDocument.All(_session.Document.Stages).FirstOrDefault(s => s.Pipelines.Values.Contains(list));
+            var branch = owner?.Pipelines.First(x => ReferenceEquals(x.Value, list)).Key ?? "";
+            _session.Move(id, owner?.Id ?? "", branch, direction < 0 ? index - 1 : index + 2);
+            await Commit();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+    /// <summary>Receives a coarse pointer drop; document mutation stays in C#.</summary>
+    [JSInvokable]
+    public async Task Drop(string id, string palette, string owner, string branch, int index)
+    {
+        if (ReadOnly) { _error = ReadOnlyReason ?? "This editor is read-only."; await InvokeAsync(StateHasChanged); return; }
+        if (!await ApplyStageSource()) return;
+        try
+        {
+            if (palette.Length > 0) _session.Insert(AggregationDocument.Create(Palette[palette], AggregationSyntax.Json), owner, branch, index);
+            else _session.Move(id, owner, branch, index);
+            await Commit();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        await InvokeAsync(StateHasChanged);
+    }
+    private Task Add(string name) => Drop("", Palette.ContainsKey(name) ? name : "WHERE", "", "", _session.Document.Stages.Count);
+    internal Task Replace(AggregationEditorStage replacement) => Edit(s =>
+    {
+        var list = AggregationEditorSession.FindList(s.Stages, replacement.Id)!;
+        list[list.FindIndex(x => x.Id == replacement.Id)] = replacement;
+    });
+    private async Task Edit(Action<AggregationEditorState> action)
+    {
+        if (ReadOnly) return;
+        try { _session.Edit(action); await Commit(); }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+    private async Task Commit(bool changed = true)
+    {
+        if (changed)
+        {
+            _error = null;
+            try
+            {
+                AggregationDocument.Export(_session.Document, Value.Syntax, true);
+                HasUnexportedChanges = false;
+                _accepted = _session.Document;
+                await ValueChanged.InvokeAsync(_session.Document);
+                if (_import == _loadedImport) LoadSource();
+            }
+            catch (Exception ex) { HasUnexportedChanges = true; _error = "Changes remain in the visual draft, but cannot be exported: " + ex.Message; }
+        }
+        Queue();
+    }
+    private async Task Undo() { if (ReadOnly) return; _session.Undo(); await Commit(); }
+    private async Task Redo() { if (ReadOnly) return; _session.Redo(); await Commit(); }
+    internal async Task MoveTo(string destination)
+    {
+        if (_selected == null || !await ApplyStageSource()) return;
+        var parts = destination.Split('|', 2);
+        await Drop(_selected, "", parts[0], parts.Length > 1 ? parts[1] : "", int.MaxValue);
+    }
+    private void LoadSource()
+    {
+        try { _import = _loadedImport = AggregationDocument.Export(_session.Document, _syntax); }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+    private async Task SetSyntax(AggregationSyntax syntax)
+    {
+        if (_syntax == syntax) return;
+        try
+        {
+            if (_stageSource != null && _stageSource.Stage.Id == Selected?.Id) await _stageSource.CaptureText();
+            var baseline = AggregationDocument.Export(_session.Document, syntax);
+            var source = _import == _loadedImport ? baseline : AggregationDocument.Export(
+                AggregationDocument.Read(_import, _syntax, _session.Document.Collection), syntax);
+            if (_stageSource != null && _stageSource.Stage.Id == Selected?.Id && !_stageSource.TrySetSyntax(syntax))
+                throw new InvalidOperationException("Repair or apply the selected stage source before switching syntax.");
+            _syntax = syntax; _import = source; _loadedImport = baseline; _error = null;
+        }
+        catch (Exception ex) { _error = "Cannot switch syntax: " + ex.Message; }
+    }
+    private async Task Import()
+    {
+        if (ReadOnly) return;
+        try
+        {
+            var imported = AggregationDocument.Read(_import, _syntax, _session.Document.Collection);
+            _session.Edit(s => { s.Collection = imported.Collection; s.Stages = imported.Stages; });
+            _loadedImport = _import;
+            await Commit();
+        }
+        catch (Exception ex) { _error = "Out of sync: " + ex.Message; _scheduler.Cancel(); }
+    }
+    private async Task SetLimit(ChangeEventArgs e)
+    {
+        if (!int.TryParse(e.Value?.ToString(), out var value) || value is < 1 or > 10) { _error = "Preview document count must be between 1 and 10."; return; }
+        _limit = value; _results.Clear(); await Commit(false);
+    }
+    private void ToggleAuto() { _auto = !_auto; if (_auto) Queue(); else Cancel(); }
+    private void Cancel() { _scheduler.Cancel(); foreach (var id in _results.Keys.ToArray()) if (_results[id].Status is "Running" or "Queued") _results[id] = _results[id] with { Status = "Cancelled" }; }
+    private void Refresh() { _results.Clear(); Queue(true); }
+    private void Queue(bool force = false)
+    {
+        Cancel();
+        if (_disposed || !Active) return;
+        foreach (var id in _results.Keys.ToArray())
+        {
+            if (!_expanded.Contains(id)) { _results.Remove(id); continue; }
+            try
+            {
+                if (_results[id].Fingerprint != Fingerprint(AggregationDocument.Prefix(_session.Document, id)))
+                    _results[id] = _results[id] with { Status = "Stale", Result = null };
+            }
+            catch (ArgumentException) { _results.Remove(id); }
+        }
+        if ((!_auto && !force) || Context?.Preview == null || _error != null) return;
+        var context = Context;
+        var snapshot = _session.Document.Clone();
+        var revision = _session.Revision;
+        var count = _limit;
+        var jobs = AggregationDocument.All(snapshot.Stages).Where(s => s.Enabled && _expanded.Contains(s.Id))
+            .Select(s => (s.Id, Prefix: AggregationDocument.Prefix(snapshot, s.Id))).ToArray();
+        _ = _scheduler.Schedule(async token =>
+        {
+            foreach (var job in jobs)
+            {
+                token.ThrowIfCancellationRequested();
+                var fingerprint = Fingerprint(job.Prefix);
+                if (_results.TryGetValue(job.Id, out var cached) && cached.Fingerprint == fingerprint && cached.Status is "Ready" or "Empty") continue;
+                _results[job.Id] = new(fingerprint, "Running");
+                await InvokeAsync(StateHasChanged);
+                try
+                {
+                    var result = await context.Preview(job.Prefix, job.Id, count, token);
+                    token.ThrowIfCancellationRequested();
+                    if (_disposed || revision != _session.Revision || context.Identity != Context?.Identity) continue;
+                    while (_results.Count > 16) _results.Remove(_results.Keys.First(k => k != job.Id));
+                    _results[job.Id] = new(fingerprint, result.Documents.Count == 0 ? "Empty" : "Ready", result);
+                }
+                catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+                catch (Exception ex)
+                {
+                    if (!token.IsCancellationRequested && revision == _session.Revision && context.Identity == Context?.Identity)
+                        _results[job.Id] = new(fingerprint, "Failed: " + ex.Message);
+                }
+                if (!_disposed) await InvokeAsync(StateHasChanged);
+            }
+        }, force);
+    }
+    private string Fingerprint(AggregationEditorState state) => System.Text.Json.JsonSerializer.Serialize(state) + "|" + Context?.Identity + "|" + _limit;
+    private async Task Discover()
+    {
+        var context = Context;
+        if (!Active || context?.DiscoverFields == null) return;
+        var token = _discovery.Token;
+        _fieldError = null;
+        try
+        {
+            var fields = await context.DiscoverFields(token);
+            if (!_disposed && !token.IsCancellationRequested && context.Identity == Context?.Identity) _fields = fields;
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception ex) { if (!token.IsCancellationRequested && context.Identity == Context?.Identity) _fieldError = "Field discovery failed: " + ex.Message; }
+        if (!_disposed) await InvokeAsync(StateHasChanged);
+    }
+    private void KeyDown(KeyboardEventArgs e) { if (e.Key == "Escape") _fullscreen = false; }
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        _discovery.Cancel();
+        await _scheduler.DisposeAsync();
+        _discovery.Dispose();
+        if (_binding != null)
+        {
+            try { await _binding.InvokeVoidAsync("dispose"); await _binding.DisposeAsync(); }
+            catch (JSDisconnectedException) { }
+        }
+        _reference?.Dispose();
+        if (_module != null) await _module.DisposeAsync();
+    }
+}

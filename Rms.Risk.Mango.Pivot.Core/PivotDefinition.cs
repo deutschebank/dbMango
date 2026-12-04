@@ -80,6 +80,7 @@ public class PivotDefinition : ICloneable, IComparable<PivotDefinition>, ICompar
         o.KeyFields  = (string[])KeyFields.Clone();
         o.DataFields = (string[])DataFields.Clone();
         o.GroupingFields = [..GroupingFields];
+        o.CustomQueryEditorState = CustomQueryEditorState?.Clone();
         o.Drilldown = Drilldown
                         .Select( 
                              x => new DrilldownDef
@@ -113,7 +114,7 @@ public class PivotDefinition : ICloneable, IComparable<PivotDefinition>, ICompar
         {
             0 => "",
             1 => filters[0],
-            _ => $"{{ \"$and\" : [ {string.Join(" ", filters)} ] }}"
+            _ => $"{{ \"$and\" : [ {string.Join(", ", filters)} ] }}"
         };
     }
 
@@ -148,17 +149,30 @@ public class PivotDefinition : ICloneable, IComparable<PivotDefinition>, ICompar
     }
 
     private string CustomQueryToJson( FilterExpressionTree.ExpressionGroup? extraFilter, Dictionary<string, Type> fieldTypes )
+        => ResolveJsonQueryTemplate(CustomQuery, extraFilter, fieldTypes);
+
+    /// <summary>Expands Pivot parameters in a JSON query or stage fragment without changing the saved query.</summary>
+    public string ResolveJsonQueryTemplate(string query, FilterExpressionTree.ExpressionGroup? extraFilter, Dictionary<string, Type> fieldTypes)
     {
-        var keys             = string.Join( ",", KeyFields.Select( x => $"\"{x.Replace( ".", " " )}\" : \"${x}\"" ) );
-        var preserveKeys     = string.Join( ",", KeyFields.Select( x => $"\"{x.Replace( ".", " " )}\" : 1" ) );
-        var keysFromIdToRoot = string.Join( ",", KeyFields.Select( x => $"\"{x.Replace( ".", " " )}\" : \"$_id.{x}\"" ) );
-        var json = CustomQuery
-                  .Replace( "[KEYS]",                 keys )
-                  .Replace( "[KEYS_PRESERVE]",        preserveKeys )
-                  .Replace( "[KEYS_FROM_ID_TO_ROOT]", keysFromIdToRoot )
-                  .Replace( "[EXTRA_FILTER]",         GetFilterExpression(extraFilter, fieldTypes))
-            ;
-        return json;
+        return Rms.Risk.Mango.Language.AggregationTemplate.ResolveJsonSource(query, (token, member) =>
+        {
+            var value = token switch
+            {
+                "[KEYS]" => new BsonDocument(KeyFields.Select(x => new BsonElement(x.Replace(".", " "), "$" + x))),
+                "[KEYS_PRESERVE]" => new BsonDocument(KeyFields.Select(x => new BsonElement(x.Replace(".", " "), 1))),
+                "[KEYS_FROM_ID_TO_ROOT]" => new BsonDocument(KeyFields.Select(x => new BsonElement(x.Replace(".", " "), "$_id." + x))),
+                "[EXTRA_FILTER]" => Filter(),
+                _ => throw new InvalidOperationException($"Unsupported Pivot parameter: {token}")
+            };
+            var json = value.ToJson();
+            return member ? json[1..^1].Trim() : json;
+        });
+
+        BsonDocument Filter()
+        {
+            var filter = GetFilterExpression(extraFilter, fieldTypes);
+            return string.IsNullOrWhiteSpace(filter) ? new() : BsonDocument.Parse(filter);
+        }
     }
 
     private string SimpleAggregationToJson(FilterExpressionTree.ExpressionGroup? extraFilter, Dictionary<string, Type> fieldTypes, Func<string, string>? getAggregationOperator )
@@ -265,6 +279,11 @@ public class PivotDefinition : ICloneable, IComparable<PivotDefinition>, ICompar
     // custom query
     /// <summary>Gets or sets the custom query text.</summary>
     public string CustomQuery { get; set; } = "";
+
+    /// <summary>Optional unresolved visual editor metadata, including disabled stages.</summary>
+    [BsonIgnoreIfNull]
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public AggregationEditorState? CustomQueryEditorState { get; set; }
 
     /// <summary>Defines a drilldown condition and optional target pivot.</summary>
     [BsonIgnoreExtraElements]

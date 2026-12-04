@@ -1,5 +1,6 @@
 ﻿@using System.Threading
 @using Rms.Risk.Mango.Pivot.Core.Models
+@using Rms.Risk.Mango.Pivot.UI.AggregationEditor
 
 @inject IJSRuntime    _jsRuntime
 
@@ -77,6 +78,11 @@
         <div class="@_rowClass @CustomClass">
             <div class="form-group w-100 mr-3">
                 <label for="CustomQuery">Custom query</label>
+                <button type="button" class="btn btn-secondary btn-sm ml-2" disabled="@(!CanOpenVisual)" title="@VisualReason" @onclick="OpenVisualEditor">Visual Editor</button>
+                @if (VisualReason != null)
+                {
+                    <small class="d-block">@VisualReason</small>
+                }
                 <div class="input-group mr-sm-2">
                     <textarea class="w-100 form-control code-editor" @bind="PivotDef.CustomQuery" id="CustomQuery" rows="30"></textarea>
                 </div>
@@ -115,6 +121,50 @@
     [Parameter] public FilterExpressionTree.ExpressionGroup? ExtraFilter { get; set; }
 
     [Parameter] public Func<string /*collectionName*/, PivotDefinition /*def*/, FilterExpressionTree.ExpressionGroup? /*extraFilter*/, CancellationToken /*token = default*/, Task<string>>? GetQueryText { get; set; }
+
+    /// <summary>Optional host factory for authorized visual preview and field callbacks.</summary>
+    [Parameter] public Func<string, PivotDefinition, FilterExpressionTree.ExpressionGroup?, AggregationEditorContext>? CreateAggregationEditorContext { get; set; }
+    private string? VisualReason => Collection?.StartsWith("BFG:", StringComparison.OrdinalIgnoreCase) == true
+        ? "MongoDB visual editing is unavailable for this provider." : null;
+    private bool CanOpenVisual => Pivot != null && !string.IsNullOrWhiteSpace(Collection) && VisualReason == null;
+
+    private async Task OpenVisualEditor()
+    {
+        if (!CanOpenVisual || Pivot == null || Collection == null) return;
+        var original = Pivot;
+        var collection = Collection;
+        var draft = original.Clone();
+        var originalQuery = original.CustomQuery;
+        var filter = (FilterExpressionTree.ExpressionGroup?)ExtraFilter?.Clone();
+        var context = CreateAggregationEditorContext?.Invoke(collection, draft, filter);
+        var unprefixed = collection.StartsWith("Forge:", StringComparison.OrdinalIgnoreCase) ? collection["Forge:".Length..].Trim() : collection;
+        var parameters = new ModalParameters
+        {
+            { nameof(AggregationEditorDialog.Text), draft.CustomQuery },
+            { nameof(AggregationEditorDialog.Syntax), draft.PivotType == PivotTypeEnum.AggregationForHumans ? AggregationSyntax.Afh : AggregationSyntax.Json },
+            { nameof(AggregationEditorDialog.Collection), unprefixed },
+            { nameof(AggregationEditorDialog.State), draft.CustomQueryEditorState },
+            { nameof(AggregationEditorDialog.Context), context }
+        };
+        var form = Modal.Show<AggregationEditorDialog>("Visual aggregation editor", parameters,
+            new ModalOptions { HideCloseButton = true, DisableBackgroundCancel = true });
+        var result = await form.Result;
+        if (!result.Cancelled && result.Data is AggregationEditorState state)
+        {
+            var currentIdentity = CreateAggregationEditorContext?.Invoke(collection, original, ExtraFilter).Identity;
+            if (!ReferenceEquals(Pivot, original) || Collection != collection || original.CustomQuery != originalQuery ||
+                original.PivotType != draft.PivotType || currentIdentity != context?.Identity)
+            {
+                await ModalDialogUtils.ShowExceptionDialog(Modal, "Selection changed",
+                    new InvalidOperationException("The selected Pivot or collection changed. The visual draft was not applied."));
+                return;
+            }
+            original.CustomQuery = state.ExportedText;
+            original.PivotType = state.Syntax == AggregationSyntax.Afh ? PivotTypeEnum.AggregationForHumans : PivotTypeEnum.CustomQuery;
+            original.CustomQueryEditorState = state.Clone();
+            await InvokeAsync(StateHasChanged);
+        }
+    }
 
     private string SimpleClass => PivotDef?.PivotType == PivotTypeEnum.SimpleAggregation ? "" : "d-none";
     private string CustomClass => PivotDef?.PivotType is PivotTypeEnum.CustomQuery or PivotTypeEnum.AggregationForHumans ? "" : "d-none";

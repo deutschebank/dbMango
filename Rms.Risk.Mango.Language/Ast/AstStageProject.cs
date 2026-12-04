@@ -108,6 +108,7 @@ public class AstStageProject : AstStage
             {
                 if ( field is AstLetExpression let)
                     AddFields(let, idFields);
+                else field.AddToJson(idFields);
             }
 
             fields.Add("_id", idFields);
@@ -117,6 +118,7 @@ public class AstStageProject : AstStage
         {
             if ( field is AstLetExpression let)
                 AddFields(let, fields);
+            else field.AddToJson(fields);
         }
 
         var stage = new JsonObject([ new("$project", fields)]);

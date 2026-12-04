@@ -414,7 +414,6 @@ function initCodeMirrorExtensions() {
     codeMirrorExtensionsInitialized = true;
 }
 
-let timeout = null;
 DashboardUtils.LoadCodeEditor = function (elementid, mode, refElement, dontNetObjRef, methodName, isReadOnly) {
     
     if (isReadOnly === undefined) {
@@ -424,8 +423,7 @@ DashboardUtils.LoadCodeEditor = function (elementid, mode, refElement, dontNetOb
     initCodeMirrorExtensions();
 
     if (typeof CodeMirror === "undefined" || typeof CodeMirror.fromTextArea !== "function") {
-        console.error("CodeMirror is not available. Ensure CodeMirror scripts are loaded before utils.js.");
-        return;
+        throw new Error("CodeMirror is not available. Ensure CodeMirror scripts are loaded before utils.js.");
     }
 
     //console.log("CodeMirror init for mode: ", mode);
@@ -471,27 +469,30 @@ DashboardUtils.LoadCodeEditor = function (elementid, mode, refElement, dontNetOb
     if (dontNetObjRef) {
         codemirrorEditor.on("change",
             function (editor) {
-                clearTimeout(timeout);
-                timeout = setTimeout(function () {
+                clearTimeout(refElement.codeMirrorChangeTimer);
+                refElement.codeMirrorChangeTimer = setTimeout(function () {
+                    if (refElement.codeMirrorLink !== editor) return;
                     var val = editor.getValue();
                     dontNetObjRef.invokeMethodAsync(methodName, val);
 //                    console.log('Input Value');
                 }, 1000);
 
                 // For AFH mode, also update analysis cache
-                if (mode === "text/x-afh") {
+                if (editor.getOption("mode") === "text/x-afh") {
                     updateAfhAnalysisCache(editor);
                 }
             });
 
         // Initial analysis fetch for AFH mode
         if (mode === "text/x-afh") {
-            setTimeout(() => {
-                fetchAfhAnalysis(codemirrorEditor);
+            refElement.codeMirrorAnalysisTimer = setTimeout(() => {
+                if (refElement.codeMirrorLink === codemirrorEditor && codemirrorEditor.getOption("mode") === "text/x-afh")
+                    fetchAfhAnalysis(codemirrorEditor);
             }, 500);
 
             // Trigger autocomplete while typing so AFH hint provider is invoked continuously
             codemirrorEditor.on("inputRead", function (cm, changeObj) {
+                if (cm.getOption("mode") !== "text/x-afh") return;
                 if (!changeObj || !changeObj.text || changeObj.text.length === 0) {
                     return;
                 }
