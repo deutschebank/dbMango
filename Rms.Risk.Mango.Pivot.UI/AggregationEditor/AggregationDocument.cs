@@ -160,6 +160,8 @@ public static class AggregationDocument
 
     private static string TemplateAfh(AggregationTemplate template, BsonDocument document, string collection)
     {
+        if (template.RequiresRawStage(System.Text.Json.Nodes.JsonNode.Parse(document.ToJson(_json))!.AsObject()))
+            return template.RestoreAfh("DO " + document.ToJson(_json));
         if (document.GetValue("$match", BsonNull.Value) is BsonDocument predicate)
             return template.MatchText(System.Text.Json.Nodes.JsonNode.Parse(predicate.ToJson(_json))!.AsObject());
         return template.RestoreAfh(Text(Create(document.ToJson(_json), AggregationSyntax.Json), AggregationSyntax.Afh, collection));

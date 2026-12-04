@@ -42,7 +42,7 @@ public enum PivotTypeEnum
 
 /// <summary>Query, display and drilldown settings for a pivot.</summary>
 [BsonIgnoreExtraElements]
-public class PivotDefinition : ICloneable, IComparable<PivotDefinition>, IComparable
+public partial class PivotDefinition : ICloneable, IComparable<PivotDefinition>, IComparable
 {
     /// <summary>Group used for user-owned pivots.</summary>
     public const string UserPivotsGroup       = "User pivots";
@@ -139,13 +139,6 @@ public class PivotDefinition : ICloneable, IComparable<PivotDefinition>, ICompar
             case PivotTypeEnum.AggregationForHumans:
                 return AggregationForHumansToJson( extraFilter, fieldTypes );
         }
-    }
-
-    private string AggregationForHumansToJson(FilterExpressionTree.ExpressionGroup? extraFilter, Dictionary<string, Type>? fieldTypes = null)
-    {
-        // It is actually implemented!
-        // See AfhHelpers.ConvertToJson for details
-        throw new NotSupportedException();
     }
 
     private string CustomQueryToJson( FilterExpressionTree.ExpressionGroup? extraFilter, Dictionary<string, Type> fieldTypes )

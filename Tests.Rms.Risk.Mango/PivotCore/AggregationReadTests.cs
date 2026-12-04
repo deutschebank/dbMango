@@ -19,6 +19,7 @@
 using MongoDB.Bson;
 using MongoDB.Driver;
 using Moq;
+using Rms.Risk.Mango.Pivot.Core;
 using Rms.Risk.Mango.Pivot.Core.Models;
 using Rms.Risk.Mango.Pivot.Core.MongoDb;
 
@@ -27,6 +28,20 @@ namespace Tests.Rms.Risk.Mango.PivotCore;
 [TestFixture]
 internal class AggregationReadTests
 {
+    [Test]
+    public void InvalidAfhQueryReportsTheGenerationErrorInsteadOfReturningEmptyJson()
+    {
+        var source = new MongoDbDataSource(
+            new MongoDbConfigRecord { MongoDbUrl = "mongodb://localhost", MongoDbDatabase = "test" }, new(), null);
+        var pivot = new PivotDefinition
+        {
+            PivotType = PivotTypeEnum.AggregationForHumans,
+            CustomQuery = """FROM "trades" PIPELINE { WHERE [UNKNOWN] }"""
+        };
+        Assert.That(async () => await source.GetQueryTextAsync("trades", pivot, null),
+            Throws.InvalidOperationException.With.Message.Contains("Unsupported Pivot parameter: [UNKNOWN]"));
+    }
+
     [Test]
     public async Task PreviewStopsWithinBatchAndDisposesCursorWithServerTimeout()
     {

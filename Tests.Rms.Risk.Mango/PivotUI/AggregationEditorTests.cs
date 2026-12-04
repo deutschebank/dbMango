@@ -34,6 +34,7 @@ using Rms.Risk.Mango.Language.AfhEditorAnalysis;
 using Rms.Risk.Mango.Language.Ast;
 using Rms.Risk.Mango.Pivot.Core;
 using Rms.Risk.Mango.Pivot.Core.Models;
+using Rms.Risk.Mango.Pivot.Core.MongoDb;
 using Rms.Risk.Mango.Pivot.UI.AggregationEditor;
 using Rms.Risk.Mango.Pivot.UI.Controls;
 using Rms.Risk.Mango.Pivot.UI.Forms;
@@ -1521,14 +1522,20 @@ internal class AggregationEditorTests
         });
     }
 
-    [TestCase("apply", AggregationSyntax.Json)]
-    [TestCase("apply", AggregationSyntax.Afh)]
-    [TestCase("cancel", AggregationSyntax.Afh)]
-    [TestCase("stale", AggregationSyntax.Afh)]
-    public async Task PivotAppliesOnlyConfirmedDraftsToTheUnchangedSelection(string action, AggregationSyntax syntax)
+    [TestCase("apply", AggregationSyntax.Json, AggregationSyntax.Json)]
+    [TestCase("apply", AggregationSyntax.Afh, AggregationSyntax.Json)]
+    [TestCase("apply", AggregationSyntax.Json, AggregationSyntax.Afh)]
+    [TestCase("apply", AggregationSyntax.Afh, AggregationSyntax.Afh)]
+    [TestCase("no-edit", AggregationSyntax.Afh, AggregationSyntax.Json)]
+    [TestCase("cancel", AggregationSyntax.Afh, AggregationSyntax.Json)]
+    [TestCase("stale", AggregationSyntax.Afh, AggregationSyntax.Json)]
+    public async Task PivotAppliesOnlyConfirmedDraftsToTheUnchangedSelection(string action, AggregationSyntax syntax, AggregationSyntax initial)
     {
-        var original = AggregationDocument.Read("""[{"$limit":3}]""", AggregationSyntax.Json, "trades");
-        var pivot = new PivotDefinition { PivotType = PivotTypeEnum.CustomQuery, CustomQuery = original.ExportedText, CustomQueryEditorState = original };
+        var original = AggregationDocument.Read(action == "no-edit" ? VegaPivotTemplate : """[{"$limit":3}]""", AggregationSyntax.Json, "trades");
+        AggregationDocument.Export(original, initial, true);
+        var originalText = original.ExportedText;
+        var originalType = initial == AggregationSyntax.Afh ? PivotTypeEnum.AggregationForHumans : PivotTypeEnum.CustomQuery;
+        var pivot = new PivotDefinition { PivotType = originalType, CustomQuery = original.ExportedText, CustomQueryEditorState = original };
         var pending = new TaskCompletionSource<ModalResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         var reference = new Mock<IModalReference>();
         reference.SetupGet(r => r.Result).Returns(pending.Task);
@@ -1555,15 +1562,143 @@ internal class AggregationEditorTests
         });
         Assert.That(parameters!.Get<AggregationEditorState>("State"), Is.Not.SameAs(original));
         var edited = AggregationDocument.Read("""[{"$limit":2}]""", AggregationSyntax.Json, "trades");
-        AggregationDocument.Export(edited, syntax, true);
+        if (action == "no-edit")
+        {
+            await renderer.Dispatcher.InvokeAsync(async () =>
+            {
+                await renderer.RenderComponentAsync<AggregationEditorDialog>(ParameterView.FromDictionary(new Dictionary<string, object?>
+                {
+                    ["Text"] = pivot.CustomQuery, ["Syntax"] = initial, ["Collection"] = "trades", ["State"] = original
+                }));
+                var dialog = activator.Components.OfType<AggregationEditorDialog>().Single();
+                edited = (AggregationEditorState)typeof(AggregationEditorDialog)
+                    .GetMethod("PrepareResult", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(dialog, null)!;
+            });
+            Assert.That(edited.Syntax, Is.EqualTo(AggregationSyntax.Afh));
+        }
+        else AggregationDocument.Export(edited, syntax, true);
+        var expectedText = edited.ExportedText;
         if (action == "stale") pivot.CustomQuery = "newer-text";
         pending.SetResult(action == "cancel" ? ModalResult.Cancel() : ModalResult.Ok(edited));
         await opening!;
-        Assert.That(pivot.CustomQuery, Is.EqualTo(action == "apply" ? edited.ExportedText : action == "stale" ? "newer-text" : original.ExportedText));
-        Assert.That(pivot.CustomQueryEditorState, action == "apply" ? Is.Not.SameAs(original) : Is.SameAs(original));
-        Assert.That(pivot.PivotType, Is.EqualTo(action == "apply" && syntax == AggregationSyntax.Afh
-            ? PivotTypeEnum.AggregationForHumans : PivotTypeEnum.CustomQuery));
+        var applied = action is "apply" or "no-edit";
+        Assert.That(pivot.CustomQuery, Is.EqualTo(applied ? expectedText : action == "stale" ? "newer-text" : original.ExportedText));
+        Assert.That(pivot.CustomQueryEditorState, applied ? Is.Not.SameAs(original) : Is.SameAs(original));
+        Assert.That(pivot.PivotType, Is.EqualTo(applied
+            ? syntax == AggregationSyntax.Afh ? PivotTypeEnum.AggregationForHumans : PivotTypeEnum.CustomQuery
+            : originalType));
+        if (applied)
+        {
+            Assert.That(pivot.CustomQueryEditorState!.Syntax, Is.EqualTo(syntax));
+            Assert.That(pivot.CustomQueryEditorState.ExportedText, Is.EqualTo(pivot.CustomQuery));
+        }
+        if (action == "no-edit")
+        {
+            Assert.That(AggregationDocument.Placeholders(pivot.CustomQuery), Is.EquivalentTo(new[] { "KEYS", "EXTRA_FILTER" }));
+            foreach (var keys in new string[][] { [], ["Desk", "Trade.Book"] })
+            {
+                pivot.KeyFields = keys;
+                pivot.Filter = keys.Length == 0 ? "" : """{"Desk":"FX"}""";
+                var expected = BsonSerializer.Deserialize<BsonArray>(pivot.ResolveJsonQueryTemplate(VegaPivotTemplate, null, []));
+                var template = AggregationTemplate.Afh(pivot.CustomQuery);
+                var actual = BsonSerializer.Deserialize<BsonArray>(template.Resolve(
+                    LanguageParser.ParseScriptToAST(template.ParsingSource).AsJson()!,
+                    token => JsonNode.Parse(pivot.ResolveJsonQueryTemplate(token, null, []))!).ToJsonString());
+                Assert.That(actual, Has.Count.EqualTo(expected.Count));
+                for (var i = 0; i < expected.Count; i++)
+                    Assert.That(NormalizeMatches(actual[i]), Is.EqualTo(NormalizeMatches(expected[i])), $"Vega stage {i + 1}");
+            }
+            Assert.That(original.ExportedText, Is.EqualTo(originalText));
+        }
     }
+
+    [TestCase(0)]
+    [TestCase(2)]
+    [NonParallelizable]
+    public async Task VegaTemplateSurvivesRepeatedJsonAndAfhRoundTripsAndExecution(int keyCount)
+    {
+        var pivot = new PivotDefinition
+        {
+            KeyFields = new[] { "Desk", "Trade.Book" }.Take(keyCount).ToArray(),
+            Filter = keyCount == 0 ? "" : """{"Desk":"FX"}"""
+        };
+        var expected = BsonSerializer.Deserialize<BsonArray>(pivot.ResolveJsonQueryTemplate(VegaPivotTemplate, null, []));
+        var provider = new MongoDbDataSource(
+            new MongoDbConfigRecord { MongoDbUrl = "mongodb://localhost", MongoDbDatabase = "test" }, new(), null);
+        var source = VegaPivotTemplate;
+        for (var round = 0; round < 8; round++)
+        {
+            var syntax = round % 2 == 0 ? AggregationSyntax.Json : AggregationSyntax.Afh;
+            var target = syntax == AggregationSyntax.Json ? AggregationSyntax.Afh : AggregationSyntax.Json;
+            var state = AggregationDocument.Read(source, syntax, "PnL");
+            source = AggregationDocument.Export(AggregationDocument.Format(state, target), target);
+            pivot.CustomQuery = source;
+            pivot.PivotType = target == AggregationSyntax.Afh ? PivotTypeEnum.AggregationForHumans : PivotTypeEnum.CustomQuery;
+            var actual = BsonSerializer.Deserialize<BsonArray>(await provider.GetQueryTextAsync("PnL", pivot, null));
+            Assert.That(actual, Has.Count.EqualTo(expected.Count), $"Round {round + 1}");
+            for (var i = 0; i < expected.Count; i++)
+                Assert.That(NormalizeMatches(actual[i]), Is.EqualTo(NormalizeMatches(expected[i])),
+                    $"Round {round + 1}, Vega stage {i + 1}");
+        }
+    }
+
+    private const string VegaPivotTemplate = """
+        [
+          {"$match":{"$and":[[EXTRA_FILTER]]}},
+          {"$project":{"VegaDetails":{"$objectToArray":"$VegaDetails"},[KEYS]}},
+          {"$unwind":{"path":"$VegaDetails"}},
+          {"$project":{"Type":"$VegaDetails.k","Data":{"$objectToArray":"$VegaDetails.v"},[KEYS]}},
+          {"$unwind":{"path":"$Data"}},
+          {"$match":{"$or":[{"Type":"OpeningVega"},{"Type":"VegaImpact"},{"Type":"Vega2ndOrderImpact"}]}},
+          {"$project":{"Type":1,"CcyPair":"$Data.v.CcyPair","Data":{"$objectToArray":"$Data.v.Data"},[KEYS]}},
+          {"$unwind":{"path":"$Data","includeArrayIndex":"Order"}},
+          {"$project":{"CcyPair":1,"Tenor":"$Data.k","Order":1,"Type":1,"Data":{"$objectToArray":"$Data.v"},[KEYS]}},
+          {"$unwind":{"path":"$Data"}},
+          {"$project":{"CcyPair":1,"Type":1,"Tenor":1,"Order":1,"Delta":"$Data.k","Value":"$Data.v",[KEYS]}},
+          {"$match":{"$or":[{"Delta":"10RR"},{"Delta":"10FLY"},{"Delta":"25RR"},{"Delta":"25FLY"},
+            {"Delta":"10C"},{"Delta":"10P"},{"Delta":"25C"},{"Delta":"25P"},{"Delta":"DN"}]}},
+          {"$group":{"_id":{"CcyPair":"$CcyPair","Type":"$Type","Delta":"$Delta",[KEYS]},"Value":{"$sum":"$Value"}}},
+          {"$addFields":{"_id.Value":"$Value"}},
+          {"$replaceRoot":{"newRoot":"$_id"}},
+          {"$group":{"_id":{"CcyPair":"$CcyPair",[KEYS]},
+            "Items":{"$addToSet":{"Name":{"$concat":["$Delta"," ","$Type"]},"Value":"$Value"}}}},
+          {"$project":{"_id":1,"tmp":{"$arrayToObject":{"$zip":{"inputs":["$Items.Name","$Items.Value"]}}}}},
+          {"$addFields":{"tmp._id":"$_id"}},
+          {"$replaceRoot":{"newRoot":"$tmp"}},
+          {"$match":{"$and":[{"DN OpeningVega":{"$ne":null}},{"DN OpeningVega":{"$ne":null}}]}},
+          {"$replaceWith":{
+            "_id":"$_id",
+            "DN OpeningVega":"$DN OpeningVega",
+            "10RR OpeningVega":"$10RR OpeningVega",
+            "25RR OpeningVega":"$25RR OpeningVega",
+            "10FLY OpeningVega":"$10FLY OpeningVega",
+            "25FLY OpeningVega":"$25FLY OpeningVega",
+            "25P OpeningVega":"$25P OpeningVega",
+            "10P OpeningVega":"$10P OpeningVega",
+            "10C OpeningVega":"$10C OpeningVega",
+            "25C OpeningVega":"$25C OpeningVega",
+            "DN VegaImpact":"$DN VegaImpact",
+            "10RR VegaImpact":"$10RR VegaImpact",
+            "25RR VegaImpact":"$25RR VegaImpact",
+            "10FLY VegaImpact":"$10FLY VegaImpact",
+            "25FLY VegaImpact":"$25FLY VegaImpact",
+            "25P VegaImpact":"$25P VegaImpact",
+            "10P VegaImpact":"$10P VegaImpact",
+            "10C VegaImpact":"$10C VegaImpact",
+            "25C VegaImpact":"$25C VegaImpact",
+            "DN Vega2ndOrderImpact":"$DN Vega2ndOrderImpact",
+            "10RR Vega2ndOrderImpact":"$10RR Vega2ndOrderImpact",
+            "25RR Vega2ndOrderImpact":"$25RR Vega2ndOrderImpact",
+            "10FLY Vega2ndOrderImpact":"$10FLY Vega2ndOrderImpact",
+            "25FLY Vega2ndOrderImpact":"$25FLY Vega2ndOrderImpact",
+            "25P Vega2ndOrderImpact":"$25P Vega2ndOrderImpact",
+            "10P Vega2ndOrderImpact":"$10P Vega2ndOrderImpact",
+            "10C Vega2ndOrderImpact":"$10C Vega2ndOrderImpact",
+            "25C Vega2ndOrderImpact":"$25C Vega2ndOrderImpact"
+          }},
+          {"$sort":{"_id.CcyPair":1}}
+        ]
+        """;
 
     // Native predicates normalize conjunctions and scalar equality, not arbitrary pipeline data.
     private static BsonDocument NormalizeMatches(BsonValue node)

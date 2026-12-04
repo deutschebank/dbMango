@@ -274,17 +274,27 @@ internal class NewStageConversionTests
     [TestCaseSource(nameof(Examples))]
     public void JsonToAfhToJsonChecksJson(Example example)
     {
-        var afh = LanguageParser.ParseAggregationJsonToAST("collection", Pipeline(example)).AsText();
-        var result = LanguageParser.ParseScriptToAST(afh).AsJson();
-        Assert.That(JsonNode.DeepEquals(result, JsonNode.Parse(Pipeline(example))), Is.True, result?.ToJsonString());
+        var expected = JsonNode.Parse(Pipeline(example));
+        var json = Pipeline(example);
+        for (var cycle = 1; cycle <= 5; cycle++)
+        {
+            var afh = LanguageParser.ParseAggregationJsonToAST("collection", json).AsText();
+            var result = LanguageParser.ParseScriptToAST(afh).AsJson()!;
+            Assert.That(JsonNode.DeepEquals(result, expected), Is.True, $"Cycle {cycle}: {result.ToJsonString()}");
+            json = result.ToJsonString();
+        }
     }
 
     [TestCaseSource(nameof(Examples))]
     public void AfhToJsonToAfhChecksAfh(Example example)
     {
-        var json = LanguageParser.ParseScriptToAST(Script(example)).AsJson()!.AsArray();
-        var result = LanguageParser.ParseAggregationJsonToAST("collection", json).AsText();
-        Assert.That(Normalize(result), Is.EqualTo(Script(example)));
+        var afh = Script(example);
+        for (var cycle = 1; cycle <= 5; cycle++)
+        {
+            var json = LanguageParser.ParseScriptToAST(afh).AsJson()!.AsArray();
+            afh = LanguageParser.ParseAggregationJsonToAST("collection", json).AsText();
+            Assert.That(Normalize(afh), Is.EqualTo(Script(example)), $"Cycle {cycle}");
+        }
     }
 
     [TestCaseSource(nameof(Examples))]

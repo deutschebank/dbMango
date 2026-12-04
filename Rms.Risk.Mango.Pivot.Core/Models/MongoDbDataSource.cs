@@ -972,45 +972,27 @@ public class MongoDbDataSource : IPivotTableDataSource, IPivotTableDataSourceMet
 
     private string GetPivotPipelineText(string collectionName, PivotDefinition def, FilterExpressionTree.ExpressionGroup? extraFilter )
     {
-        try
+        var fields = GetFieldMapping(collectionName);
+
+        def = def.Clone();
+        foreach ( var f in def.DataFields
+                              .Where( x => fields.IsCalculated( x ) && !string.IsNullOrWhiteSpace( fields.GetLookup( x ) ) )
+                              .Select( x => Tuple.Create( x, fields.GetLookup( x ) ) )
+                )
         {
-            var fields = GetFieldMapping(collectionName);
-
-            def = def.Clone();
-            foreach ( var f in def.DataFields
-                                  .Where( x => fields.IsCalculated( x ) && !string.IsNullOrWhiteSpace( fields.GetLookup( x ) ) )
-                                  .Select( x => Tuple.Create( x, fields.GetLookup( x ) ) )
-                    )
-            {
-                if ( !string.IsNullOrWhiteSpace( def.BeforeGrouping ) )
-                    def.BeforeGrouping += ",\n";
-                def.BeforeGrouping += f.Item2; // lookup def
-            }
-
-            var json = def.ToJson(extraFilter, GetAllFields(collectionName), x => fields.GetAggregationOperator( x ) );
-            json = RemoveComments(json);
-
-            var pipeline   = MongoDB.Bson.Serialization.BsonSerializer.Deserialize<BsonArray>( json ).Select( p => p.AsBsonDocument ).ToList();
-
-            fields.MapAllFields( pipeline );
-
-            json = pipeline.ToJson( new() {Indent = true, OutputMode = MongoDB.Bson.IO.JsonOutputMode.RelaxedExtendedJson} );
-
-            return json;
+            if ( !string.IsNullOrWhiteSpace( def.BeforeGrouping ) )
+                def.BeforeGrouping += ",\n";
+            def.BeforeGrouping += f.Item2; // lookup def
         }
-        catch
-        {
-            try
-            {
-                var json = def.ToJson( extraFilter, GetAllFields(collectionName),x => _fieldMap[collectionName].GetAggregationOperator( x ) );
-                json = RemoveComments(json);
-                return json;
-            }
-            catch
-            {
-                return "";
-            }
-        }
+
+        var json = def.ToJson(extraFilter, GetAllFields(collectionName), x => fields.GetAggregationOperator( x ) );
+        if (string.IsNullOrWhiteSpace(json))
+            throw new InvalidOperationException("Pivot conversion did not produce a JSON pipeline.");
+        json = RemoveComments(json);
+
+        var pipeline = MongoDB.Bson.Serialization.BsonSerializer.Deserialize<BsonArray>(json).Select(p => p.AsBsonDocument).ToList();
+        fields.MapAllFields(pipeline);
+        return pipeline.ToJson(new() { Indent = true, OutputMode = MongoDB.Bson.IO.JsonOutputMode.RelaxedExtendedJson });
     }
 
     private Dictionary<string, Type> GetAllFields(string collectionName)

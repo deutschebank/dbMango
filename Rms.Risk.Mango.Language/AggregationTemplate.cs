@@ -126,12 +126,83 @@ public sealed class AggregationTemplate
         {
             source = source.Replace(slot.Marker + "_predicate", slot.Token, StringComparison.Ordinal);
             if (slot.IsMember) source = source.Replace(slot.Assignment, slot.Token, StringComparison.Ordinal);
-            else source = Regex.Replace(source, @"\bJSON\s*" + JsonPattern(slot), _ => slot.Token);
+            else
+            {
+                source = Regex.Replace(source, @"\bJSON\s*" + JsonPattern(slot), _ => slot.Token);
+                source = Regex.Replace(source, @"\b" + slot.Marker + @"\s*:\s*1\b", _ => slot.Token);
+            }
             source = Regex.Replace(source, JsonPattern(slot), _ => slot.Token);
         }
         EnsureRestored(source);
         return source;
     }
+
+    /// <summary>Whether unresolved literal-only stage arguments must remain in raw JSON rather than native AFH.</summary>
+    public bool RequiresRawStage(JsonObject stage)
+    {
+        var operation = stage.Single();
+        var body = operation.Value;
+        var literalFields = operation.Key switch
+        {
+            "$sample" => new[] { "size" },
+            "$bucket" => ["boundaries", "default"],
+            "$bucketAuto" => ["buckets", "granularity"],
+            "$lookup" => ["from", "as", "localField", "foreignField"],
+            "$graphLookup" => ["from", "as", "connectFromField", "connectToField", "maxDepth", "depthField"],
+            "$geoNear" => ["distanceField", "key", "minDistance", "maxDistance", "spherical"],
+            "$densify" => ["field", "partitionByFields"],
+            "$fill" or "$setWindowFields" => ["partitionByFields", "sortBy"],
+            "$merge" => ["into", "on", "whenNotMatched"],
+            "$out" => ["db", "coll"],
+            "$unionWith" => ["coll"],
+            _ => []
+        };
+        if (operation.Key is "$limit" or "$skip" or "$count" or "$unset" or "$sort" or "$unwind"
+            or "$indexStats" or "$changeStreamSplitLargeEvent" or "$shardedDataDistribution")
+            return ContainsParameter(body);
+        if (IsParameter(body))
+            return operation.Key is not ("$match" or "$replaceWith" or "$sortByCount" or "$redact" or "$documents");
+        if (body is JsonObject obj)
+        {
+            if (literalFields.Any(field => ContainsParameter(obj[field]))) return true;
+            if (operation.Key is "$lookup" or "$unionWith" && IsParameter(obj["pipeline"]) ||
+                operation.Key == "$facet" && obj.Any(branch => IsParameter(branch.Value)) ||
+                operation.Key == "$merge" && IsParameter(obj["whenMatched"]))
+                return true;
+            if (operation.Key == "$densify" && obj["range"] is JsonObject range &&
+                (ContainsParameter(range["step"]) || ContainsParameter(range["unit"]) || IsParameter(range["bounds"])))
+                return true;
+            if (operation.Key is "$fill" or "$setWindowFields" && obj["output"] is JsonObject output &&
+                (output.Any(field => _slots.Any(slot => slot.IsMember && slot.Marker == field.Key)) ||
+                 output.Any(field => field.Value is JsonObject entry &&
+                     ContainsParameter(operation.Key == "$fill" ? entry["method"] : entry["window"]))))
+                return true;
+        }
+        return NestedStageRequiresRaw(body);
+    }
+
+    private bool IsParameter(JsonNode? node) => node is JsonObject { Count: 1 } obj &&
+        _slots.Any(slot => !slot.IsMember && slot.Marker == obj.First().Key);
+
+    private bool ContainsParameter(JsonNode? node) => node switch
+    {
+        JsonObject obj => obj.Any(pair => _slots.Any(slot => slot.Marker == pair.Key) || ContainsParameter(pair.Value)),
+        JsonArray array => array.Any(ContainsParameter),
+        _ => false
+    };
+
+    private bool NestedStageRequiresRaw(JsonNode? node) => node switch
+    {
+        JsonObject obj => obj.Count == 1 && IsStageOperator(obj.First().Key)
+            ? RequiresRawStage(obj) : obj.Any(pair => NestedStageRequiresRaw(pair.Value)),
+        JsonArray array => array.Any(NestedStageRequiresRaw),
+        _ => false
+    };
+
+    private static bool IsStageOperator(string name) => AstStageStructured.StageNames.Contains(name) ||
+        AstStageRawBody.Keywords.ContainsKey(name) || name is "$limit" or "$skip" or "$sample" or "$count" or "$unset"
+            or "$sortByCount" or "$redact" or "$replaceRoot" or "$replaceWith" or "$addFields" or "$set"
+            or "$bucket" or "$bucketAuto" or "$facet" or "$project" or "$match" or "$group" or "$sort" or "$unwind" or "$lookup";
 
     /// <summary>Formats a match as native AFH predicates with parameters kept in their logical scope.</summary>
     public string MatchText(JsonObject predicate)

@@ -130,9 +130,17 @@ display-only approximation. Same-field reference projections use explicit
 parenthesized aliases to retain their JSON meaning, including dotted paths.
 Conversion back to JSON preserves the parameters without resolving their values.
 Unsupported native shapes retain `DO { ... }` with bare JSON tokens.
+Parameters in literal-only positions (such as limit counts, sort directions and
+unwind paths) also retain complete `DO` source until resolved; conversion does
+not coerce them into invalid literal values. Unary function parameters such as
+`sum([VALUE])` retain their value role rather than becoming named arguments.
 JSON and AFH share parameter tokenization and Pivot expansion semantics. Unknown
 names can be edited and converted without adding name-specific conversion rules;
 execution reports unsupported parameters explicitly.
+AFH-to-JSON execution is implemented in the shared Pivot core, so service hosts
+do not need the web application's converter registration. Repeated JSON/AFH
+conversions retain the pipeline's semantics. Generation and field-mapping errors
+are propagated rather than replaced with empty JSON and a misleading BSON error.
 
 Existing legacy AFH `/*[NAME]*/` parameters retain their execution behavior, but
 conversion never creates them or silently reinterprets them. To convert a legacy
