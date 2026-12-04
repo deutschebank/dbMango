@@ -46,6 +46,7 @@ an explicit choice of the retained draft or current query.
 - Select a stage to edit its complete source with the existing AFH/JSON
   syntax-highlighted editor. Its editing area is twice the height of readonly
   stage sources, with an orange contrast border derived from the Night palette.
+  Long readonly stage sources scroll inside their cards instead of overlapping adjacent stages.
   Edits apply automatically after a 600 ms typing pause; no Apply button is needed.
   Invalid drafts keep the last valid stage, retain the selection and show an error. Pending stage edits
   are also applied before accepting the dialog, switching to text or running.
