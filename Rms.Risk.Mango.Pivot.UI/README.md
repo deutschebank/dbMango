@@ -54,7 +54,9 @@ an Apply button. Invalid drafts keep the last valid stage and display the blocki
 error; unexpanded parameters alone are not errors. Pending stage edits are also validated before selection changes, dialog acceptance
 and host editor switches or execution.
 `AggregationEditorDialog` accepts the selected syntax, not the opening syntax;
-Pivot applies the matching query type. The standalone `/user/aggregate` page always
+Pivot applies the matching query type. Its visual and full-text views share the
+same editing-area height; the text view uses `FormCodeEditor` with AFH/JSON highlighting.
+The standalone `/user/aggregate` page always
 shows the visual editor and retains JSON storage; clipboard export and formatting
 follow the selected mode, and paste accepts either syntax. The separate `/user/afh`
 page is removed. Its viewport-height layout and help links now belong to Aggregation.

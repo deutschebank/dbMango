@@ -174,17 +174,19 @@ internal class AggregationEditorTests
             {
                 ["Text"] = invalid, ["Syntax"] = AggregationSyntax.Json, ["Collection"] = "trades"
             }));
-            Assert.That(root.ToHtmlString(), Does.Contain("Cannot import query:").And.Contain("Text Editor</button>").And.Not.Contain("id=\"ae-dialog-text\""));
+            Assert.That(root.ToHtmlString(), Does.Contain("Cannot import query:").And.Contain("Text Editor</button>").And.Not.Contain("ae-dialog-code"));
             var dialog = activator.Components.OfType<AggregationEditorDialog>().Single();
             await Invoke(dialog, "Apply");
             Assert.That(typeof(AggregationEditorDialog).GetField("_text", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(dialog), Is.EqualTo(invalid));
             await Invoke(dialog, "Switch");
             await dialog.SetParametersAsync(ParameterView.Empty);
-            Assert.That(root.ToHtmlString(), Does.Contain("id=\"ae-dialog-text\"").And.Contain(invalid));
-            typeof(AggregationEditorDialog).GetField("_text", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(dialog, """[{"$limit":3}]""");
+            Assert.That(root.ToHtmlString(), Does.Contain("ae-dialog-code").And.Contain(invalid));
+            var textEditor = activator.Components.OfType<FormCodeEditor>().Last();
+            Assert.That(textEditor.MediaType, Is.EqualTo("application/json"));
+            await textEditor.UpdateScriptField("""[{"$limit":3}]""");
             await Invoke(dialog, "Switch");
             await dialog.SetParametersAsync(ParameterView.Empty);
-            Assert.That(root.ToHtmlString(), Does.Contain("data-ae-stage=").And.Not.Contain("id=\"ae-dialog-text\""));
+            Assert.That(root.ToHtmlString(), Does.Contain("data-ae-stage=").And.Not.Contain("ae-dialog-code"));
         });
     }
 
@@ -1270,6 +1272,13 @@ internal class AggregationEditorTests
                 .GetMethod("PrepareResult", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(dialog, null)!;
             Assert.That(accepted.Syntax, Is.EqualTo(AggregationSyntax.Afh));
             Assert.That(accepted.ExportedText, Does.Contain("LIMIT 7"));
+            var textEditor = activator.Components.OfType<FormCodeEditor>().Last();
+            Assert.That(textEditor.MediaType, Is.EqualTo("text/x-afh"));
+            Assert.That(textEditor.Text, Does.Contain("LIMIT 7"));
+            await textEditor.UpdateScriptField("""FROM "trades" PIPELINE { LIMIT 9 }""");
+            await Invoke(dialog, "Switch");
+            await Invoke(dialog, "Switch");
+            Assert.That(activator.Components.OfType<FormCodeEditor>().Last().Text, Does.Contain("LIMIT 9"));
         });
     }
 
