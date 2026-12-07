@@ -225,7 +225,7 @@ public class MongoDbDataSource : IPivotTableDataSource, IPivotTableDataSourceMet
             return 0;
 
         var count = 0;
-        foreach (var elem in doc.Elements.Where(x => !x.Name.StartsWith("_")).Select(x => x.Name))
+        foreach (var elem in doc.Elements.Where(x => !x.Name.StartsWith("_") && x.Name != "LastModified").Select(x => x.Name))
         {
             try
             {
@@ -256,7 +256,7 @@ public class MongoDbDataSource : IPivotTableDataSource, IPivotTableDataSourceMet
         if (doc == null)
             return;
 
-        foreach (var elem in doc.Elements.Where(x => !x.Name.StartsWith("_")).Select(x => x.Name))
+        foreach (var elem in doc.Elements.Where(x => !x.Name.StartsWith("_") && x.Name != "LastModified").Select(x => x.Name))
         {
             try
             {
@@ -303,7 +303,7 @@ public class MongoDbDataSource : IPivotTableDataSource, IPivotTableDataSourceMet
         var useIds = doc.Contains("_UseIds") ? doc["_UseIds"] : null;
 
         var res = new FieldMapping(useIds?.AsBoolean ?? false);
-        foreach (var elem in doc.Elements.Where(x => !x.Name.StartsWith("_")).Select(x => x.Name))
+        foreach (var elem in doc.Elements.Where(x => !x.Name.StartsWith("_") && x.Name != "LastModified").Select(x => x.Name))
         {
             var d = doc[elem].AsBsonDocument;
 
@@ -1423,6 +1423,10 @@ public class MongoDbDataSource : IPivotTableDataSource, IPivotTableDataSourceMet
     private class InternalPivotColumnDescriptors
     {
         [BsonId] public string Id { get; set; } = "";
+
+        /// <summary>Gets or sets the last modification time in UTC.</summary>
+        [BsonDateTimeOptions(Kind = DateTimeKind.Utc)]
+        public DateTime? LastModified { get; set; }
 
         public List<InternalPivotColumnDescriptor> Fields { get; set; } = [];
     }

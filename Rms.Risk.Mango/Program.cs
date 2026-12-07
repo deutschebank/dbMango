@@ -33,6 +33,7 @@ using Rms.Service.Bootstrap;
 using Rms.Service.Bootstrap.Health;
 using Rms.Service.Bootstrap.Security;
 using System.Runtime.CompilerServices;
+using System.Reflection;
 using System.Security.Cryptography.X509Certificates;
 
 [assembly: UserSecretsId("BF0D1460-2D1E-40CC-8F10-127369F684FE")]
@@ -191,13 +192,19 @@ public class Program
 
         app.UseStaticFiles();
         //app.MapStaticAssets();
-        app.MapRazorComponents<App>()
-            .AddInteractiveServerRenderMode();
+        MapComponents(app, PluginSupport.GetPluginAssemblies(_logger).ToArray());
 
         // ----------------------------------------------- run the server ---------------------------------------------
 
         StartupHealthCheck.StartupCompleted = true;
 
         app.Run();
+    }
+
+    internal static void MapComponents(WebApplication app, params Assembly[] pluginAssemblies)
+    {
+        app.MapRazorComponents<App>()
+            .AddInteractiveServerRenderMode()
+            .AddAdditionalAssemblies(pluginAssemblies);
     }
 }
