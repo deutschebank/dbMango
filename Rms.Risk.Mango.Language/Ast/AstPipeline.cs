@@ -20,27 +20,34 @@
 
 namespace Rms.Risk.Mango.Language.Ast;
 
+/// <summary>Represents an ordered sequence of aggregation stages.</summary>
 public class AstPipeline : AstNodeBase
 {
+    /// <summary>An empty pipeline instance.</summary>
     public static readonly AstPipeline None = new();
 
+    /// <summary>Creates an empty pipeline.</summary>
     public AstPipeline()
     {
     }
 
+    /// <summary>Creates a pipeline containing the supplied stages in order.</summary>
     public AstPipeline(IEnumerable<AstStage> stages)
     {
         foreach (var stage in stages)
             Add(stage);
     }
 
+    /// <summary>Gets the pipeline stages in order.</summary>
     public IReadOnlyList<AstStage> Stages => Children.OfType<AstStage>().ToList();
 
+    /// <inheritdoc />
     public override void Append(StringBuilder sb, int indent)
     {
         foreach (var stage in Stages)
             stage.Append(sb, indent);
     }
 
+    /// <inheritdoc />
     public override JsonNode? AsJson() => new JsonArray([.. Stages.Select(x => x.AsJson())]);
 }

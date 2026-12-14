@@ -21,10 +21,13 @@ using Newtonsoft.Json;
 
 namespace Rms.Risk.Mango.Pivot.Core.Models;
 
+/// <summary>A collection of MongoDB role descriptions.</summary>
 public class RolesInfoModel
 {
+    /// <summary>Gets or sets the role descriptions.</summary>
     public List<RoleInfoModel> Roles { get; set; } = [];
 
+    /// <summary>Creates role models from a MongoDB roles response.</summary>
     public static RolesInfoModel FromBson(BsonDocument bsonDocument)
     {
         var model = new RolesInfoModel();
@@ -96,20 +99,30 @@ public class RolesInfoModel
     }
 }
 
+/// <summary>Describes a role, its inherited roles and privileges.</summary>
 public class RoleInfoModel
 {
+    /// <inheritdoc />
     public override string ToString() => $"{RoleName} ({Db})";
 
+    /// <summary>Gets or sets the role name.</summary>
     public string               RoleName            { get; set; } = string.Empty;
+    /// <summary>Gets or sets the database containing the role.</summary>
     public string               Db                  { get; set; } = string.Empty;
+    /// <summary>Gets or sets whether the role is built in.</summary>
     public bool                 IsBuiltin           { get; set; }
+    /// <summary>Gets or sets roles directly inherited by this role.</summary>
     public List<RoleInDbModel>  Roles               { get; set; } = [];
+    /// <summary>Gets or sets privileges assigned directly to the role.</summary>
     public List<PrivilegeModel> Privileges          { get; set; } = [];
+    /// <summary>Gets or sets reported inherited role descriptions.</summary>
     [JsonIgnore]
     public List<string>         InheritedRoles      { get; set; } = [];
+    /// <summary>Gets or sets reported inherited privileges.</summary>
     [JsonIgnore]
     public List<PrivilegeModel> InheritedPrivileges { get; set; } = [];
 
+    /// <summary>Copies role fields and privilege records from another model.</summary>
     public void CopyFrom(RoleInfoModel other)
     {
         RoleName       = other.RoleName;
@@ -143,6 +156,7 @@ public class RoleInfoModel
         }).ToList();
     }
 
+    /// <summary>Creates a copy of the role model.</summary>
     public RoleInfoModel Clone()
     {
         var clone = new RoleInfoModel();
@@ -150,6 +164,7 @@ public class RoleInfoModel
         return clone;
     }
 
+    /// <summary>Creates a MongoDB create-role or update-role command.</summary>
     public BsonDocument CreateUpdateRoleCommand(bool add)
     {
         var command = new BsonDocument
@@ -213,13 +228,18 @@ public class RoleInfoModel
 
 }
 
+/// <summary>Identifies a role in a database.</summary>
 public class RoleInDbModel
 {
+    /// <summary>Gets or sets the database name.</summary>
     public string Db   { get; set; } = string.Empty;
+    /// <summary>Gets or sets the role name.</summary>
     public string Role { get; set; } = string.Empty;
 
+    /// <inheritdoc />
     public override string ToString() => $"{Role}, {Db}";
 
+    /// <inheritdoc />
     public override bool Equals(object? obj)
     {
         if (obj is not RoleInDbModel other)
@@ -228,30 +248,42 @@ public class RoleInDbModel
         return Db == other.Db && Role == other.Role;
     }
 
+    /// <inheritdoc />
     public override int GetHashCode()
     {
         return HashCode.Combine(Db, Role);
     }
 }
 
+/// <summary>Describes actions permitted on a MongoDB resource.</summary>
 public class PrivilegeModel
 {
+    /// <inheritdoc />
     public override string ToString() => $"{Resource} => {string.Join(", ", Actions)}";
 
+    /// <summary>Gets or sets the resource to which the privilege applies.</summary>
     public ResourceModel Resource { get; set; } = new();
+    /// <summary>Gets or sets the permitted action names.</summary>
     public List<string>  Actions  { get; set; } = [];
 }
 
+/// <summary>Describes the resource targeted by a MongoDB privilege.</summary>
 public class ResourceModel
 {
+    /// <inheritdoc />
     public override string ToString() => $"Db={Db}, Collection={Collection}, Any={AnyResource}, Cluster={Cluster} {Buckets}";
 
+    /// <summary>Gets or sets whether the privilege applies to any resource.</summary>
     [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
     public bool AnyResource { get; set; }
+    /// <summary>Gets or sets the database name.</summary>
     public string  Db          { get; set; } = string.Empty;
+    /// <summary>Gets or sets the collection name.</summary>
     public string  Collection  { get; set; } = string.Empty;
+    /// <summary>Gets or sets whether the privilege applies to the cluster.</summary>
     [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
     public bool    Cluster     { get; set;}
+    /// <summary>Gets or sets the system buckets collection name, if applicable.</summary>
     [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
     public string? Buckets     { get; set; }
 }

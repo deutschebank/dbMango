@@ -19,8 +19,25 @@
 ﻿namespace Tests.Rms.Risk.Mango.Language;
 
 [TestFixture]
-public class DoStageTests
+internal class DoStageTests
 {
+    [Test]
+    public void JsonPipelineWithRawStagesCanBeSerializedRepeatedly()
+    {
+        const string json = """[{ "$replaceRoot": { "newRoot": "$_id" } }]""";
+        var source = JsonNode.Parse(json)!.AsArray();
+        var ast = LanguageParser.ParseAggregationJsonToAST("collection", source);
+        var first = ast.Pipeline!.AsJson();
+        var second = ast.Pipeline.AsJson();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(JsonNode.DeepEquals(source, first), Is.True);
+            Assert.That(JsonNode.DeepEquals(source, second), Is.True);
+            Assert.That(source.ToJsonString(), Is.EqualTo(JsonNode.Parse(json)!.ToJsonString()));
+        });
+    }
+
     [Test]
     public void JsonQuotes()
     {

@@ -23,6 +23,7 @@ using MongoDB.Bson.Serialization.Attributes;
 
 namespace Rms.Risk.Mango.Pivot.Core;
 
+/// <summary>Mutable pivot data stored as arrays of row values.</summary>
 [BsonSerializer( typeof(ArrayBasedPivotDataSerializer))]
 [JsonConverter( typeof(ArrayBasedPivotDataJsonSerializer))]
 public class ArrayBasedPivotData : IPivotedData
@@ -35,9 +36,11 @@ public class ArrayBasedPivotData : IPivotedData
     private          int[]?                                           _columnMap; // displayPos -> physicalPos in _headers
 
 
+    /// <summary>Shared empty result with a "No data" header.</summary>
     public static readonly ArrayBasedPivotData NoData = new(["No data"]) { Id = "no_data" };
 
 
+    /// <inheritdoc />
     public IReadOnlyCollection<string> Headers
     {
         get
@@ -69,8 +72,10 @@ public class ArrayBasedPivotData : IPivotedData
         }
     }
 
+    /// <summary>Gets original and renamed headers after <see cref="UpdateHeaders"/>.</summary>
     public IReadOnlyCollection<(string OrigHeader, string DesplayHeader)> HeadersMap => _headersMap ?? [];
 
+    /// <summary>Renames headers once while retaining the original-to-display mapping.</summary>
     public void UpdateHeaders(Func<string, string> changeColumnName)
     {
         // make a copy or original headers
@@ -88,13 +93,18 @@ public class ArrayBasedPivotData : IPivotedData
         _displayHeaders.Clear();
     }
 
+    /// <inheritdoc />
     public string   Id       { get; set; } = "";
+    /// <summary>Gets or sets the cache expiration timestamp.</summary>
     public DateTime ExpireAt { get; set; }
 
+    /// <inheritdoc />
     public int Count => _realData.Count;
 
+    /// <inheritdoc />
     public object? Get(int displayCol, int row) => this[displayCol, row];
 
+    /// <summary>Gets or sets a cell by display column and row index.</summary>
     public object? this[int displayCol, int row]
     {
         get
@@ -125,11 +135,13 @@ public class ArrayBasedPivotData : IPivotedData
         }
     }
 
+    /// <summary>Creates an empty pivot with the supplied headers.</summary>
     public ArrayBasedPivotData(IEnumerable<string> headers)
     {
         _headers = headers.ToList();
     }
 
+    /// <summary>Copies headers and cell values from another pivot.</summary>
     public ArrayBasedPivotData(IPivotedData other)
         : this( other.Headers )
     {
@@ -155,6 +167,7 @@ public class ArrayBasedPivotData : IPivotedData
         _columnMap = columnMap == null ? null : [.. columnMap]; // make a copy
     }
 
+    /// <summary>Adds a row of values to the pivot.</summary>
     public void Add( IEnumerable<object?> data )
     {
         var row = new object?[_headers.Count];
@@ -169,6 +182,7 @@ public class ArrayBasedPivotData : IPivotedData
         _realData.Add( row );
     }
 
+    /// <summary>Adds a header and resets the column display order.</summary>
     public void AddHeader(string header)
     {
         _headers.Add(header);
@@ -176,8 +190,10 @@ public class ArrayBasedPivotData : IPivotedData
         _columnMap = null;
     }
 
+    /// <summary>Checks whether the pivot has an exact header name.</summary>
     public bool Contains( string header ) => _headers.Any( x => x == header );
 
+    /// <inheritdoc />
     public Type GetColumnType(int displayCol)
     {
         if ( _columnTypesCache.TryGetValue( displayCol, out var t ) )
@@ -222,6 +238,7 @@ public class ArrayBasedPivotData : IPivotedData
         return typeof(string);
     }
 
+    /// <summary>Changes the display order of columns according to the supplied header order.</summary>
     public void ReorderColumns( IReadOnlyCollection<string> columnsOrder )
     {
         _displayHeaders.Clear();

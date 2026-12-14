@@ -18,16 +18,24 @@
  */
 ﻿namespace Rms.Service.Bootstrap.Security;
 
+/// <summary>Encrypts and decrypts passwords and file contents.</summary>
 public interface IPasswordManager
 {
+    /// <summary>Gets whether certificate-based encryption is configured.</summary>
     bool Enabled { get; }
 
+    /// <summary>Decrypts a protected password or resolves its configured file reference.</summary>
     string DecryptPassword( string encryptedPassword );
+    /// <summary>Protects a clear-text password.</summary>
     string EncryptPassword( string clearTextPassword );
 
+    /// <summary>Decrypts protected text file contents.</summary>
     string DecryptFileContents( string encryptedFileContents );
+    /// <summary>Protects text file contents.</summary>
     string EncryptFileContents( string clearTextFileContents );
         
+    /// <summary>Protects binary file contents as a string.</summary>
     string  EncryptBinaryFileContents( byte[] binaryFileContents );
+    /// <summary>Decrypts protected binary file contents.</summary>
     byte [] DecryptBinaryFileContents( string encryptedFileContents );
 }

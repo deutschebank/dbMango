@@ -18,16 +18,24 @@
  */
 ﻿namespace Rms.Risk.Mango.Services;
 
+/// <summary>A connected user session.</summary>
 public interface IConnectedUser
 {
+    /// <summary>Gets the connection identifier.</summary>
     Guid     Id             { get; }
+    /// <summary>Gets or sets the user name.</summary>
     string   Name           { get; set; }
+    /// <summary>Gets the UTC connection time.</summary>
     DateTime ConnectedAtUtc { get; }
 }
 
+/// <summary>Tracks connected user sessions.</summary>
 public interface IConnectedUserList
 {
+    /// <summary>Gets the connected users.</summary>
     IReadOnlyCollection<IConnectedUser> Users { get; }
+    /// <summary>Adds a connected user.</summary>
     void                                Add(IConnectedUser    user);
+    /// <summary>Removes a connected user.</summary>
     void                                Remove(IConnectedUser user);
 }

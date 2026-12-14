@@ -18,7 +18,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  *@
-<button class="btn @ButtonClass" @onclick="@(() => OnClick.InvokeAsync())" disabled="@(!Enabled)" title="@(GetHint(Arg))">
+<button @attributes="AdditionalAttributes" class="btn @ButtonClass" @onclick="@(() => OnClick.InvokeAsync())" disabled="@(!Enabled)" title="@(GetHint(Arg))">
     <span class="ui-icon-font @GetIcon(Arg)"></span>
     @if (!string.IsNullOrEmpty(Name))
     {
@@ -27,6 +27,7 @@
 </button>
 
 @code {
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
     [Parameter] public string?         Name      { get; set; } = null;
     [Parameter] public bool            Enabled   { get; set; } = true;
     [Parameter] public bool            IsPrimary { get; set; }

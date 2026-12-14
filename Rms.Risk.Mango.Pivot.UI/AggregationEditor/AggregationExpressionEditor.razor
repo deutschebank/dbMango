@@ -1,0 +1,160 @@
+﻿@using System.Globalization
+@*
+ *                                dbMango
+ *
+ * Copyright 2025 Deutsche Bank AG
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *@
+<div class="ae-expression">
+    @if (!string.IsNullOrEmpty(_error))
+    {
+        <p role="alert" class="text-warning">@_error</p>
+    }
+    @if (Depth >= 8)
+    {
+        <span>Deep expression: use stage source to edit.</span>
+    }
+    else
+    {
+        <label class="sr-only" for="@_id">Value type for @Label</label>
+        <select id="@_id" class="form-control form-control-sm" value="@Kind" @onchange="ChangeKind">
+            @if (Kind == "Source only") { <option value="Source only">Source only (@Value.BsonType)</option> }
+            @foreach (var kind in new[] { "Object", "Array", "Field", "String", "Number", "Boolean", "Null" })
+            {
+                <option>@kind</option>
+            }
+        </select>
+        @if (Value is BsonDocument doc)
+        {
+            @foreach (var element in doc.Take(_shown))
+            {
+                var name = element.Name;
+                <div class="ae-expression-child" @key="name">
+                    <div class="d-flex">
+                        <input aria-label="Field name or operator" class="form-control form-control-sm" value="@name" @onchange="e => Rename(name, e.Value?.ToString() ?? string.Empty)" />
+                        <button type="button" class="btn btn-secondary btn-sm" title="Remove field" @onclick="() => Remove(name)">Remove</button>
+                    </div>
+                    <AggregationExpressionEditor Value="element.Value" Label="@name" Depth="@(Depth + 1)" Fields="Fields" Changed="v => Set(name, v)" />
+                </div>
+            }
+            @if (doc.ElementCount > _shown)
+            {
+                <button type="button" class="btn btn-secondary btn-sm" @onclick="() => _shown += 50">Next 50 fields</button>
+            }
+            <button type="button" class="btn btn-secondary btn-sm" @onclick="AddField">+ Field / operator</button>
+        }
+        else if (Value is BsonArray array)
+        {
+            @for (var i = 0; i < Math.Min(array.Count, _shown); i++)
+            {
+                var index = i;
+                <div class="ae-expression-child" @key="index">
+                    <label>Argument @index</label>
+                    <AggregationExpressionEditor Value="array[index]" Label="@index.ToString()" Depth="@(Depth + 1)" Fields="Fields" Changed="v => SetItem(index, v)" />
+                    <button type="button" class="btn btn-secondary btn-sm" @onclick="() => RemoveItem(index)">Remove item</button>
+                </div>
+            }
+            @if (array.Count > _shown)
+            {
+                <button type="button" class="btn btn-secondary btn-sm" @onclick="() => _shown += 50">Next 50 items</button>
+            }
+            <button type="button" class="btn btn-secondary btn-sm" @onclick="AddItem">+ Argument / item</button>
+        }
+        else if (Kind == "Source only")
+        {
+            <p>@Value.BsonType value retained. Edit it in complete stage source, or explicitly choose another type.</p>
+        }
+        else if (!Value.IsBsonNull)
+        {
+            <input aria-label="@($"{Label} value ({Kind})")" class="form-control form-control-sm" value="@Scalar" list="@(Kind == "Field" ? _id + "-fields" : null)" @onchange="SetScalar" />
+            @if (Kind == "Field")
+            {
+                <datalist id="@(_id + "-fields")">
+                    @foreach (var field in Fields.Take(200))
+                    {
+                        <option value="@("$" + field.Path)">@field.Type (@field.Origin)</option>
+                    }
+                </datalist>
+            }
+        }
+    }
+</div>
+@code {
+    /// <summary>Typed BSON value being edited.</summary>
+    [Parameter, EditorRequired] public BsonValue Value { get; set; } = BsonNull.Value;
+    /// <summary>Accessible field label.</summary>
+    [Parameter] public string Label { get; set; } = "Expression";
+    /// <summary>Current expression depth.</summary>
+    [Parameter] public int Depth { get; set; }
+    /// <summary>Returns an isolated replacement value.</summary>
+    [Parameter] public EventCallback<BsonValue> Changed { get; set; }
+    /// <summary>Discovered input-field suggestions.</summary>
+    [Parameter] public IReadOnlyList<AggregationField> Fields { get; set; } = [];
+    private readonly string _id = "ae-value-" + Guid.NewGuid().ToString("N");
+    private string? _error;
+    private int _shown = 50;
+    private string Kind => Value switch
+    {
+        BsonDocument => "Object", BsonArray => "Array", BsonString s when s.Value.StartsWith('$') => "Field",
+        BsonString => "String", BsonBoolean => "Boolean", BsonNull => "Null", _ when Value.IsNumeric => "Number", _ => "Source only"
+    };
+    private string Scalar => Value is BsonString s ? s.Value : Value.ToString() ?? "";
+    private Task Emit(BsonValue value) { _error = null; return Changed.InvokeAsync(value); }
+    private Task ChangeKind(ChangeEventArgs e) => Emit(e.Value?.ToString() switch
+    {
+        "Object" => new BsonDocument(), "Array" => new BsonArray(), "Field" => new BsonString("$field"),
+        "Number" => new BsonInt32(0), "Boolean" => BsonBoolean.False, "Null" => BsonNull.Value, _ => new BsonString("")
+    });
+    private async Task SetScalar(ChangeEventArgs e)
+    {
+        var text = e.Value?.ToString() ?? "";
+        try
+        {
+            BsonValue value = Kind switch
+            {
+                "Number" => ParseNumber(text),
+                "Boolean" => new BsonBoolean(bool.Parse(text)),
+                "Field" => new BsonString(text.StartsWith('$') ? text : "$" + text),
+                _ => new BsonString(text)
+            };
+            await Emit(value);
+        }
+        catch (Exception ex) when (ex is FormatException or ArgumentException) { _error = ex.Message; }
+    }
+    private static BsonValue ParseNumber(string text)
+    {
+        var parsed = BsonDocument.Parse("{v:" + text + "}");
+        if (parsed.ElementCount != 1 || !parsed["v"].IsNumeric) throw new FormatException("Enter a single numeric value.");
+        return parsed["v"];
+    }
+    private Task Set(string name, BsonValue value) { var copy = Value.AsBsonDocument.DeepClone().AsBsonDocument; copy[name] = value; return Emit(copy); }
+    private Task Remove(string name) { var copy = Value.AsBsonDocument.DeepClone().AsBsonDocument; copy.Remove(name); return Emit(copy); }
+    private Task Rename(string name, string replacement)
+    {
+        var copy = Value.AsBsonDocument.DeepClone().AsBsonDocument;
+        if (replacement.Length == 0 || (replacement != name && copy.Contains(replacement))) { _error = "Field names must be nonempty and unique."; return Task.CompletedTask; }
+        return Emit(new BsonDocument(copy.Select(e => new BsonElement(e.Name == name ? replacement : e.Name, e.Value))));
+    }
+    private Task AddField()
+    {
+        var doc = Value.AsBsonDocument.DeepClone().AsBsonDocument;
+        var i = 1; while (doc.Contains("field" + i)) i++;
+        doc["field" + i] = new BsonString("$field");
+        return Emit(doc);
+    }
+    private Task SetItem(int i, BsonValue v) { var a = Value.AsBsonArray.DeepClone().AsBsonArray; a[i] = v; return Emit(a); }
+    private Task RemoveItem(int i) { var a = Value.AsBsonArray.DeepClone().AsBsonArray; a.RemoveAt(i); return Emit(a); }
+    private Task AddItem() { var a = Value.AsBsonArray.DeepClone().AsBsonArray; a.Add(BsonNull.Value); return Emit(a); }
+}

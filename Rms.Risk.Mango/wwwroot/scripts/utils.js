@@ -24,7 +24,7 @@ DashboardUtils.ChangeLocationHash = function(hash) {
 }
 
 DashboardUtils.CopyToClipboard = function(text) {
-    navigator.clipboard.writeText(text);
+    return navigator.clipboard.writeText(text);
 }
 
 DashboardUtils.PasteFromClipboard = async function() {
@@ -36,12 +36,11 @@ DashboardUtils.PasteFromClipboard = async function() {
             // Read text from the clipboard
             return await navigator.clipboard.readText();
         } else {
-            console.error("Clipboard access denied by the user or browser.");
-            return null;
+            throw new Error("Clipboard access denied by the user or browser.");
         }
     } catch (err) {
         console.error("Failed to read from clipboard:", err);
-        return null;
+        throw err;
     }
 };
 
@@ -66,7 +65,17 @@ DashboardUtils.AfhCommands = [
     "DEFAULT", "DESC"   , "DO" , "EXCLUDE" , "EXISTS"    , "FACET"  , "FROM"   , "GRANULARITY",
     "GROUP"  , "ID"     , "IN" , "INDEX"   , "IS"        , "JOIN"   , "LET"    , "NOT",
     "ON"     , "OPTIONS", "OR" , "PIPELINE", "PROJECT"   , "REPLACE", "SORT"   , "UNWIND",
-    "WHERE"
+    "WHERE", "ADD", "LIMIT", "SKIP", "SAMPLE", "COUNT", "ROOT", "WITH", "REDACT", "USING",
+    "UNSET", "SET", "SEARCH", "META", "VECTOR", "RANK", "FUSION", "SCORE",
+    "CHANGE", "STREAM", "INSPECT", "COLLECTION", "INDEXES", "PLAN", "CACHE",
+    "OPERATIONS", "SESSIONS", "LOCAL", "CLUSTER", "CATALOG", "SAMPLED", "QUERIES",
+    "QUERY", "SETTINGS", "STATS", "SHARDED", "DISTRIBUTION", "SPLIT", "LARGE", "EVENTS",
+    "UNION", "GRAPH", "START", "CONNECT", "TO", "MAX", "DEPTH", "RESTRICT", "GEO",
+    "NEAR", "DISTANCE", "KEY", "MIN", "SPHERICAL", "DENSIFY", "PARTITION", "STEP",
+    "UNIT", "BOUNDS", "FULL", "FILL", "FIELDS", "OUTPUT", "VALUE", "METHOD", "LINEAR",
+    "LOCF", "WINDOW", "OVER", "DOCUMENTS", "RANGE", "CURRENT", "UNBOUNDED", "OUT",
+    "DATABASE", "TIMESERIES", "MERGE", "INTO", "WHEN", "MATCHED", "INSERT", "DISCARD",
+    "FAIL", "KEEP", "EXISTING", "JSON", "PRESERVE", "EMPTY"
 ];
 
 DashboardUtils.SetAfhCommands = function (commands) {
@@ -273,7 +282,9 @@ function afhScriptHint(editor, options) {
     }
 
     const allowStageSuggestions = shouldSuggestStageKeywords(editor, cur, token, analysis);
-    const stageKeywordSet = new Set(["WHERE", "BUCKET", "FACET", "ADD", "PROJECT", "GROUP", "SORT", "JOIN", "UNWIND", "REPLACE", "DO"]);
+    const stageKeywordSet = new Set(["WHERE", "BUCKET", "FACET", "ADD", "PROJECT", "GROUP", "SORT", "JOIN", "UNWIND", "REPLACE", "DO",
+        "LIMIT", "SKIP", "COUNT", "SAMPLE", "SET", "UNSET", "UNION", "GRAPH", "GEO", "REDACT",
+        "WINDOW", "DENSIFY", "FILL", "DOCUMENTS", "OUT", "MERGE", "SEARCH", "VECTOR", "RANK", "SCORE", "CHANGE", "SPLIT", "INSPECT"]);
 
     let suggestions = [];
 
@@ -403,7 +414,6 @@ function initCodeMirrorExtensions() {
     codeMirrorExtensionsInitialized = true;
 }
 
-let timeout = null;
 DashboardUtils.LoadCodeEditor = function (elementid, mode, refElement, dontNetObjRef, methodName, isReadOnly) {
     
     if (isReadOnly === undefined) {
@@ -413,8 +423,7 @@ DashboardUtils.LoadCodeEditor = function (elementid, mode, refElement, dontNetOb
     initCodeMirrorExtensions();
 
     if (typeof CodeMirror === "undefined" || typeof CodeMirror.fromTextArea !== "function") {
-        console.error("CodeMirror is not available. Ensure CodeMirror scripts are loaded before utils.js.");
-        return;
+        throw new Error("CodeMirror is not available. Ensure CodeMirror scripts are loaded before utils.js.");
     }
 
     //console.log("CodeMirror init for mode: ", mode);
@@ -460,27 +469,30 @@ DashboardUtils.LoadCodeEditor = function (elementid, mode, refElement, dontNetOb
     if (dontNetObjRef) {
         codemirrorEditor.on("change",
             function (editor) {
-                clearTimeout(timeout);
-                timeout = setTimeout(function () {
+                clearTimeout(refElement.codeMirrorChangeTimer);
+                refElement.codeMirrorChangeTimer = setTimeout(function () {
+                    if (refElement.codeMirrorLink !== editor) return;
                     var val = editor.getValue();
                     dontNetObjRef.invokeMethodAsync(methodName, val);
 //                    console.log('Input Value');
                 }, 1000);
 
                 // For AFH mode, also update analysis cache
-                if (mode === "text/x-afh") {
+                if (editor.getOption("mode") === "text/x-afh") {
                     updateAfhAnalysisCache(editor);
                 }
             });
 
         // Initial analysis fetch for AFH mode
         if (mode === "text/x-afh") {
-            setTimeout(() => {
-                fetchAfhAnalysis(codemirrorEditor);
+            refElement.codeMirrorAnalysisTimer = setTimeout(() => {
+                if (refElement.codeMirrorLink === codemirrorEditor && codemirrorEditor.getOption("mode") === "text/x-afh")
+                    fetchAfhAnalysis(codemirrorEditor);
             }, 500);
 
             // Trigger autocomplete while typing so AFH hint provider is invoked continuously
             codemirrorEditor.on("inputRead", function (cm, changeObj) {
+                if (cm.getOption("mode") !== "text/x-afh") return;
                 if (!changeObj || !changeObj.text || changeObj.text.length === 0) {
                     return;
                 }

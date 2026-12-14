@@ -87,7 +87,7 @@
 		                </div>
 	                </AuthorizedOnly>
                 </div>
-                <div>See <a href="/doc/afh?tab=Expressions" target="_blank">documentation</a>...</div>
+                <div>See <a href="/doc/afh/afh-syntax" target="_blank">documentation</a>...</div>
             </div>
         </div>
 
@@ -620,7 +620,19 @@
         url += $"/{SelectedCollection}";
         if (!string.IsNullOrWhiteSpace(Text))
             url += $"?q={Uri.EscapeDataString(Text)}";
-        JsRuntime.InvokeAsync<string>("DashboardUtils.ChangeUrl", url);
+        _ = ChangeUrlAsync();
+
+        async Task ChangeUrlAsync()
+        {
+            try
+            {
+                await JsRuntime.InvokeVoidAsync("DashboardUtils.ChangeUrl", url);
+            }
+            catch (Exception)
+            {
+                // URL synchronization is best effort.
+            }
+        }
     }
 
     private Task<bool> OnCellClick(IPivotedData data, int row, string columnName)

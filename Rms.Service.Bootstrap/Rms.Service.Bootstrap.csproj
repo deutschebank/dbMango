@@ -20,7 +20,10 @@
     <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
     <PackageReference Include="OpenTelemetry.Instrumentation.Http" />
     <PackageReference Include="Oracle.ManagedDataAccess.Core" />
-    <PackageReference Include="System.Security.Cryptography.Pkcs" />
     <PackageReference Include="Novell.Directory.Ldap.NETStandard" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Rms.Risk.Mango.Interfaces\Rms.Risk.Mango.Interfaces.csproj" />
   </ItemGroup>
 </Project>

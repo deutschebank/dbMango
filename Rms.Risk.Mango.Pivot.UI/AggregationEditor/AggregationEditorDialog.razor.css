@@ -1,0 +1,8 @@
+.ae-dialog { width: min(1400px, 90vw); max-height: 85vh; overflow: auto; }
+.ae-dialog-viewport { height: clamp(320px, 65vh, 850px); min-width: 0; }
+.ae-dialog-viewport ::deep .ae-editor { display: flex; flex-direction: column; height: 100%; min-height: 0; box-sizing: border-box; }
+.ae-dialog-viewport ::deep .ae-layout { flex: 1; height: auto; }
+.ae-dialog-text { display: flex; flex-direction: column; }
+.ae-dialog-code { flex: 1; min-height: 0; min-width: 0; }
+.ae-dialog-code ::deep > div, .ae-dialog-code ::deep > div > div { height: 100%; }
+.ae-dialog-code ::deep .CodeMirror:not(.CodeMirror-fullscreen) { height: 100% !important; }

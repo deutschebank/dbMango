@@ -133,7 +133,15 @@
 
     private async Task OnCopy()
     {
-        await JsRuntime.InvokeVoidAsync("DashboardUtils.CopyToClipboard", Text);
+        try
+        {
+            await JsRuntime.InvokeVoidAsync("DashboardUtils.CopyToClipboard", Text);
+        }
+        catch (JSException ex)
+        {
+            await ModalDialogUtils.ShowExceptionDialog(Modal, "Error copying to clipboard", ex);
+            return;
+        }
         await ModalDialogUtils.ShowInfoDialog(Modal, "Success", "Copied to the clipboard.");
 
     }
@@ -141,8 +149,14 @@
     {
         if (!EnableWrite)
             return;
-        Text = await JsRuntime.InvokeAsync<string>("DashboardUtils.PasteFromClipboard");
-        StateHasChanged();
+        try
+        {
+            Text = await JsRuntime.InvokeAsync<string>("DashboardUtils.PasteFromClipboard");
+        }
+        catch (JSException ex)
+        {
+            await ModalDialogUtils.ShowExceptionDialog(Modal, "Error pasting from clipboard", ex);
+        }
     }
 
     private async Task OnValidate()

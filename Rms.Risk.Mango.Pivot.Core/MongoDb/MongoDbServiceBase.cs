@@ -33,22 +33,30 @@ internal static class FetchInfo
 }
 
 
+/// <summary>Base implementation of typed MongoDB collection operations.</summary>
+/// <typeparam name="T">The collection document type.</typeparam>
 public abstract class MongoDbServiceBase<T> : IMongoDbService<T> where T : class
 {
     // ReSharper disable StaticMemberInGenericType
     // ReSharper disable once InconsistentNaming
+    /// <summary>Logger used by collection operations.</summary>
     protected static readonly ILog _log = LogManager.GetLogger(MethodBase.GetCurrentMethod()!.DeclaringType!);
+    /// <summary>Controls whether informational fetch logging is suppressed.</summary>
     public static bool Quiet = false;
     // ReSharper restore StaticMemberInGenericType
 
+    /// <summary>The MongoDB collection used by this service.</summary>
     protected readonly IMongoCollection<T> Collection;
     private readonly   MongoDbSettings     _settings;
 
 
+    /// <inheritdoc />
     public long Count => Collection.CountDocuments(x => true);
 
+    /// <inheritdoc />
     public string CollectionName => Collection.CollectionNamespace.CollectionName;
 
+    /// <summary>Creates a service for a collection in the configured database instance.</summary>
     protected MongoDbServiceBase(
         MongoDbConfigRecord config,
         MongoDbSettings settings,
@@ -60,6 +68,13 @@ public abstract class MongoDbServiceBase<T> : IMongoDbService<T> where T : class
         Collection = db.GetCollection<T>(collectionName);
     }
 
+    /// <summary>Creates a service over an explicitly supplied collection and settings.</summary>
+    protected MongoDbServiceBase(IMongoCollection<T> collection, MongoDbSettings settings)
+    {
+        Collection = collection;
+        _settings = settings;
+    }
+
     /// <summary>
     /// When inserting items into the collection, sometimes we have duplicates, so this method handles the duplicate items
     /// </summary>
@@ -68,13 +83,16 @@ public abstract class MongoDbServiceBase<T> : IMongoDbService<T> where T : class
     /// <returns></returns>
     protected abstract int ProcessDuplicates(HashSet<string> duplicateIds, List<T> duplicateItems);
 
+    /// <inheritdoc />
     public IEnumerable<string> FindKeys(FilterDefinition<T> filter, CancellationToken token = default)
         => RetryHelper.DoWithRetries(() => FindKeysInternal(filter), 3, TimeSpan.FromSeconds(5), logFunc: LogMethod);
 
+    /// <inheritdoc />
     public Task<int> InsertAsync(IEnumerable<T>    data, bool overrideExisting, bool suppressWarning = false,
                                  CancellationToken token = default) 
         => RetryHelper.DoWithRetriesAsync(() => InsertAsyncInternalAsync(data, overrideExisting, suppressWarning), 3, TimeSpan.FromSeconds(5), logFunc: LogMethod, token: token);
 
+    /// <inheritdoc />
     public async IAsyncEnumerable<Dictionary<string, object>> AggregateAsync(
         string jsonPipeline, int maxFetchSize = -1, [EnumeratorCancellation] CancellationToken token = default)
     {
@@ -84,16 +102,26 @@ public abstract class MongoDbServiceBase<T> : IMongoDbService<T> where T : class
         }
     }
 
+    /// <inheritdoc />
     public IAsyncEnumerable<BsonDocument> AggregateAsyncRaw(string jsonPipeline,
                                                             int    maxFetchSize = -1, CancellationToken token = default)
         => AggregateInternalAsync(jsonPipeline, maxFetchSize, token);
 
+    /// <inheritdoc />
+    public IAsyncEnumerable<BsonDocument> AggregatePreviewAsync(string jsonPipeline, AggregationReadOptions options, CancellationToken token = default)
+    {
+        options.Validate();
+        return AggregateInternalAsync(jsonPipeline, options.DocumentLimit, token, options);
+    }
+
+    /// <inheritdoc />
     public Task ClearCOBAsync(DateTime cob, string? layer, string? book = null, string? root = null, CancellationToken token = default) 
         => RetryHelper.DoWithRetriesAsync(() => ClearCobInternalAsync(cob, layer, book, root, token), 3, TimeSpan.FromSeconds(5), logFunc: LogMethod, token: token);
 
     private const int ReportEveryNDocuments = 50_000;
     private const int NumberOfRetries       = 3;
 
+    /// <inheritdoc />
     public IAsyncEnumerable<T> FindAsync(FilterDefinition<T>      filter,            bool allowRetries = true,
                                          ProjectionDefinition<T>? projection = null, int? limit = null, CancellationToken token = default)
         => allowRetries 
@@ -101,22 +129,27 @@ public abstract class MongoDbServiceBase<T> : IMongoDbService<T> where T : class
             : FindNoRetries(RenderToBsonDocument(filter).ToJson(), RenderToBsonDocument(projection)?.ToJson(), limit, token)
     ;
 
+    /// <inheritdoc />
     public Task<long> CountAsync(FilterDefinition<T>      filter, CancellationToken token = default)
             => CountNoRetries(RenderToBsonDocument(filter).ToJson(), token)
     ;
 
-    public async Task<BsonDocument> ExplainAsync(string command, CancellationToken token)
+    /// <inheritdoc />
+    public async Task<BsonDocument> ExplainAsync(string command, CancellationToken token, bool executionStats = false)
     {
         var explain = new BsonDocument
         {
             { "explain", BsonDocument.Parse(command) }
         };
+        if (executionStats)
+            explain.Add("verbosity", "executionStats");
 
         var res = await Collection.Database.RunCommandAsync(new BsonDocumentCommand<BsonDocument>(explain), cancellationToken: token);
         return res;
     }
 
 
+    /// <summary>Renders a typed filter to BSON, preserving null.</summary>
     public static BsonDocument? RenderToBsonDocument(FilterDefinition<T>? filter)
     {
         if (filter == null)
@@ -127,6 +160,7 @@ public abstract class MongoDbServiceBase<T> : IMongoDbService<T> where T : class
         return filter.Render(args);
     }
 
+    /// <summary>Renders a typed projection to BSON, preserving null.</summary>
     public static BsonDocument? RenderToBsonDocument(ProjectionDefinition<T>? filter)
     {
         if (filter == null)
@@ -177,6 +211,7 @@ public abstract class MongoDbServiceBase<T> : IMongoDbService<T> where T : class
         }
     }
 
+    /// <summary>Streams matching documents without retrying failed fetches.</summary>
     public async IAsyncEnumerable<T> FindNoRetries(string filter, string? projection = null, int? limit = null, [EnumeratorCancellation] CancellationToken token = default)
     {
         var processed = 0;
@@ -267,6 +302,7 @@ public abstract class MongoDbServiceBase<T> : IMongoDbService<T> where T : class
         }
     }
 
+    /// <summary>Streams matching documents with retry support.</summary>
     public async IAsyncEnumerable<T> FindAllowRetries(string filter, string? projection = null, int? limit = null, [EnumeratorCancellation] CancellationToken token = default)
     {
         var       processed      = 0;
@@ -387,11 +423,14 @@ public abstract class MongoDbServiceBase<T> : IMongoDbService<T> where T : class
         }
     }
 
+    /// <inheritdoc />
     public void DeleteCollection() => RetryHelper.DoWithRetries(() => Collection.Database.DropCollection(Collection.CollectionNamespace.CollectionName), 3, TimeSpan.FromSeconds(5));
 
+    /// <inheritdoc />
     public void UpdateOne(FilterDefinition<T> filter, UpdateDefinition<T> update, CancellationToken token = default) 
         => RetryHelper.DoWithRetries(() => Collection.UpdateOne(filter, update), 3, TimeSpan.FromSeconds(5));
 
+    /// <inheritdoc />
     public void ReplaceOne(FilterDefinition<T> filter, T doc, CancellationToken token) => RetryHelper.DoWithRetries(() 
         => ReplaceOne(filter, doc, token), 3, TimeSpan.FromSeconds(5));
 
@@ -487,6 +526,7 @@ public abstract class MongoDbServiceBase<T> : IMongoDbService<T> where T : class
             _log.Debug($"Collection=\"{Collection.CollectionNamespace.CollectionName}\" Deleted={result.DeletedCount} Book=\"{book}\" COB=\"{cob:yyyy-MM-dd}\" Layer=\"{layer}\"");
     }
 
+    /// <summary>Converts a BSON document into a dictionary of CLR values.</summary>
     public static Dictionary<string, object> ConvertBsonToDictionary(BsonDocument doc)
     {
         var res = doc.ToDictionary();
@@ -525,13 +565,16 @@ public abstract class MongoDbServiceBase<T> : IMongoDbService<T> where T : class
     private async IAsyncEnumerable<BsonDocument> AggregateInternalAsync(
         string jsonPipeline, 
         int maxFetchSize,
-        [EnumeratorCancellation] CancellationToken token = default
+        [EnumeratorCancellation] CancellationToken token = default,
+        AggregationReadOptions? readOptions = null
         )
     {
         var options = new AggregateOptions
         {
             BypassDocumentValidation = true,
             AllowDiskUse             = true,
+            MaxTime                  = readOptions?.MaxTime,
+            BatchSize                = readOptions?.DocumentLimit,
         };
 
         var pipeline = BsonSerializer.Deserialize<BsonArray>(jsonPipeline).Select(p => p.AsBsonDocument).ToList();
@@ -543,10 +586,12 @@ public abstract class MongoDbServiceBase<T> : IMongoDbService<T> where T : class
         {
             var batch = cursor.Current;
             foreach (var doc in batch)
+            {
+                token.ThrowIfCancellationRequested();
                 yield return doc;
-
-            if ( maxFetchSize > 0 && docs++ >= maxFetchSize)
-                yield break;
+                if (maxFetchSize > 0 && ++docs >= maxFetchSize)
+                    yield break;
+            }
         }
     }
 

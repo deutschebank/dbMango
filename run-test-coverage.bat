@@ -1,0 +1,1 @@
+dotnet test Tests.Rms.Risk.Mango\Tests.Rms.Risk.Mango.csproj --settings coverage.runsettings --collect:"XPlat Code Coverage"

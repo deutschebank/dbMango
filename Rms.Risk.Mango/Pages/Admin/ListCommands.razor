@@ -161,7 +161,19 @@
         var url = NavigationManager.BaseUri + $"admin/list-commands/{Database}";
         if (!string.IsNullOrWhiteSpace(DatabaseInstance))
             url += $"/{DatabaseInstance}";
-        JsRuntime.InvokeAsync<string>("DashboardUtils.ChangeUrl", url);
+        _ = ChangeUrlAsync();
+
+        async Task ChangeUrlAsync()
+        {
+            try
+            {
+                await JsRuntime.InvokeVoidAsync("DashboardUtils.ChangeUrl", url);
+            }
+            catch (Exception)
+            {
+                // URL synchronization is best effort.
+            }
+        }
     }
 
     private string GetCommandLink(string name)

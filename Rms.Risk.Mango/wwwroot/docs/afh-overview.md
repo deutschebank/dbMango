@@ -1,162 +1,92 @@
-# MongoDB human-readable aggregation pipeline
+# Aggregation for Humans
 
-> Code name: Aggregation for Humans (AFH)
+[Contents](afh-contents.md) | [Next: language syntax](afh-syntax.md)
 
-This should be 1:1 back and forth translation between human readable language and aggregation pipeline JSON.
+## What is AFH?
 
-The Aggregation for Humans (AFH) syntax is designed to simplify the process of creating and managing MongoDB aggregation pipelines. It addresses the challenges of working with MongoDB's native JSON-based pipeline by introducing a more human-readable and developer-friendly syntax. Below are the key benefits of AFH over the traditional JSON pipeline:
+Aggregation for Humans (AFH) is dbMango's readable notation for MongoDB
+aggregation pipelines. A script names its source and describes an ordered series
+of transformations. AFH is not SQL: it follows MongoDB's document model, stage
+boundaries, expression operators, and execution semantics.
 
-#### 1. Improved Readability
- 
+The language translates between AFH, an abstract syntax tree (AST), and pipeline
+JSON. Familiar constructs such as `WHERE`, `GROUP BY`, and `SORT BY` reduce JSON
+nesting. Specialized constructs retain MongoDB JSON bodies, and `DO` embeds a
+complete stage when a dedicated form is unsuitable.
 
-  - Human-Friendly Syntax: 
+> **Read this book:** start with [syntax](afh-syntax.md), follow the
+> [stage reference](afh-contents.md#stage-reference), and then work through
+> [complete pipelines](afh-examples.md). Every stage page uses one left-to-right
+> Mermaid syntax diagram and side-by-side AFH/JSON examples.
 
-AFH uses intuitive keywords like `WHERE`, `GROUP BY`, `SORT BY`, and `JOIN`, making it easier to understand the purpose of each stage in the pipeline.
+Open the [dedicated AFH reader](/doc/afh) for the book-only sidebar.
+It opens the contents by default and keeps chapter links within the book.
+Use the [expression reference](afh-expressions.md) when writing computed values
+or choosing between query predicates and aggregation expressions.
 
-Example:
+## First pipeline
 
-```sql
-    FROM "CollectionName"
-    PIPELINE {
-        WHERE field1 == "value" AND field2 > 10
-        GROUP BY field3 LET sum(field4) AS Total
-        SORT BY field3 ASC
-    }
-```
+Find active trades, summarize their amounts by desk, and show the largest totals.
+Grouping changes the document shape: a single unaliased Desk key becomes the
+scalar `_id`. Multiple key fields produce an object-valued `_id`.
 
-This is much clearer compared to deeply nested JSON structures.
+| AFH | MongoDB JSON |
+|---|---|
+| `FROM "trades" PIPELINE { WHERE active == true GROUP BY Desk LET sum(amount) AS Total SORT BY Total DESC LIMIT 10 }` | `[{"$match":{"active":{"$eq":true}}},{"$group":{"_id":"$Desk","Total":{"$sum":"$amount"}}},{"$sort":{"Total":-1}},{"$limit":10}]` |
 
-- Reduced Verbosity:
-AFH eliminates the need for repetitive JSON keys and braces, making the pipeline more concise and easier to scan.
+`FROM "trades"` selects the source collection; it is not an element of the
+pipeline JSON array. The array preserves stage order. Each ordinary AFH stage
+produces one MongoDB stage; `COUNT BY`, for example, emits `$sortByCount` rather
+than expanding to two stages.
 
- 
+## Why use it?
 
-#### 2. Simplified Syntax
-- Declarative Approach:
-  - AFH adopts a declarative style, similar to SQL, which is more familiar to many developers.
-  - It avoids the operator-centric approach of JSON (e.g., `$match`, `$group`, `$sort`), reducing the learning curve.
+- **Readability:** field transformations and stage boundaries remain visible.
+- **Composition:** joins, facets, unions, and analytical windows have named forms.
+- **Interoperability:** import existing aggregation JSON or export AFH to JSON.
+- **Escape hatches:** preserve unfamiliar stages with `DO` and expression shapes
+  with `JSON`, without inventing equivalent business logic.
+- **Editor support:** stage completion, syntax previews, and tolerant analysis
+  help while a script is incomplete.
 
-- Less Nesting:
-  - JSON pipelines often involve deeply nested structures, which can be hard to follow. AFH flattens these structures, improving clarity.
+AFH formatting is canonical, not a byte-for-byte reconstruction of the original
+text. Whitespace, indentation, and some equivalent spellings may change. Stage
+aliases such as `ADD`/`SET` retain their MongoDB discriminators. Imported
+unsupported shapes may use a whole-stage `DO` block to avoid losing fields.
 
- 
+## Conversion is not execution
 
-#### 3. Error Reduction
-- Fewer Syntax Errors:
-  - JSON pipelines are prone to errors like missing commas, incorrect brackets, or misplaced quotes. AFH reduces these issues with its simplified syntax.
+Parsing establishes language structure, not server support or permission.
+Search, administrative, geospatial, analytical, and streaming stages have
+version, index, topology, or privilege requirements.
 
-- Validation and Parsing:
-  - AFH scripts are parsed into an Abstract Syntax Tree (AST), which can validate the structure and catch errors early.
+> **Current application boundary:** script previews and pivot queries execute
+> collection pipelines only. Writes, change streams, and database/document
+> sources are explicitly rejected there. Database commands can be generated,
+> but dedicated database cursor routing, protected write execution, and streaming
+> lifecycle management remain separate work.
 
- 
+Read [execution and compatibility](afh-execution.md) before running exported
+commands. This book documents implemented syntax, not a promise that every
+example is executable on every MongoDB installation.
 
-#### 4. Enhanced Maintainability
-- Easier to Modify:
-  - AFH scripts are easier to update and extend due to their clear structure and reduced verbosity.
-  - Developers can quickly identify and modify specific stages without navigating through complex JSON.
+## Questions readers commonly ask
 
-- Reusable Patterns:
-  - AFH allows for better reuse of pipeline components, making it easier to maintain and share common patterns.
+**Is this a SQL translator?** No. AFH makes aggregation stages easier to read
+without introducing relational joins, SQL grouping rules, or an optimizer.
 
- 
+**Can I use a MongoDB feature without an AFH keyword?** Use [DO](afh-do.md)
+for an entire stage. Inside a supported expression position, use the
+[`JSON` expression escape](afh-syntax.md#raw-json-and-expression-escapes).
 
-#### 5. Better Debugging and Visualization
-- Logical Flow:
-  - The AFH syntax presents the pipeline as a logical sequence of operations, making it easier to understand the data flow.
+**Can I inspect the result without running MongoDB?** Yes.
+`LanguageParser.ParseScriptToAST(script).AsJson()` generates pipeline JSON;
+`LanguageParser.ParseAggregationJsonToAST(collection, json).AsText()` formats
+AFH. See the [API guide](afh-api.md).
 
-- Explainability:
-  - AFH scripts can be converted into JSON for execution, while retaining the original human-readable format for documentation and debugging.
+**Does a valid script guarantee a valid MongoDB query?** No. MongoDB still
+validates types, operators, indexes, permissions, stage eligibility, and server
+capabilities. Local execution validation adds safeguards but is not a complete
+MongoDB semantic validator.
 
- 
-
-#### 6. Developer Productivity
-- Faster Development:
-  - Writing AFH scripts is faster than constructing JSON pipelines, especially for complex queries.
-  - The syntax is designed to minimize boilerplate and focus on the logic of the query.
-
-- Integration with Tools:
-  - AFH integrates with tools like the `Browse` and `Aggregation Script` pages in dbMango, allowing users to write, test, and execute pipelines seamlessly.
-
- 
-
-#### 7. Educational Value
-- Easier Learning Curve:
-  - AFH is more approachable for developers new to MongoDB aggregation, as it abstracts away the complexities of JSON syntax.
-
-- Documentation and Examples:
-  - AFH scripts are easier to document and share, making them ideal for onboarding and collaboration.
-
- 
-
-### Comparison Example
-
- 
-
-JSON Pipeline:
-
-```json
-    [
-       { "$match": { "field1": "value", "field2": { "$gt": 10 } } },
-       { "$group": { "_id": "$field3", "Total": { "$sum": "$field4" } } },
-       { "$sort": { "field3": 1 } }
-    ]
-```
-
-AFH Equivalent:
-
-```sql
-    FROM "CollectionName"
-    PIPELINE {
-       WHERE field1 == "value" AND field2 > 10
-       GROUP BY field3 LET sum(field4) AS Total
-       SORT BY field3 ASC
-    }
-```
-
-#### Conclusion
-
-
-AFH significantly improves the experience of working with MongoDB aggregation pipelines by making them more readable, maintainable, and developer-friendly. It reduces the complexity of JSON, enabling faster development and easier debugging, while maintaining the full power of MongoDB's aggregation framework.
-
-
-# FAQ
-
-Q: Why not using SQL? 
-
-A: It only available for Atlas (paid, hosted version of MongoDB). Also it can't support all the features of aggregation pipleline without propietary extensions anyway.
-
-Q: Why not simply implementing SQL translator?
-
-A: It looks very hard and I doubt it'll support all features of aggregation pipeline.
-
-Q: What are the key advantages of AFH syntax over JSON?
-
-A: AFH syntax offers several advantages:
-   - **Readability**: It uses intuitive keywords like `WHERE`, `GROUP BY`, and `SORT BY`, making pipelines easier to understand.
-   - **Reduced Verbosity**: Eliminates repetitive JSON keys and braces, making scripts concise.
-   - **Error Reduction**: Simplified syntax reduces common JSON errors like missing commas or brackets.
-   - **Maintainability**: Easier to modify and extend due to its clear structure.
-
-Q: How does AFH handle complex pipeline stages?
-
-A: AFH allows embedding plain JSON for unknown or complex stages using the `DO` block. This ensures full compatibility with MongoDB's aggregation framework while retaining the benefits of AFH syntax.
-
-Q: Can AFH scripts be converted back to JSON?
-
-A: Yes, AFH scripts are designed to be 1:1 convertible to JSON. This ensures that developers can use AFH for readability and debugging while executing the equivalent JSON pipeline in MongoDB.
-
-Q: Is AFH suitable for beginners?
-
-A: Absolutely. AFH's declarative style and SQL-like syntax make it more approachable for developers new to MongoDB aggregation. It abstracts away the complexities of JSON, providing a smoother learning curve.
-
-Q: Does AFH support all MongoDB aggregation features?
-
-A: AFH is designed to support all MongoDB aggregation features. For stages that don't have a direct AFH equivalent, developers can use the `DO` block to include raw JSON. For unsupported parameters `OPTIONS` part containe plain JSON applied to the result of AFH stage translation.
-
-Q: How does AFH improve debugging?
-
-A: AFH scripts present the pipeline as a logical sequence of operations, making it easier to trace data flow. Additionally, the human-readable format simplifies identifying and fixing issues.
-
-Q: Can AFH scripts be reused across projects?
-
-A: Yes, AFH's modular and declarative structure makes it easy to reuse and share pipeline components, improving maintainability and collaboration.
+[Contents](afh-contents.md) | [Next: language syntax](afh-syntax.md)

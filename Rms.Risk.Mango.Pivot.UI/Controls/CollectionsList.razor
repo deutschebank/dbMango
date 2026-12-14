@@ -1,0 +1,298 @@
+﻿@using Rms.Risk.Mango.Pivot.Core.MongoDb
+@using Rms.Risk.Mango.Interfaces
+@using System.Collections.Concurrent
+
+@implements IDisposable
+
+@inject IUserSession                 UserSession
+@inject ILogger<CollectionsList>     Logger
+@inject IMongoCollectionStatsService CollectionStatsService
+
+@*
+ *                                dbMango
+ *
+ * Copyright 2025 Deutsche Bank AG
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *@
+
+<style>
+    .meta {
+        color: grey;
+    }
+
+    .audit {
+        color: orangered;
+    }
+
+    .size {
+        color: grey;
+        font-size: 0.9em;
+    }
+
+    .sharded {
+        color: olivedrab;
+        font-size: 0.9em;
+    }
+</style>
+
+<div class="@(ShowSearch ? "" : Class)">
+    @if (ShowSearch)
+    {
+        <div class="mr-2">
+            <FormItemSearch @bind-Value="_filter.SearchString" Enabled="@(Enabled && _isReady)" />
+        </div>
+    }
+
+    <FormItemList T="string" Enabled="@(Enabled && _isReady)" Class="@Class" Name="@(ShowSearch ? "" : "Collection")"
+                  Value="@Value" ValueChanged="SetValue" Values="@(_filter.Filter(_collections).ToList())" IsSelectable="IsSelectable">
+        <OptionTemplate>
+            <div class="d-flex">
+                @if(Multiselect)
+                {
+                    <label class="toggle-switch toggle-switch-xs input-group-text" style="display: inline-block">
+                        <input type="checkbox" disabled="@(!Enabled)" checked="@(_selection.GetValueOrDefault(context))" @onclick="@(() => SelectCollection(context))" />
+                        <span class="slider" data-label-on="" data-label-off=""></span>
+                    </label>
+                }
+                <div class="flex-grow-1 m-1 @GetCollectionClass(context)">@context</div>
+                @if (_stats.TryGetValue(context, out var stat))
+                {
+                    if (stat.Sharded)
+                    {
+                        <div class="m-1 sharded">Sharded</div>
+                    }
+                    <div class="m-1 size">@NumbersUtils.ToHumanReadable(stat.Size)</div>
+                }
+            </div>
+            @if (_error != null)
+            {
+                <div class="alert alert-danger" role="alert">@_error</div>
+            }
+        </OptionTemplate>
+    </FormItemList>
+</div>
+
+@code {
+    [Parameter] public string Class       { get; set; } = "";
+    [Parameter] public bool   Multiselect { get; set; }
+    [Parameter] public bool   ShowSearch  { get; set; } = true;
+    [Parameter] public bool   Enabled     { get; set; } = true;
+    [Parameter] public bool   ShowStats   { get; set; } = true;
+    [Parameter] public Func<string, string>? CollectionClass { get; set; }
+
+    [Parameter] public string Value { get; set; } = "";
+
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+
+    [Parameter] public List<string>? Collections { get; set; }
+
+    [Parameter] public List<string> Selection { get; set; } = [];
+
+    [Parameter] public EventCallback<List<string>> SelectionChanged { get; set; }
+
+    private          bool                                          _isReady;
+    private readonly ConcurrentDictionary<string, CollectionStats> _stats              = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<string>                                  _collections        = [];
+    private readonly Dictionary<string, bool>                      _selection          = [];
+    private readonly CancellationTokenSource                       _globalCancellation = new();
+    private readonly StringFilter                                  _filter             = new();
+
+    private string _loadedKey = "";
+    private string[]? _explicitCollections;
+    private string? _error;
+    private int _loadVersion;
+
+
+    public void Dispose()
+    {
+        _globalCancellation.Cancel();
+        _globalCancellation.Dispose();
+    }
+
+    public Task SelectAll()   => SetSelectionAsync(_collections.Where(IsSelectable));
+    public Task SelectNone()  => SetSelectionAsync([]);
+    public Task SelectMeta()  => SetSelectionAsync(_collections.Where(x => IsSelectable(x) && x.EndsWith("-Meta",StringComparison.OrdinalIgnoreCase)));
+    public Task SelectCache() => SetSelectionAsync(_collections.Where(x => IsSelectable(x) && x.EndsWith("-Cache", StringComparison.OrdinalIgnoreCase)));
+
+    protected override async Task OnParametersSetAsync()
+    {
+        SetSelection(Selection ?? []);
+        var key = Collections != null
+            ? "explicit"
+            : $"{UserSession.Database}|{UserSession.DatabaseInstance}";
+
+        if (Collections == null &&
+            (string.IsNullOrWhiteSpace(UserSession.Database) || string.IsNullOrWhiteSpace(UserSession.DatabaseInstance)))
+            return;
+
+        if (key == _loadedKey && (Collections == null || Collections.SequenceEqual(_explicitCollections ?? [], StringComparer.Ordinal)))
+            return;
+
+        _loadedKey = key;
+        _explicitCollections = Collections?.ToArray();
+        await LoadCollectionsAsync(++_loadVersion, _explicitCollections);
+    }
+
+    private async Task LoadCollectionsAsync(int version, string[]? explicitCollections)
+    {
+        _isReady = false;
+        _error = null;
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(_globalCancellation.Token, timeout.Token);
+            var collections = explicitCollections ?? (await UserSession.MongoDbAdmin.ListCollections(linked.Token));
+            if (version != _loadVersion || _globalCancellation.IsCancellationRequested)
+                return;
+            var grouped = collections
+               .GroupBy(x =>
+                            x.EndsWith("-Meta", StringComparison.OrdinalIgnoreCase)
+                                ? " Meta"
+                                : x.EndsWith("-Cache", StringComparison.OrdinalIgnoreCase)
+                                    ? " Cache"
+                                    : " Data"
+                );
+
+            // make a copy of pre-selected collections
+            var selection = new Dictionary<string, bool>(_selection); 
+
+            _collections.Clear();
+            _selection.Clear();
+            _stats.Clear();
+            foreach( var group in grouped)
+            {
+                _collections.Add(group.Key);
+                foreach (var coll in group.OrderBy(x => x).Select(x => x))
+                {
+                    _collections.Add(coll);
+                    _selection[coll] = selection.GetValueOrDefault(coll);
+                }
+
+            }
+            Selection = CurrentSelection();
+
+            if (!_collections.Contains(Value))
+            {
+                Value = _collections.FirstOrDefault(x => !x.StartsWith(" ")) ?? "";
+                await ValueChanged.InvokeAsync(Value);
+            }
+
+            _isReady = true;
+            await InvokeAsync(StateHasChanged);
+
+            if (ShowStats)
+                _ = LoadCollStats(version);
+        }
+        catch (OperationCanceledException) when (_globalCancellation.IsCancellationRequested)
+        {
+            // The component was disposed.
+        }
+        catch (Exception e)
+        {
+            Logger.LogError(e, "Failed to load collections");
+            if (version == _loadVersion)
+            {
+                _loadedKey = "";
+                _error = e.Message;
+            }
+        }
+    }
+
+    private string GetCollectionClass(string collectionName) =>
+        CollectionClass?.Invoke(collectionName) ??
+        (collectionName.EndsWith("-Meta", StringComparison.OrdinalIgnoreCase) || collectionName.EndsWith("-Cache", StringComparison.OrdinalIgnoreCase)
+            ? "meta"
+            : collectionName.StartsWith("dbMango-", StringComparison.OrdinalIgnoreCase)
+                ? "audit"
+                : "");
+
+    private static bool IsSelectable(string arg) => !arg.StartsWith(" ");
+
+    private async Task LoadCollStats(int version)
+    {
+        try
+        {
+            var stats = await CollectionStatsService.LoadCollStats(
+                UserSession,
+                (state, _) =>
+                {
+                    if (version != _loadVersion || _globalCancellation.IsCancellationRequested)
+                        return Task.CompletedTask;
+                    _stats[state.Name] = state;
+                    return InvokeAsync(StateHasChanged);
+                },
+                _globalCancellation.Token);
+            if (version != _loadVersion || _globalCancellation.IsCancellationRequested)
+                return;
+            _stats.Clear();
+            foreach (var stat in stats)
+            {
+                _stats[stat.Key] = stat.Value;
+            }
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (OperationCanceledException) when (_globalCancellation.IsCancellationRequested)
+        {
+            // The component was disposed.
+        }
+        catch (Exception error)
+        {
+            Logger.LogError(error, "Failed to load collection statistics");
+            if (version == _loadVersion)
+            {
+                _error = error.Message;
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+    }
+
+    private Task SetValue(string collection)
+    {
+        if (!Enabled || Value == collection || !IsSelectable(collection))
+            return Task.CompletedTask;
+        Value = collection;
+        return ValueChanged.InvokeAsync(collection);
+    }
+
+    private Task SelectCollection(string collection)
+    {
+        if (!Enabled)
+            return Task.CompletedTask;
+        var sel = _selection.GetValueOrDefault(collection);
+        _selection[collection] = !sel;
+        Selection = CurrentSelection();
+        return SelectionChanged.InvokeAsync(Selection);
+    }
+
+    private List<string> CurrentSelection() =>
+        _selection.Where(x => x.Value).Select(x => x.Key).OrderBy(x => x).ToList();
+
+    private void SetSelection(IEnumerable<string> values)
+    {
+        var selected = values.Where(x => IsSelectable(x) && (_collections.Count == 0 || _collections.Contains(x))).ToHashSet();
+        _selection.Clear();
+        foreach (var collection in selected)
+            _selection[collection] = true;
+        Selection = CurrentSelection();
+    }
+
+    private Task SetSelectionAsync(IEnumerable<string> values)
+    {
+        var previous = CurrentSelection();
+        SetSelection(values);
+        return previous.SequenceEqual(Selection) ? Task.CompletedTask : SelectionChanged.InvokeAsync(Selection);
+    }
+
+}

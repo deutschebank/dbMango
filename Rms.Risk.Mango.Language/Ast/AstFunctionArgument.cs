@@ -18,21 +18,27 @@
  */
 namespace Rms.Risk.Mango.Language.Ast;
 
+/// <summary>Represents a named or positional function argument.</summary>
 public class AstFunctionArgument : AstExpression
 {
+    /// <summary>Creates an argument without an initial value.</summary>
     public AstFunctionArgument()
     {
     }
 
+    /// <summary>Creates an argument with an optional name and expression value.</summary>
     public AstFunctionArgument(string? name, AstExpression value)
     {
         Name = name!;
         Add(value);
     }
 
+    /// <summary>Gets the argument name, or an empty name for a positional argument.</summary>
     public string Name { get; internal set{ field = PreprocessFieldName(value); } } = "";
+    /// <summary>Gets the argument value.</summary>
     public AstExpression Value => Children.OfType<AstExpression>().First();
 
+    /// <inheritdoc />
     public override void Append(StringBuilder sb, int indent)
     {
         if (!string.IsNullOrEmpty(Name))
@@ -40,6 +46,7 @@ public class AstFunctionArgument : AstExpression
         Value.Append(sb, indent);
     }
 
+    /// <inheritdoc />
     public override JsonNode? AsJson()
         => string.IsNullOrWhiteSpace(Name)
             ? Value.AsJson()

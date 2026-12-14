@@ -21,7 +21,7 @@
 namespace Tests.Rms.Risk.Mango;
 
 [TestFixture]
-public class PivotKeysComponentTests
+internal class PivotKeysComponentTests
 {
     private static PivotKeysComponent.ItemWithSelection Make(string text) =>
         new() { Text = text, IsSelected = false, Changed = (_, _) => { } };

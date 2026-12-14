@@ -22,10 +22,12 @@ using Rms.Risk.Mango.Pivot.UI.Services;
 
 namespace Rms.Risk.Mango.Pivot.UI.Controls;
 
+/// <summary>Creates modal dialogs for confirmations, messages, and errors.</summary>
 public static class ModalDialogUtils
 {
     private static ILogger? _logger;
 
+    /// <summary>Sets the logger used to record dialog messages.</summary>
     public static void SetLogger(ILogger logger) => _logger = logger;
 
     /// <summary>

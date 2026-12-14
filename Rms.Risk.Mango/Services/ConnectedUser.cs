@@ -18,13 +18,18 @@
  */
 ﻿namespace Rms.Risk.Mango.Services;
 
+/// <summary>A connected user with a generated connection ID and UTC start time.</summary>
 public class ConnectedUser : IConnectedUser
 {
+    /// <inheritdoc />
     public Guid     Id             { get; } = Guid.NewGuid();
+    /// <inheritdoc />
     public DateTime ConnectedAtUtc { get; } = DateTime.UtcNow;
 
 
+    /// <inheritdoc />
     public string Name { get; set; } = "anonymous";
 
+    /// <inheritdoc />
     public override string ToString() => $"{ConnectedAtUtc:yyyy-MM-dd HH:mm:ss} {Name}";
 }

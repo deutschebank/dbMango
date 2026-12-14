@@ -21,7 +21,7 @@
 namespace Tests.Rms.Risk.Mango;
 
 [TestFixture]
-public class ExpiringConcurrentDictionaryTests
+internal class ExpiringConcurrentDictionaryTests
 {
     [Test]
     public void GetOrAdd_ShouldAddAndRetrieveValue()

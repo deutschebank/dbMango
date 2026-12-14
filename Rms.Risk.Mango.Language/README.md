@@ -2,38 +2,16 @@
 
 See [documentation](../Rms.Risk.Mango/wwwroot/docs/afh-overview.md).
 
-# Compiling
+## Compiling
 
-Unfortunately there is something is wrong with `Antlr4` tooling. According to https://github.com/kaby76/Antlr4BuildTasks/blob/master/Readme.md the
-project is setup correctly however we are experiencing the following error:
+The language project requires Java and `antlr4-4.13.1-complete.jar` in
+`$(SolutionDirectory)tools/Antlr4`. Obtain the jar from the approved GCP
+Artifactory. The build reports an error if it is missing; it does not download
+the tool automatically.
 
-> ANT02: Went through the complete probe list looking for an Antlr4 tool jar, but could not find anything
+After ANTLR generation, the build escapes the `object` rule's references in
+generated XML comments. This fixes C# documentation diagnostics without
+changing the generated parser API.
 
-To workaround it you can use one of the options:
-
-1. To download it automatically during the build, uncomment this section within Rms.Risk.Mango.Language.csproj :
-   ```
-   <!--
-     <PropertyGroup>
-       <AntlrJarDir>$(SolutionDirectory)Resources/Antlr4</AntlrJarDir>
-       <AntlrJarFile>antlr4-4.13.1-complete.jar</AntlrJarFile>
-       <AntlrJarPath>$(AntlrJarDir)/$(AntlrJarFile)</AntlrJarPath>
-       <AntlrDownloadUrl>https://www.antlr.org/download/antlr-4.13.2-complete.jar</AntlrDownloadUrl>
-     </PropertyGroup>
-   
-     <Target Name="EnsureAntlr4Jar" BeforeTargets="Antlr4Compile">
-       <Message Text="Ensuring ANTLR jar exists at $(AntlrJarPath)" Importance="High" />
-       <MakeDir Directories="$(AntlrJarDir)" Condition="!Exists('$(AntlrJarDir)')" />
-       <Exec Condition="!Exists('$(AntlrJarPath)') AND '$([System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform($([System.Runtime.InteropServices.OSPlatform]::Windows)))' == 'true'"
-             Command="powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -Command &quot;Invoke-WebRequest -Uri $(AntlrDownloadUrl) -OutFile '$(AntlrJarPath)'&quot;" />
-       <Exec Condition="!Exists('$(AntlrJarPath)') AND '$([System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform($([System.Runtime.InteropServices.OSPlatform]::Windows)))' != 'true'"
-             Command="bash -c &quot;curl -L -o '$(AntlrJarPath)' $(AntlrDownloadUrl)&quot;" />
-       <Message Condition="Exists('$(AntlrJarPath)')" Text="ANTLR jar present: $(AntlrJarPath)" Importance="High" />
-     </Target>
-   -->
-   ```
-
-2. Download `jar` https://www.antlr.org/download.html (direct link https://www.antlr.org/download/antlr-4.13.2-complete.jar)
-   and put it into `$(SolutionDirectory)Resources/Antlr4` folder. Create one if needed.
-
-Now it should work.
+For the combined dbMango checkout, set `NO_DIRECT_DOWNLOAD=1` so the OSS
+projects use the sibling `dbMango` solution directory and its tool jar.

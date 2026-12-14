@@ -3,6 +3,7 @@
 @inject IJSRuntime   JsRuntime
 @inject IUserSession  Session
 @inject IMenuService MenuService
+@inject Microsoft.Extensions.Logging.ILogger<NavMenu> Logger
 
 @*
  *                                dbMango
@@ -42,6 +43,7 @@
                         </a>
                         <div class="dropdown-menu" aria-labelledby="navbarDropdown1">
                             <NavLink class="dropdown-item" href="#">Change database</NavLink>
+                            <NavLink class="dropdown-item" href="admin/db-health">MongoDB health</NavLink>
                             <hr />
                             <NavLink class="dropdown-item" href="admin/shell">Shell</NavLink>
                             <NavLink class="dropdown-item" href="admin/list-commands">List commands</NavLink>
@@ -54,7 +56,6 @@
                             <hr />
                             <NavLink class="dropdown-item" href="admin/manage">Database management</NavLink>
                             <NavLink class="dropdown-item" href="admin/sync-structure">Sync structure</NavLink>
-                            <NavLink class="dropdown-item" href="admin/db-stats">Storage size</NavLink>
                             <NavLink class="dropdown-item" href="admin/roles">Roles management</NavLink>
                             <NavLink class="dropdown-item" href="admin/users">Users management</NavLink>
                             <NavLink class="dropdown-item" href="admin/config">Configuration overrides</NavLink>
@@ -72,12 +73,12 @@
                         </a>
                         <div class="dropdown-menu" aria-labelledby="navbarDropdown2">
                             <NavLink class="dropdown-item" href="#">Change database</NavLink>
+                            <NavLink class="dropdown-item" href="admin/db-health">MongoDB health</NavLink>
                             <hr />
                             <NavLink class="dropdown-item" href="admin/commands">Commands</NavLink>
                             <NavLink class="dropdown-item" href="user/browse">Browse</NavLink>
                             <NavLink class="dropdown-item" href="user/find">Find</NavLink>
                             <NavLink class="dropdown-item" href="user/aggregate">Aggregate</NavLink>
-                            <NavLink class="dropdown-item" href="user/afh">Aggregation for Humans</NavLink>
                             <NavLink class="dropdown-item" href="user/pivot">Pivot</NavLink>
                             <hr />
                             <NavLink class="dropdown-item" href="user/insert">Insert</NavLink>
@@ -148,8 +149,16 @@
         if (!firstRender) return;
 
         //this is the first opportunity i have to set the title as JS has been initialised
-        await JsRuntime.InvokeVoidAsync("DashboardUtils.SetDocumentTitle", Header + " " + AppName);
-        await JsRuntime.InvokeVoidAsync("DashboardUtils.SetFavicon",       FavIcon);
+        try
+        {
+            await JsRuntime.InvokeVoidAsync("DashboardUtils.SetDocumentTitle", Header + " " + AppName);
+            await JsRuntime.InvokeVoidAsync("DashboardUtils.SetFavicon",       FavIcon);
+        }
+        catch (JSException ex)
+        {
+            Logger.LogError(ex, "Unable to initialize the navigation title and favicon");
+            throw;
+        }
     }
 
     private static string Env     => Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ?? Environments.Development;

@@ -98,7 +98,7 @@
                 <div class="row align-items-start mt-4">
                     <FormButton Class="mr-2" OnClick="@NavigateToBrowse" Name="Browse" />
                     <FormButton Class="mr-2" OnClick="@NavigateToPivot" Name="Pivot" />
-                    <FormButton Class="mr-2" OnClick="@NavigateToAfh" Name="Aggregate" />
+                    <FormButton Class="mr-2" OnClick="@NavigateToAggregate" Name="Aggregate" />
                     <AuthorizeView Policy="WriteAccess" Resource="@Database" Context="ctx2">
                         <Authorized Context="ctx">
                             <FormButton Class="mr-2" OnClick="@NavigateToShell" Name="Shell" />
@@ -332,7 +332,19 @@
         var url = NavigationManager.BaseUri + $"?db={Database}";
         if (!string.IsNullOrWhiteSpace(DatabaseInstance))
             url += $"&instance={DatabaseInstance}";
-        JsRuntime.InvokeAsync<string>("DashboardUtils.ChangeUrl", url);
+        _ = ChangeUrlAsync();
+
+        async Task ChangeUrlAsync()
+        {
+            try
+            {
+                await JsRuntime.InvokeVoidAsync("DashboardUtils.ChangeUrl", url);
+            }
+            catch (Exception)
+            {
+                // URL synchronization is best effort.
+            }
+        }
     }
 
     private async Task<List<string>> GetDatabasesInstanceNames()
@@ -354,7 +366,7 @@
 
     private void NavigateToBrowse() => NavigationManager.NavigateTo("/user/browse");
     private void NavigateToPivot()  => NavigationManager.NavigateTo("/user/pivot");
-    private void NavigateToAfh()    => NavigationManager.NavigateTo("/user/afh");
+    private void NavigateToAggregate() => NavigationManager.NavigateTo("/user/aggregate");
     private void NavigateToShell()  => NavigationManager.NavigateTo("/admin/shell");
 
     private string GetTooltip(NoAccessToRec rec)

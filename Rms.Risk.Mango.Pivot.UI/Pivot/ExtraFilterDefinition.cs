@@ -22,43 +22,65 @@ using Rms.Risk.Mango.Pivot.Core.Models;
 
 namespace Rms.Risk.Mango.Pivot.UI.Pivot;
 
+/// <summary>Defines controls for editing and serializing pivot extra filters.</summary>
 public class ExtraFilterDefinition
 {
+    /// <summary>Control type identifier for a dropdown.</summary>
     public const string ControlTypeDropDown        = "DropDown";
+    /// <summary>Control type identifier for a date picker.</summary>
     public const string ControlTypeDatePicker      = "DatePicker";
+    /// <summary>Selector query placeholder for the current collection.</summary>
     public const string CurrentCollectionSignature = "[COLLECTION]";
+    /// <summary>Dropdown value representing an unrestricted selection.</summary>
     public const string Any                        = "<Any>";
 
+    /// <summary>Configuration for one extra-filter control.</summary>
     [SuppressMessage("ReSharper", "PropertyCanBeMadeInitOnly.Global")]
     [SuppressMessage("ReSharper", "AutoPropertyCanBeMadeGetOnly.Global")]
     public class FilterControl
     {
+        /// <summary>Control type identifier.</summary>
         public string ControlType         { get; set; } = string.Empty;
+        /// <summary>Whether the control allows multiple selections.</summary>
         public bool   AllowMultiselect    { get; set; }
+        /// <summary>Label shown to the user.</summary>
         public string DisplayName         { get; set; } = string.Empty;
+        /// <summary>Field to which the filter applies.</summary>
         public string FieldName           { get; set; } = string.Empty;
+        /// <summary>Initial selection or date, if configured.</summary>
         public string? DefaultValue       { get; set; }
+        /// <summary>Format used by the control.</summary>
         public string Format              { get; set; } = string.Empty;
+        /// <summary>Collection used to obtain selector values, if configured.</summary>
         [BsonIgnoreIfNull]
         public string? SelectorCollection { get; set; } = string.Empty;
+        /// <summary>Query used to obtain selector values, if configured.</summary>
         [BsonIgnoreIfNull]
         public string? SelectorQuery      { get; set; } = string.Empty;
+        /// <summary>Explicit selector values.</summary>
         [BsonIgnoreIfNull]
         public List<string> Values        { get; set; } = [];
     }
 
+    /// <summary>Selected dropdown values or date range for a filter control.</summary>
     public class FilterValue
     {
+        /// <summary>Whether multiple values or a date range are selected.</summary>
         public bool             MultipleSelected { get; set; }
+        /// <summary>Selected dropdown values.</summary>
         public HashSet<string>? Value            { get; set; }
+        /// <summary>Start of the selected date range.</summary>
         public string?          RangeStart       { get; set; }
+        /// <summary>End of the selected date range.</summary>
         public string?          RangeEnd         { get; set; }
     }
 
 
     // ReSharper disable once PropertyCanBeMadeInitOnly.Global
+    /// <summary>Filter controls in display and value order.</summary>
     public List<FilterControl> Filter { get; set; } = new ();
 
+    /// <summary>Parses query parameters into values corresponding to the configured controls.</summary>
     public List<FilterValue> ParseQueryParameters(Dictionary<string, string> queryParameters)
     {
         List<FilterValue> values = new(new FilterValue[Filter.Count]);
@@ -111,6 +133,7 @@ public class ExtraFilterDefinition
         return values;
     }
 
+    /// <summary>Serializes selected filter values into query parameters keyed by field name.</summary>
     public Dictionary<string, string> CreateQueryParameters(List<FilterValue> values)
     {
         var queryParameters = new Dictionary<string, string>();
@@ -140,6 +163,7 @@ public class ExtraFilterDefinition
     }
 
 
+    /// <summary>Extracts control values from an expression group, applying defaults when it is empty.</summary>
     public List<FilterValue> ParseExtraFilter(FilterExpressionTree.ExpressionGroup extraFilter)
     {
         // Clear the current _values list
@@ -226,6 +250,7 @@ public class ExtraFilterDefinition
         return values;
     }
 
+    /// <summary>Creates an expression group from the configured controls and their selected values.</summary>
     public FilterExpressionTree.ExpressionGroup CreateExtraFilter(List<FilterValue> values)
     {
         // Convert _values into ExtraFilter using FilterDef as a guide.

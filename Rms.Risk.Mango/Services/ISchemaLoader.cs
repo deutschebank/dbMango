@@ -20,8 +20,9 @@ using MongoDB.Bson;
 
 namespace Rms.Risk.Mango.Services;
 
+/// <summary>Loads a collection's JSON schema.</summary>
 public interface ISchemaLoader
 {
+    /// <summary>Loads or infers the schema for a collection, or returns null when unavailable.</summary>
     Task<BsonDocument?> LoadSchema(string collection, CancellationToken token = default);
 }
-

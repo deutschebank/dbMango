@@ -18,16 +18,20 @@
  */
 namespace Rms.Risk.Mango.Language.Ast;
 
+/// <summary>AFH array expression containing child expressions.</summary>
 public class AstExpressionArray : AstExpression
 {
+    /// <summary>Creates an array expression from its elements.</summary>
     public AstExpressionArray(IEnumerable<AstExpression> elements)
     {
         foreach( var v in elements)
             Add(v);
     }
 
+    /// <summary>Array element expressions in source order.</summary>
     public IReadOnlyList<AstExpression> Elements => Children.OfType<AstExpression>().ToList();
 
+    /// <inheritdoc />
     public override void Append(StringBuilder sb, int indent)
     {
         sb.AppendLine("[");
@@ -46,5 +50,6 @@ public class AstExpressionArray : AstExpression
         sb.Append($"{Spaces(indent)}]");
     }
 
+    /// <inheritdoc />
     public override JsonNode? AsJson() => new JsonArray([.. Elements.Select(x => x.AsJson())]);
 }

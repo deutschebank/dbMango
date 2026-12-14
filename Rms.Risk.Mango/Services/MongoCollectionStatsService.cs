@@ -23,6 +23,7 @@ using Rms.Risk.Mango.Interfaces;
 
 namespace Rms.Risk.Mango.Services;
 
+/// <summary>Loads and caches MongoDB collection statistics.</summary>
 public class MongoCollectionStatsService : IMongoCollectionStatsService
 {
     private record Args(IMongoDbDatabaseAdminService Admin, Func<CollectionStats, CancellationToken, Task> Callback);
@@ -30,11 +31,13 @@ public class MongoCollectionStatsService : IMongoCollectionStatsService
     // databaseName -> ( collectionName -> stats )
     private static ExpiringObjectPool<string, Dictionary<string, CollectionStats>, Args>? _collectionsCache;
 
+    /// <summary>Initializes the collection statistics cache.</summary>
     public MongoCollectionStatsService()
     {
         _collectionsCache ??= new(LoadCollStatsInternal, TimeSpan.FromMinutes(30), TimeSpan.FromMinutes(1));
     }
 
+    /// <inheritdoc />
     public async Task<Dictionary<string, CollectionStats>> LoadCollStats(IUserSession user, Func<CollectionStats, CancellationToken, Task> callback, CancellationToken token)
     {
         var args = new Args(

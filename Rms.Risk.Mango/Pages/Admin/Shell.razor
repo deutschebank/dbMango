@@ -301,7 +301,15 @@
 
     private async Task UpdateCommands(IReadOnlyCollection<CommandDef> commands)
     {
-        await JsRuntime.InvokeVoidAsync("DashboardUtils.SetMongoDbCommands", [commands.Select(x => x.Name).ToArray()] );
+        try
+        {
+            await JsRuntime.InvokeVoidAsync("DashboardUtils.SetMongoDbCommands", [commands.Select(x => x.Name).ToArray()] );
+        }
+        catch (JSException ex)
+        {
+            await Display(ex);
+            return;
+        }
         StateHasChanged();
     }
 
@@ -497,36 +505,16 @@
 
     public static async Task<string?> CanExecuteCommand(IUserSession userSession, Func<Func<Task>, Task> invokeAsync, IModalService modal, bool checkExtraInfo = true)
     {
-        var check = new [] { false };
-
-        await invokeAsync(async () => check[0] = await userSession.HasValidTask(checkExtraInfo));
-
-        if (check[0]) 
-            return userSession.TaskNumber;
-
-        var res = await ModalDialogUtils.ShowConfirmationDialogWithInput(
-            modal,
-            "Elevated execution",
-            "Please enter a valid task number number to continue. It needs to be in execution state and has an open time window.",
-            "Valid task number:",
-            userSession.TaskNumber
-        );
-
-        if (string.IsNullOrWhiteSpace(res))
-            return null;
-
-        userSession.TaskNumber = res;
-
-        await invokeAsync(async () => check[0] = await userSession.HasValidTask(checkExtraInfo));
-
-        if (check[0]) 
-            return userSession.TaskNumber;
-
-        var msg = userSession.TaskCheckError
-               ?? "The given task number is not valid: " + res;
-        await ModalDialogUtils.ShowInfoDialog(modal, "Execution not allowed", msg);
-
-        return null;
+        string? ticket = null;
+        await invokeAsync(async () => ticket = await TaskNumberCheck.GetTicket(
+            userSession,
+            current => ModalDialogUtils.ShowConfirmationDialogWithInput(
+                modal, "Elevated execution",
+                "Please enter a valid task number number to continue. It needs to be in execution state and has an open time window.",
+                "Valid task number:", current),
+            error => ModalDialogUtils.ShowInfoDialog(modal, "Execution not allowed", error),
+            checkExtraInfo));
+        return ticket;
     }
 
     public static void UpdateComment(BsonDocument parsed, string ticket, string email)
@@ -581,7 +569,19 @@
     {
         var url = GetUrl(json);
 
-        JsRuntime.InvokeAsync<string>("DashboardUtils.ChangeUrl", url);
+        _ = ChangeUrlAsync();
+
+        async Task ChangeUrlAsync()
+        {
+            try
+            {
+                await JsRuntime.InvokeVoidAsync("DashboardUtils.ChangeUrl", url);
+            }
+            catch (Exception)
+            {
+                // URL synchronization is best effort.
+            }
+        }
     }
 
     private string GetUrl(string? json)

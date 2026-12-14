@@ -22,8 +22,10 @@ using Rms.Service.Bootstrap.Security;
 
 namespace Rms.Service.Bootstrap.Health;
 
+/// <summary>Registers and maps the service's standard health checks.</summary>
 public static class HealthChecksExtensionMethods
 {
+    /// <summary>Registers startup and configured health checks when enabled.</summary>
     public static WebApplicationBuilder ConfigureStandardHealthChecks<T>(this WebApplicationBuilder builder, ServiceBootstrapOptions<T> options)
         where T : class
     {
@@ -48,6 +50,7 @@ public static class HealthChecksExtensionMethods
         return builder;
     }
 
+    /// <summary>Maps readiness and liveness endpoints using the configured response writer.</summary>
     public static WebApplication MapStandardHealthChecks<T>(this WebApplication app, ServiceBootstrapOptions<T> options) where T : class
     {
         var hcOptionsReady = new HealthCheckOptions

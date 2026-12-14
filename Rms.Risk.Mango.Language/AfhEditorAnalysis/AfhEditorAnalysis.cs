@@ -23,9 +23,13 @@ namespace Rms.Risk.Mango.Language.AfhEditorAnalysis;
 /// </summary>
 public class AfhDiagnostic
 {
+    /// <summary>Source line containing the diagnostic.</summary>
     public int Line { get; set; }
+    /// <summary>Source column containing the diagnostic.</summary>
     public int Column { get; set; }
+    /// <summary>Description of the diagnostic.</summary>
     public string Message { get; set; } = "";
+    /// <summary>Diagnostic severity: error, warning, or info.</summary>
     public string Severity { get; set; } = "warning"; // "error", "warning", "info"
 }
 

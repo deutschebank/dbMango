@@ -74,6 +74,7 @@
 @code
 {
     [CascadingParameter] BlazoredModalInstance BlazoredModal { get; set; } = null!;
+    [CascadingParameter] IModalService Modal { get; set; } = null!;
 
     [Parameter]
     public IEnumerable<KeyValuePair<string, string>>? Info
@@ -166,7 +167,15 @@
         if (string.IsNullOrEmpty(CopyText))
             return;
 
-        await JsRuntime.InvokeVoidAsync("DashboardUtils.CopyToClipboard", CopyText);
+        try
+        {
+            await JsRuntime.InvokeVoidAsync("DashboardUtils.CopyToClipboard", CopyText);
+        }
+        catch (JSException ex)
+        {
+            await ModalDialogUtils.ShowExceptionDialog(Modal, "Error copying to clipboard", ex);
+            return;
+        }
         _copied = true;
         await InvokeAsync(StateHasChanged);
     }

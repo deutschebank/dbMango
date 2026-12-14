@@ -25,19 +25,28 @@ using Rms.Risk.Mango.Pivot.UI.Services;
 namespace Rms.Risk.Mango.Services.Audit;
 
 // ReSharper disable InconsistentNaming
+/// <summary>Stores and queries MongoDB audit records.</summary>
+/// <param name="_config">MongoDB connection configuration.</param>
+/// <param name="_settings">MongoDB connection settings.</param>
+/// <param name="_auditExpireDays">Audit record retention period in days.</param>
+/// <param name="_log">Audit logger.</param>
+/// <param name="_databaseInstance">Optional database override.</param>
 public class AuditService(MongoDbConfigRecord _config, MongoDbSettings _settings, int _auditExpireDays, ILogger<AuditService> _log, string? _databaseInstance = null) : IAuditService
 // ReSharper restore InconsistentNaming
 {
+    /// <summary>Name of the MongoDB audit collection.</summary>
     public const string AuditCollection = DatabaseStructureLoader.AuditCollection;
 
     private readonly IMongoDatabase _database = MongoDbHelper.GetDatabase(_config, _settings, _databaseInstance);
 
+    /// <inheritdoc />
     public void PreCheck(BsonDocument command)
     {
         if (command.ToJson().Contains(AuditCollection))
             throw new ApplicationException("Forbidden command");
     }
 
+    /// <inheritdoc />
     public async Task Record(AuditRecord rec, CancellationToken token = default)
     {
         if ( _config.DisableDbMangoCollections)
@@ -83,6 +92,7 @@ public class AuditService(MongoDbConfigRecord _config, MongoDbSettings _settings
         await _database.GetCollection<BsonDocument>(AuditCollection).InsertOneAsync(doc, new (), token);
     }
 
+    /// <inheritdoc />
     public async Task<List<AuditRecord>> Audit(DateTime startDate, DateTime endDate, CancellationToken token = default)
     {
         if ( _config.DisableDbMangoCollections)

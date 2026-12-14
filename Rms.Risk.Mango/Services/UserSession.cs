@@ -29,7 +29,7 @@ namespace Rms.Risk.Mango.Services;
 
 internal class UserSession : IUserSession
 {
-    public UserService User => _user;
+    public IUserService User => _user;
 
     public string? TaskNumber     { get; set; }
     public string? TaskCheckError { get; private set; }
@@ -257,7 +257,8 @@ internal class UserSession : IUserSession
 
     public IMongoDbDatabaseAdminService GetShardConnection(
         string  host, 
-        int     port
+        int     port,
+        string? databaseInstance = null
         )
     {
         var config = GetDatabaseConfig(Database);
@@ -267,7 +268,7 @@ internal class UserSession : IUserSession
         shardConfig.AllowShardAccess = false;
         shardConfig.MongoDbUrl       = $"mongodb://{host}:{port}";
 
-        var db = _mongoDbServiceFactory.CreateAdmin(shardConfig, Database, this, DatabaseInstance);
+        var db = _mongoDbServiceFactory.CreateAdmin(shardConfig, Database, this, databaseInstance ?? DatabaseInstance);
         return db;
     }
 

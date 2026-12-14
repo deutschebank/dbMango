@@ -22,7 +22,7 @@ using Tests.Rms.Risk.Mango.Language.Data;
 namespace Tests.Rms.Risk.Mango.Language;
 
 [TestFixture]
-public class ScriptToJsonTests
+internal class ScriptToJsonTests
 {
     private static readonly JsonSerializerOptions _prettyPrint = new()
     {
@@ -194,7 +194,7 @@ public class ScriptToJsonTests
                     },
                     {
                       "Rho2NdOrderImpact": {
-                        "$gt": 1.234E-08
+                        "$gt": 1.234e-8
                       }
                     },
                     {
@@ -437,7 +437,7 @@ public class ScriptToJsonTests
                   "groupBy": {
                     "$divide": [
                       "$Field1",
-                      100
+                      100.0
                     ]
                   },
                   "boundaries": [
@@ -451,7 +451,7 @@ public class ScriptToJsonTests
                     "Gain": {
                       "$divide": [
                         "$Field1",
-                        100
+                        100.0
                       ]
                     }
                   }
@@ -492,7 +492,7 @@ public class ScriptToJsonTests
                   "groupBy": {
                     "$divide": [
                       "$Field1",
-                      100
+                      100.0
                     ]
                   },
                   "buckets": 5,
@@ -501,7 +501,7 @@ public class ScriptToJsonTests
                     "Gain": {
                       "$divide": [
                         "$Field1",
-                        100
+                        100.0
                       ]
                     }
                   }

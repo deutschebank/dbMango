@@ -18,8 +18,12 @@
  */
 namespace Rms.Risk.Mango.Language.Parsers;
 
+/// <summary>Converts parsed AFH JSON expressions into JSON nodes.</summary>
 public static class JsonListenerHelper
 {
+    /// <summary>Converts a parsed JSON object or array.</summary>
+    /// <param name="context">Parser context containing the JSON expression.</param>
+    /// <returns>The corresponding JSON node.</returns>
     public static JsonNode Convert(MongoAggregationForHumansParser.JsonContext context)
     {
         if (context.@object() != null)
@@ -41,19 +45,11 @@ public static class JsonListenerHelper
         }
         else if (context.STRING() != null)
         {
-            return JsonValue.Create(context.STRING().GetText().Trim('"'));
+            return JsonNode.Parse(context.STRING().GetText());
         }
         else if (context.NUMBER() != null)
         {
-            var d = double.Parse(context.NUMBER().GetText());
-            if ( d == Math.Floor(d) )
-            {
-                if ( d >= int.MinValue || d <= int.MaxValue )
-                    return JsonValue.Create((int)d);
-                return JsonValue.Create((long)d);
-            }
-            else
-                return JsonValue.Create(d);
+            return JsonNode.Parse(context.NUMBER().GetText());
         }
         else if (context.GetText() == "true")
         {
@@ -88,6 +84,10 @@ public static class JsonListenerHelper
         return array;
     }
 
+    /// <summary>Converts a parsed JSON object used as a WHERE predicate.</summary>
+    public static JsonObject ConvertObject(MongoAggregationForHumansParser.ObjectContext context)
+        => ConvertToJsonObject(context);
+
     private static JsonObject ConvertToJsonObject(MongoAggregationForHumansParser.ObjectContext context)
     {
         var pairs = new JsonObject();
@@ -100,7 +100,8 @@ public static class JsonListenerHelper
 
     private static KeyValuePair<string, JsonNode?> ConvertToJsonPair(MongoAggregationForHumansParser.PairContext context)
     {
-        var name = context.object_name().GetText().Trim('"');
+        var text = context.object_name().GetText();
+        var name = text.StartsWith('"') ? JsonSerializer.Deserialize<string>(text)! : text;
         var value = ConvertToJsonValue(context.value());
         return new(name, value);
     }

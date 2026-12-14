@@ -27,6 +27,7 @@ using Rms.Risk.Mango.Services.Context;
 
 namespace Rms.Risk.Mango.Services;
 
+/// <summary>Creates and caches MongoDB pivot, audit and administration services.</summary>
 public class MongoDbServiceFactory : IMongoDbServiceFactory
 {
     private const int SessionExpirationMinutes = 30;
@@ -47,6 +48,7 @@ public class MongoDbServiceFactory : IMongoDbServiceFactory
     private readonly ILogger<MongoDbServiceFactory>                                              _log;
     private readonly ILogger<AuditService>                                                       _auditLog;
 
+    /// <summary>Creates a factory using database configuration, application settings and optional plugin services.</summary>
     public MongoDbServiceFactory(
         IDatabaseConfigurationService  databases, 
         IOptions<DbMangoSettings>      settings, 
@@ -80,6 +82,7 @@ public class MongoDbServiceFactory : IMongoDbServiceFactory
         );
     }
 
+    /// <summary>Validates the database name and applies an optional instance override.</summary>
     public static MongoDbConfigRecord GetConfig(MongoDbConfigRecord config, string databaseInstance)
     {
         if (string.IsNullOrWhiteSpace(config.MongoDbDatabase) && string.IsNullOrWhiteSpace(databaseInstance))
@@ -95,15 +98,19 @@ public class MongoDbServiceFactory : IMongoDbServiceFactory
         return config;
     }
 
+    /// <inheritdoc />
     public IPivotTableDataSource CreatePivot(string database, string databaseInstance)
         => _pivotServices.GetOrAdd(new(database,databaseInstance));
 
+    /// <inheritdoc />
     public IMongoDbDatabaseAdminService CreateAdmin(string database, IUserSession session, string databaseInstance)
         => _adminServices.GetOrAdd(new(database, databaseInstance, session));
 
+    /// <inheritdoc />
     public IMongoDbService<BsonDocument> Create(string database, string collection, string databaseInstance)
         => new BsonMongoDbService(GetConfig(_databases.Databases[database].Config, databaseInstance), _settings.Value.Settings, collection, databaseInstance);
 
+    /// <inheritdoc />
     public IMongoDbDatabaseAdminService CreateAdmin(MongoDbConfigRecord config, string auditDatabase, IUserSession session, string databaseInstance)
         => new AuditedMongoDbDatabaseAdminService(
             config,
@@ -111,6 +118,7 @@ public class MongoDbServiceFactory : IMongoDbServiceFactory
             session,
             CreateAudit(auditDatabase, string.IsNullOrWhiteSpace(config.MongoDbDatabase) ? databaseInstance : config.MongoDbDatabase), databaseInstance);
 
+    /// <inheritdoc />
     public IAuditService CreateAudit(string auditDatabase, string databaseInstance)
         => _auditServices.GetOrAdd(new(auditDatabase,databaseInstance));
 

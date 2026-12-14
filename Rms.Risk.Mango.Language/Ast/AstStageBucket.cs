@@ -20,24 +20,36 @@
 
 namespace Rms.Risk.Mango.Language.Ast;
 
+/// <summary>Represents an explicit or automatic bucket aggregation stage.</summary>
 public class AstStageBucket : AstStage
 {
     private readonly List<string> _buckets = [];
+    /// <summary>Gets whether boundaries are chosen automatically.</summary>
     public           bool         Auto            { get; internal set; }
+    /// <summary>Gets the requested number of automatic buckets.</summary>
     public           int          NumberOfBuckets { get; internal set; }
+    /// <summary>Gets the optional automatic boundary granularity.</summary>
     public           string?      Granularity     { get; internal set; }
 
+    /// <summary>Gets the output field expressions.</summary>
     public  IReadOnlyList<AstLet> Fields => Children.OfType<AstLet>().ToList();
 
+    /// <summary>Gets the explicit boundary values.</summary>
     public IReadOnlyList<string> Buckets => _buckets;
 
+    /// <summary>Adds an explicit boundary represented as text.</summary>
     public void AddBucket(string bucket) => _buckets.Add(bucket);
+    /// <summary>Adds a floating-point boundary.</summary>
     public void AddBucket(double bucket) => _buckets.Add(bucket.ToString(CultureInfo.InvariantCulture));
+    /// <summary>Adds an integer boundary.</summary>
     public void AddBucket(long bucket) => _buckets.Add(bucket.ToString());
 
+    /// <summary>Gets the optional default bucket identifier.</summary>
     public string?       DefaultBucket { get; internal set; }
+    /// <summary>Gets the expression used to assign documents to buckets.</summary>
     public AstExpression GroupBy       { get; internal set; } = null!;
 
+    /// <inheritdoc />
     public override void Append(StringBuilder sb, int indent)
     {
         if (Auto)
@@ -152,12 +164,14 @@ public class AstStageBucket : AstStage
         }
     }
 
+    /// <inheritdoc />
     public override JsonNode? AsJson()
         => Auto
             ? AsJsonAuto()
             : AsJsonPlain()
             ;
 
+    /// <summary>Creates the explicit-boundary MongoDB bucket stage.</summary>
     public JsonNode? AsJsonPlain()
     {
         var body = new JsonObject
@@ -206,6 +220,7 @@ public class AstStageBucket : AstStage
         return ApplyOptions(stage);
     }
 
+    /// <summary>Creates the automatic-boundary MongoDB bucket stage.</summary>
     public JsonNode? AsJsonAuto()
     {
         var body = new JsonObject

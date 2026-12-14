@@ -21,15 +21,21 @@ using MongoDB.Driver;
 
 namespace Rms.Risk.Mango.Pivot.Core.MongoDb;
 
+/// <summary>Executes MongoDB administrative commands against a configured database.</summary>
+/// <param name="_config">MongoDB connection configuration.</param>
+/// <param name="_settings">MongoDB connection settings.</param>
+/// <param name="_databaseInstance">Optional database override.</param>
 public class MongoDbDatabaseAdminService(MongoDbConfigRecord _config, MongoDbSettings _settings, string? _databaseInstance = null) : IMongoDbDatabaseAdminService
 {
     private readonly Lazy<IMongoDatabase> _db = new(() => MongoDbHelper.GetDatabase(_config, _settings, _databaseInstance ?? _config.MongoDbDatabase));
 
+    /// <inheritdoc />
     public string Database => !string.IsNullOrWhiteSpace(_databaseInstance) 
         ? _databaseInstance 
         : _config.MongoDbDatabase
         ;
 
+    /// <inheritdoc />
     public async Task<IReadOnlyCollection<string>> ListCollections(CancellationToken token = default)
     {
         var db     = MongoDbHelper.GetDatabase(_config, _settings, Database);
@@ -45,6 +51,7 @@ public class MongoDbDatabaseAdminService(MongoDbConfigRecord _config, MongoDbSet
         return coll;
     }
 
+    /// <inheritdoc />
     public async Task<BsonDocument> RunCommand(BsonDocument doc, string? originalCommand, CancellationToken token = default )
     {
         if ( doc.ElementCount == 0 )

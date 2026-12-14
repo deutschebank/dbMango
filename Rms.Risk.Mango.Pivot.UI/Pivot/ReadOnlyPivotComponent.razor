@@ -23,6 +23,7 @@
 {
 
     <TableControl Class="table table-hover table-striped table-forge fit-content"
+                  Grouping="@Grouping"
                   Items="@PivotData"
                   PageSize="@Rows"
                   CellStyle="GetCellStyle"
@@ -42,6 +43,7 @@
 }
 
 @code{
+    [Parameter] public ITableGroupingAdapter? Grouping { get; set; }
 
     [Parameter]
     public IPivotedData? PivotData

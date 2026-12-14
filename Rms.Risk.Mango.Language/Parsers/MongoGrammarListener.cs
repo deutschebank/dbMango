@@ -21,14 +21,17 @@ using Parser=Rms.Risk.Mango.Language.MongoAggregationForHumansParser;
 
 namespace Rms.Risk.Mango.Language.Parsers;
 
-public class MongoGrammarListener : MongoAggregationForHumansBaseListener
+/// <summary>Builds an aggregation syntax tree while walking an AFH parse tree.</summary>
+public partial class MongoGrammarListener : MongoAggregationForHumansBaseListener
 {
     private AstPipeline _currentPipeline = AstPipeline.None;
     
     private Stack<AstPipeline> _pipelines = new();
     private Stack<AstStage>    _stage     = new();
 
+    /// <summary>Gets the aggregation being built, or null before a file is entered.</summary>
     public AstAggregation? Aggregate { get; private set;}
+    private JsonNode? _sourceDocuments;
 
     private void Clear()
     {
@@ -37,15 +40,28 @@ public class MongoGrammarListener : MongoAggregationForHumansBaseListener
         _stage.Clear();
     }
 
+    /// <inheritdoc />
     public override void EnterFile(Parser.FileContext context)
     {
         Clear();
-        var collection = context.STRING().GetText();
-        Aggregate = new(collection);
+        _sourceDocuments = null;
+        var source = context.source_def();
+        if (source.Start.Text == "DOCUMENTS")
+        {
+            _sourceDocuments = source.json() != null ? JsonListenerHelper.Convert(source.json())
+                : Expression(source.expression()) ?? throw new ArgumentException("FROM DOCUMENTS cannot be null.");
+            Aggregate = new("", AggregationSourceKind.Documents);
+        }
+        else
+            Aggregate = new(JsonSerializer.Deserialize<string>(source.STRING().GetText())!,
+                source.Start.Text == "DATABASE" ? AggregationSourceKind.Database : AggregationSourceKind.Collection);
     }
 
+    /// <inheritdoc />
     public override void ExitFile(Parser.FileContext context)
     {
+        if (_sourceDocuments != null)
+            _currentPipeline = new AstPipeline(new[] { new AstStageStructured("$documents", _sourceDocuments) }.Concat<AstStage>(_currentPipeline.Stages));
         Aggregate!.Add(_currentPipeline);
 
         if ( ReferenceEquals( _currentPipeline, AstPipeline.None ) )
@@ -57,6 +73,7 @@ public class MongoGrammarListener : MongoAggregationForHumansBaseListener
             throw new($"Invalid _stage Count={_stage.Count}");
     }
 
+    /// <inheritdoc />
     public override void EnterPipeline_def(MongoAggregationForHumansParser.Pipeline_defContext context)
     {
         _pipelines.Push(_currentPipeline);
@@ -65,6 +82,7 @@ public class MongoGrammarListener : MongoAggregationForHumansBaseListener
         // stages are responsible for popping it back
     }
 
+    /// <inheritdoc />
     public override void ExitStage_def(Parser.Stage_defContext context)
     {
         var stage = _currentPipeline.Stages.Last();
@@ -72,26 +90,31 @@ public class MongoGrammarListener : MongoAggregationForHumansBaseListener
             stage.Options = (JsonObject)JsonListenerHelper.Convert(context.json());
     }
 
+    /// <inheritdoc />
     public override void EnterMatch_def(Parser.Match_defContext context)
     {
         var stage = new AstStageWhere();
         _stage.Push(stage);
     }
 
+    /// <inheritdoc />
     public override void ExitMatch_def(Parser.Match_defContext context)
     {
         var stage = _stage.Pop();
-        var expression = ListenerHelper.BuildAst(context.expression());
+        var expression = context.expression() != null ? ListenerHelper.BuildAst(context.expression())
+            : new AstExpressionRaw(JsonListenerHelper.ConvertObject(context.@object()));
         stage.Add(expression);
         _currentPipeline.Add(stage);
     }
 
+    /// <inheritdoc />
     public override void EnterBucketPlain(Parser.BucketPlainContext context)
     {
         var stage = new AstStageBucket();
         _stage.Push(stage);
     }
 
+    /// <inheritdoc />
     public override void ExitBucketPlain(Parser.BucketPlainContext context)
     {
         var stage  = (AstStageBucket)_stage.Pop();
@@ -114,6 +137,7 @@ public class MongoGrammarListener : MongoAggregationForHumansBaseListener
         _currentPipeline.Add(stage);
     }
 
+    /// <inheritdoc />
     public override void EnterBucketAuto(Parser.BucketAutoContext context)
     {
         var stage = new AstStageBucket()
@@ -123,6 +147,7 @@ public class MongoGrammarListener : MongoAggregationForHumansBaseListener
         _stage.Push(stage);
     }
 
+    /// <inheritdoc />
     public override void ExitBucketAuto(Parser.BucketAutoContext context)
     {
         var stage  = (AstStageBucket)_stage.Pop();
@@ -138,12 +163,69 @@ public class MongoGrammarListener : MongoAggregationForHumansBaseListener
         _currentPipeline.Add(stage);
     }
 
+    /// <inheritdoc />
     public override void EnterAddfields_def(Parser.Addfields_defContext context)
     {
-        var stage = new AstStageAddFields([]);
+        var stage = new AstStageAddFields([]) { IsSet = context.Start.Text == "SET" };
         _stage.Push(stage);
     }
 
+    /// <inheritdoc />
+    public override void ExitScalar_stage_def(Parser.Scalar_stage_defContext context)
+    {
+        AstStageScalar stage;
+        if (context.kind == null)
+        {
+            var name = context.STRING() != null
+                ? JsonSerializer.Deserialize<string>(context.STRING().GetText())!
+                : context.identifier().GetText().Trim('\'');
+            stage = new(name);
+        }
+        else
+        {
+            var amount = long.Parse(context.NUMBER().GetText(), System.Globalization.CultureInfo.InvariantCulture);
+            stage = new(Enum.Parse<ScalarStageKind>(context.kind.Text, true), amount);
+        }
+        _currentPipeline.Add(stage);
+    }
+
+    /// <inheritdoc />
+    public override void ExitExpression_stage_def(Parser.Expression_stage_defContext context)
+    {
+        var kind = context.Start.Text switch
+        {
+            "COUNT" => ExpressionStageKind.SortByCount,
+            "REDACT" => ExpressionStageKind.Redact,
+            _ => context.GetChild(1).GetText() == "ROOT"
+                ? ExpressionStageKind.ReplaceRoot : ExpressionStageKind.ReplaceWith
+        };
+        _currentPipeline.Add(new AstStageExpression(kind, ListenerHelper.BuildAst(context.expression())));
+    }
+
+    /// <inheritdoc />
+    public override void ExitUnset_def(Parser.Unset_defContext context)
+    {
+        if (context.STRING() != null)
+            _currentPipeline.Add(new AstStageUnset([JsonSerializer.Deserialize<string>(context.STRING().GetText())!], false));
+        else
+            _currentPipeline.Add(new AstStageUnset(ListenerHelper.BuildVarList(context.var_list())
+                .Cast<AstLetExpression>().Select(field => ((AstExpressionVariable)field.Expression).Name)));
+    }
+
+    /// <inheritdoc />
+    public override void ExitRaw_stage_def(Parser.Raw_stage_defContext context)
+    {
+        var keyword = context.raw_stage_keyword() == null ? "SPLIT LARGE EVENTS"
+            : string.Join(" ", Enumerable.Range(0, context.raw_stage_keyword().ChildCount)
+                .Select(index => context.raw_stage_keyword().GetChild(index).GetText()));
+        var name = AstStageRawBody.Keywords.Single(pair => pair.Value == keyword).Key;
+        var body = context.json() == null ? new JsonObject()
+            : JsonListenerHelper.Convert(context.json()) as JsonObject
+                ?? throw new ArgumentException($"{keyword} requires a JSON object.");
+        _currentPipeline.Add(new AstStageRawBody(name, body));
+    }
+
+    /// <inheritdoc />
     public override void ExitAddfields_def(Parser.Addfields_defContext context)
     {
         var stage = (AstStageAddFields)_stage.Pop();
@@ -153,12 +235,14 @@ public class MongoGrammarListener : MongoAggregationForHumansBaseListener
         _currentPipeline.Add(stage);
     }
 
+    /// <inheritdoc />
     public override void EnterProjectInclude(Parser.ProjectIncludeContext context)
     {
         var stage = new AstStageProject();
         _stage.Push(stage);
     }
 
+    /// <inheritdoc />
     public override void ExitProjectInclude(Parser.ProjectIncludeContext context)
     {
         var stage = (AstStageProject)_stage.Pop();
@@ -176,12 +260,14 @@ public class MongoGrammarListener : MongoAggregationForHumansBaseListener
         _currentPipeline.Add(stage);
     }
 
+    /// <inheritdoc />
     public override void EnterProjectExclude(Parser.ProjectExcludeContext context)
     {
         var stage = new AstStageProject();
         _stage.Push(stage);
     }
 
+    /// <inheritdoc />
     public override void ExitProjectExclude(Parser.ProjectExcludeContext context)
     {
         var stage = (AstStageProject)_stage.Pop();
@@ -192,12 +278,14 @@ public class MongoGrammarListener : MongoAggregationForHumansBaseListener
         _currentPipeline.Add(stage);
     }
 
+    /// <inheritdoc />
     public override void EnterReplace_def(Parser.Replace_defContext context)
     {
         var stage = new AstStageReplace();
         _stage.Push(stage);
     }
 
+    /// <inheritdoc />
     public override void ExitReplace_def(Parser.Replace_defContext context)
     {
         var stage = (AstStageReplace)_stage.Pop();
@@ -215,12 +303,14 @@ public class MongoGrammarListener : MongoAggregationForHumansBaseListener
         _currentPipeline.Add(stage);
     }
 
+    /// <inheritdoc />
     public override void EnterGroup_by_def(Parser.Group_by_defContext context)
     {
         var stage = new AstStageGroupBy([], []);
         _stage.Push(stage);
     }
 
+    /// <inheritdoc />
     public override void ExitGroup_by_def(Parser.Group_by_defContext context)
     {
         var stage = (AstStageGroupBy)_stage.Pop();
@@ -235,12 +325,14 @@ public class MongoGrammarListener : MongoAggregationForHumansBaseListener
         _currentPipeline.Add(stage);
     }
 
+    /// <inheritdoc />
     public override void EnterSort_def(Parser.Sort_defContext context)
     {
         var stage = new AstStageSortBy();
         _stage.Push(stage);
     }
 
+    /// <inheritdoc />
     public override void ExitSort_def(Parser.Sort_defContext context)
     {
         var stage = (AstStageSortBy)_stage.Pop();
@@ -250,29 +342,38 @@ public class MongoGrammarListener : MongoAggregationForHumansBaseListener
         _currentPipeline.Add(stage);
     }
     
+    /// <inheritdoc />
     public override void EnterUnwind_def(Parser.Unwind_defContext context)
     {
         var stage = new AstStageUnwind();
         _stage.Push(stage);
     }
 
+    /// <inheritdoc />
     public override void ExitUnwind_def(Parser.Unwind_defContext context)
     {
         var stage = (AstStageUnwind)_stage.Pop();
-        stage.Name = context.VARIABLE()[0].GetText();
+        stage.UseStringBody = context.STRING() != null;
+        stage.Name = stage.UseStringBody
+            ? JsonSerializer.Deserialize<string>(context.STRING().GetText())!
+            : context.identifier()[0].GetText();
 
-        stage.Index = context.VARIABLE().Length > 1 ? context.VARIABLE()[1].GetText() : null;
+        stage.Index = context.identifier().Length > 1 ? context.identifier()[1].GetText() : null;
+        if (context.boolean_value() != null)
+            stage.PreserveNullAndEmptyArrays = context.boolean_value().GetText() == "true";
 
 
         _currentPipeline.Add(stage);
     }
     
+    /// <inheritdoc />
     public override void EnterJoin_def(Parser.Join_defContext context)
     {
         var stage = new AstStageJoin();
         _stage.Push(stage);
     }
 
+    /// <inheritdoc />
     public override void ExitJoin_def(Parser.Join_defContext context)
     {
         var stage = (AstStageJoin)_stage.Pop();
@@ -288,33 +389,33 @@ public class MongoGrammarListener : MongoAggregationForHumansBaseListener
         else
             pipeline = AstPipeline.None;
 
-            var on = ListenerHelper.BuildEquivalence(context.equivalence_list());
-        var collection = context.STRING()[0].GetText();
-        
-        var asField =
-               context.VARIABLE()?.GetText()
-            ?? context.STRING()[1].GetText()
-            ?? throw new ($"AS clause required for join: {context.GetText()}");
+            var on = context.equivalence_list() == null ? [] : ListenerHelper.BuildEquivalence(context.equivalence_list());
+            var collection = context.collection == null ? "" : JsonSerializer.Deserialize<string>(context.collection.Text)!;
+            var asField = context.alias_name().GetText();
 
         var let = ListenerHelper.BuildLet(context.let_list());
 
-        stage.Init(collection, asField, on, let, !pipelineExists || pipeline.Count == 0 ? null : pipeline);
+        if (on.Count == 0 && !pipelineExists)
+            throw new ArgumentException("JOIN requires ON or PIPELINE.");
+        stage.Init(collection, asField, on, let, pipelineExists ? pipeline : null);
         _currentPipeline.Add(stage);
     }
 
+    /// <inheritdoc />
     public override void EnterFacet_def(Parser.Facet_defContext context)
     {
         var stage = new AstStageFacet();
         _stage.Push(stage);
     }
 
+    /// <inheritdoc />
     public override void ExitFacet_def(Parser.Facet_defContext context)
     {
         var stage     = (AstStageFacet)_stage.Pop();
         var pipelines = new List<AstPipeline>{_currentPipeline};
 
-        if (context.pipeline_def().Length != context.VARIABLE().Length)
-            throw new($"context.pipeline_def().Length={context.pipeline_def().Length} != context.VARIABLE().Length={context.VARIABLE().Length}");
+        if (context.pipeline_def().Length != context.identifier().Length)
+            throw new($"context.pipeline_def().Length={context.pipeline_def().Length} != context.identifier().Length={context.identifier().Length}");
 
         if (_pipelines.Count <= context.pipeline_def().Length)
             throw new($"_pipelines.Count={_pipelines.Count} but context.pipeline_def().Length={context.pipeline_def().Length}");
@@ -326,7 +427,7 @@ public class MongoGrammarListener : MongoAggregationForHumansBaseListener
 
         for (var i = 0; i < pipelines.Count; i++)
         {
-            var name          = context.VARIABLE(i).GetText();
+            var name          = context.identifier(i).GetText();
             var pipeline      = pipelines[i];
             var namedPipeline = new AstNamedPipeline(name, pipeline);
             
@@ -341,12 +442,14 @@ public class MongoGrammarListener : MongoAggregationForHumansBaseListener
         _currentPipeline.Add(stage);
     }
 
+    /// <inheritdoc />
     public override void EnterDo_def([NotNull] Parser.Do_defContext context)
     {
         var stage = new AstStageDo();
         _stage.Push(stage);
     }
 
+    /// <inheritdoc />
     public override void ExitDo_def([NotNull] Parser.Do_defContext context)
     {
         var stage = (AstStageDo)_stage.Pop();
@@ -360,4 +463,3 @@ public class MongoGrammarListener : MongoAggregationForHumansBaseListener
 
 
 }
-

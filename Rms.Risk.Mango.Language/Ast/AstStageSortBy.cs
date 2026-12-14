@@ -18,20 +18,25 @@
  */
 namespace Rms.Risk.Mango.Language.Ast;
 
+/// <summary>AFH sort stage, serialized as a MongoDB sort stage.</summary>
 public class AstStageSortBy : AstStage
 {
+    /// <summary>Creates an empty sort stage.</summary>
     public AstStageSortBy()
     {
     }
 
+    /// <summary>Creates a sort stage from ordered sort fields.</summary>
     public AstStageSortBy(IEnumerable<AstSortField> fields)
     {
         foreach (var field in fields)
             Add(field);
     }
 
+    /// <summary>Sort fields in priority order.</summary>
     public IReadOnlyList<AstSortField> Fields => Children.OfType<AstSortField>().ToList();
 
+    /// <inheritdoc />
     public override void Append(StringBuilder sb, int indent)
     {
         sb.AppendLine($"{Spaces(indent)}SORT BY");
@@ -49,6 +54,7 @@ public class AstStageSortBy : AstStage
         sb.AppendLine();
     }
 
+    /// <inheritdoc />
     public override JsonNode? AsJson()
     {
         var fields = new JsonObject();

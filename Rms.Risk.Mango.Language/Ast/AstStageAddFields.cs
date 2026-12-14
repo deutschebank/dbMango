@@ -18,19 +18,26 @@
  */
 namespace Rms.Risk.Mango.Language.Ast;
 
+/// <summary>AFH ADD or SET stage defining computed fields.</summary>
 public class AstStageAddFields : AstStage
 {
+    /// <summary>Whether the stage uses SET rather than ADD syntax.</summary>
+    public bool IsSet { get; internal set; }
+
+    /// <summary>Creates a stage from field assignments.</summary>
     public AstStageAddFields(IEnumerable<AstLet> fields)
     {
         foreach (var field in fields)
             Add((AstNodeBase)field);
     }
 
+    /// <summary>Field assignments in the stage.</summary>
     public IReadOnlyList<AstLet> Fields => Children.OfType<AstLet>().ToList();
 
+    /// <inheritdoc />
     public override void Append(StringBuilder sb, int indent)
     {
-        sb.AppendLine($"{Spaces(indent)}ADD");
+        sb.AppendLine($"{Spaces(indent)}{(IsSet ? "SET" : "ADD")}");
 
         var first = true;
         foreach (var field in Fields)
@@ -53,9 +60,11 @@ public class AstStageAddFields : AstStage
             else
                 ((AstNodeBase)field).Append(sb, indent + 1);
         }
+        AppendOptions(sb);
         sb.AppendLine();
     }
 
+    /// <inheritdoc />
     public override JsonNode? AsJson()
     {
 
@@ -66,7 +75,7 @@ public class AstStageAddFields : AstStage
             field.AddToJson(fields);
         }
 
-        var stage = new JsonObject([ new("$addFields", fields)]);
+        var stage = new JsonObject([ new(IsSet ? "$set" : "$addFields", fields)]);
         return ApplyOptions(stage);
     }
 }

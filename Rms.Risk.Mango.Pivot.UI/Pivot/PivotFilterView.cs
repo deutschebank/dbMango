@@ -20,11 +20,15 @@
 
 namespace Rms.Risk.Mango.Pivot.UI.Pivot;
 
+/// <summary>A view of selected rows from another pivot data set.</summary>
 public class PivotFilteredView : IPivotedData
 {
     private readonly IPivotedData      _source;
     private readonly IReadOnlyList<int> _rows;
 
+    /// <summary>Creates a view mapping its rows to the supplied source row indices.</summary>
+    /// <param name="source">Underlying pivot data.</param>
+    /// <param name="rows">Nonempty list of source row indices.</param>
     public PivotFilteredView(IPivotedData source, IReadOnlyList<int> rows)
     {
         if ((rows?.Count ?? 0) == 0)
@@ -34,12 +38,18 @@ public class PivotFilteredView : IPivotedData
         _rows   = rows!;
     }
 
+    /// <inheritdoc />
     public string Id { get; set; } = "";
 
+    /// <inheritdoc />
     public IReadOnlyCollection<string> Headers                   => _source.Headers;
+    /// <inheritdoc />
     public int                   Count                           => _rows.Count;
+    /// <inheritdoc />
     public object?               Get(int           col, int row) => _source.Get(col, _rows[row]);
+    /// <inheritdoc />
     public Type                  GetColumnType(int col)          => _source.GetColumnType(col);
 
+    /// <inheritdoc />
     public IPivotedData Filter(Func<int, bool> filter) => throw new NotImplementedException();
 }

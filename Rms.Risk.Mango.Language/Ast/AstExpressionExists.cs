@@ -18,24 +18,31 @@
  */
 namespace Rms.Risk.Mango.Language.Ast;
 
+/// <summary>Represents a field-existence test.</summary>
 public class AstExpressionExists : AstExpression
 {
+    /// <summary>Creates an existence test with an initially empty field name.</summary>
     public AstExpressionExists() {}
+    /// <summary>Creates an existence test for a field and expected existence value.</summary>
     public AstExpressionExists(string fieldName, bool exists)
     {
         Name = fieldName;
         Exists = exists;
     }
 
+    /// <summary>Gets the normalized field name.</summary>
     public string Name { get;  internal set{ field = PreprocessFieldName(value); }} = "";
+    /// <summary>Gets the expected existence value.</summary>
     public bool Exists { get; internal set;} = false;
 
 
+    /// <inheritdoc />
     public override void Append(StringBuilder sb, int indent)
     {
         AppendField(sb, Name);
         sb.Append($" EXISTS");
     }
 
+    /// <inheritdoc />
     public override JsonNode? AsJson() => new JsonObject([new("$exists", Exists)]);
 }

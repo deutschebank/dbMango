@@ -22,6 +22,7 @@ using Rms.Risk.Mango.Pivot.Core.MongoDb;
 
 namespace Rms.Risk.Mango.Services;
 
+/// <summary>Infers JSON schemas from sampled MongoDB documents.</summary>
 public static class JsonSchemaExtractor
 {
     private sealed class FieldStats
@@ -77,6 +78,7 @@ public static class JsonSchemaExtractor
         }
     }
 
+    /// <summary>Samples a collection and infers a schema, limiting sample and enumeration sizes.</summary>
     public static async Task<BsonDocument> InferJsonSchema(
         IMongoDbService<BsonDocument> mongoService,
         int sampleSize = 1000,
@@ -370,16 +372,6 @@ public static class JsonSchemaExtractor
         if (stats.ItemsStats is not null && stats.ItemsStats.InstanceCount > 0)
         {
             schema["items"] = BuildSchema(stats.ItemsStats);
-        }
-
-        if (stats.MinProperties is not null)
-        {
-            schema["minProperties"] = stats.MinProperties.Value;
-        }
-
-        if (stats.MaxProperties is not null)
-        {
-            schema["maxProperties"] = stats.MaxProperties.Value;
         }
 
         if (stats.Properties.Count > 0)

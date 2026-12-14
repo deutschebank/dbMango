@@ -23,12 +23,15 @@ using ILogger = Microsoft.Extensions.Logging.ILogger;
 
 namespace Rms.Risk.Mango.Services.Logging;
 
+/// <summary>Forwards log4net events to Microsoft logging.</summary>
+/// <param name="_loggerFactory">Factory used to create named loggers.</param>
 public class Log4NetToMicrosoftLoggerAppender(ILoggerFactory _loggerFactory) : AppenderSkeleton
 {
     private readonly ILoggerFactory _loggerFactory = _loggerFactory ?? throw new ArgumentNullException(nameof(_loggerFactory));
 
     private readonly ConcurrentDictionary<string, ILogger> _loggerCache = new();
 
+    /// <summary>Forwards an event with its mapped log level and exception.</summary>
     protected override void Append(LoggingEvent loggingEvent)
     {
         if (loggingEvent.Level == null || loggingEvent.LoggerName == null)

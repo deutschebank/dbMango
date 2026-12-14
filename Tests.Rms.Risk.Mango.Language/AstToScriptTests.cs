@@ -19,7 +19,7 @@
 namespace Tests.Rms.Risk.Mango.Language;
 
 [TestFixture]
-public class AstToScriptTests
+internal class AstToScriptTests
 {
     [Test]
     public void AddFields()

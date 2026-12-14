@@ -20,10 +20,13 @@
 
 namespace Rms.Risk.Mango.Services.Models;
 
+/// <summary>Database statistics grouped by the raw shard response name.</summary>
 public class DatabaseStatsModel
 {
+    /// <summary>Gets or sets the per-shard statistics.</summary>
     public        Dictionary<string, DatabaseStatsRaw> Raw { get; set; } = new();
 
+    /// <summary>Extracts per-shard statistics from a database statistics response.</summary>
     public static DatabaseStatsModel FromBson(BsonDocument res)
     {
         var model = new DatabaseStatsModel();
@@ -47,8 +50,10 @@ public class DatabaseStatsModel
     }
 }
 
+/// <summary>Statistics from one MongoDB database statistics response.</summary>
 public class DatabaseStatsRaw
 {
+    /// <summary>Extracts known statistics from a BSON response.</summary>
     public static DatabaseStatsRaw FromBson(BsonDocument doc) =>
         new()
         {
@@ -71,22 +76,39 @@ public class DatabaseStatsRaw
             Ok                   = doc.GetValue("ok",                   0.0).ToDouble()
         };
 
+    /// <summary>Gets or sets the database name.</summary>
     public string Db { get; set; } = string.Empty;
+    /// <summary>Gets or sets the collection count.</summary>
     public int Collections { get; set; }
+    /// <summary>Gets or sets the view count.</summary>
     public int Views { get; set; }
+    /// <summary>Gets or sets the document count.</summary>
     public long Objects { get; set; }
+    /// <summary>Gets or sets the average document size.</summary>
     public double AvgObjSize { get; set; }
+    /// <summary>Gets or sets the logical data size.</summary>
     public double DataSize { get; set; }
+    /// <summary>Gets or sets the allocated collection storage.</summary>
     public double StorageSize { get; set; }
+    /// <summary>Gets or sets reusable collection storage.</summary>
     public double FreeStorageSize { get; set; }
+    /// <summary>Gets or sets the index count.</summary>
     public int Indexes { get; set; }
+    /// <summary>Gets or sets allocated index storage.</summary>
     public double IndexSize { get; set; }
+    /// <summary>Gets or sets reusable index storage.</summary>
     public double IndexFreeStorageSize { get; set; }
+    /// <summary>Gets or sets total collection and index storage.</summary>
     public double TotalSize { get; set; }
+    /// <summary>Gets or sets total reusable storage.</summary>
     public double TotalFreeStorageSize { get; set; }
+    /// <summary>Gets or sets the size scale factor.</summary>
     public int ScaleFactor { get; set; }
+    /// <summary>Gets or sets used filesystem space.</summary>
     public double FsUsedSize { get; set; }
+    /// <summary>Gets or sets total filesystem space.</summary>
     public double FsTotalSize { get; set; }
+    /// <summary>Gets or sets the MongoDB command status.</summary>
     public double Ok { get; set; }
 
 

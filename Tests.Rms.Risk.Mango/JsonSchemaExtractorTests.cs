@@ -19,7 +19,7 @@
 namespace Tests.Rms.Risk.Mango;
 
 [TestFixture]
-public class JsonSchemaExtractorTests
+internal class JsonSchemaExtractorTests
 {
     [Test]
     public async Task InferJsonSchema_RepeatedSubObject_ExtractsDefAndRefs()
@@ -134,7 +134,7 @@ public class JsonSchemaExtractorTests
         }
         current["value"] = 1;
 
-        Assert.DoesNotThrowAsync(async () =>
+        await Assert.DoesNotThrowAsync(async () =>
         {
             var schema = await JsonSchemaExtractor.InferJsonSchema(CreateService([root]), sampleSize: 10);
             Assert.IsNotNull(schema);

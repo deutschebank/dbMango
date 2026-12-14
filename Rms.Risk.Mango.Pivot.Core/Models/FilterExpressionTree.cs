@@ -26,27 +26,44 @@ using MongoDB.Bson.IO;
 
 namespace Rms.Risk.Mango.Pivot.Core.Models;
 
+/// <summary>Filter expression nodes and MongoDB and SQL conversion helpers.</summary>
 public static class FilterExpressionTree
 {
+    /// <summary>Prefix of the MongoDB ISO date literal syntax.</summary>
     public const string IsoDatePrefix = "ISODate(\"";
+    /// <summary>Suffix of the MongoDB ISO date literal syntax.</summary>
     public const string IsoDateSuffix = "\")";
 
 
+    /// <summary>A cloneable node in a filter expression tree.</summary>
     public interface IFilterExpression
     {
+        /// <summary>Gets the node's child expressions.</summary>
         List<IFilterExpression> Children { get; }
+        /// <summary>Creates a copy of the expression.</summary>
         IFilterExpression       Clone();
     }
 
+    /// <summary>A conjunction or disjunction of filter expressions.</summary>
     public sealed class ExpressionGroup : IFilterExpression, ICloneable
     {
-        public enum ConditionType               { And, Or }
+        /// <summary>Logical operator used to combine group children.</summary>
+        public enum ConditionType
+        {
+            /// <summary>All children must match.</summary>
+            And,
+            /// <summary>At least one child must match.</summary>
+            Or
+        }
 
+        /// <summary>Gets or sets the logical operator.</summary>
         public ConditionType           Condition { get; set; } = ConditionType.And;
+        /// <inheritdoc />
         public List<IFilterExpression> Children  { get; set; }      = [];
 
         object ICloneable.Clone() => Clone();
 
+        /// <inheritdoc />
         public IFilterExpression Clone()
         {
             var clone = new ExpressionGroup
@@ -59,6 +76,7 @@ public static class FilterExpressionTree
             return clone;
         }
 
+        /// <inheritdoc />
         public override string ToString()
         {
             if (IsEmpty)
@@ -80,39 +98,64 @@ public static class FilterExpressionTree
             return sb.ToString();
         }
 
+        /// <summary>Gets whether the group contains no expressions.</summary>
         public bool IsEmpty => Children.Count == 0;
 
+        /// <summary>Converts the group to a MongoDB JSON filter using field types.</summary>
         public string ToJson(Dictionary<string, Type> fieldTypes) => FilterExpressionTree.ToJson(this, fieldTypes);
     }
 
+    /// <summary>Comparison operations supported by a field expression.</summary>
     public enum FieldConditionType
     {
+        /// <summary>Contains the argument.</summary>
         [Description( "Contains")                ] Contains,
+        /// <summary>Starts with the argument.</summary>
         [Description( "Starts with")             ] StartsWith,
+        /// <summary>Ends with the argument.</summary>
         [Description( "Ends with")               ] EndsWith,
+        /// <summary>Equals the argument.</summary>
         [Description( "==")                      ] EqualTo,
+        /// <summary>Does not equal the argument.</summary>
         [Description( "!=")                      ] NotEqualTo,
+        /// <summary>Is greater than the argument.</summary>
         [Description( ">")                       ] GreaterThan,
+        /// <summary>Is less than the argument.</summary>
         [Description( "<")                       ] LessThan,
+        /// <summary>Is greater than or equal to the argument.</summary>
         [Description( ">=")                      ] GreaterThanOrEqualTo,
+        /// <summary>Is less than or equal to the argument.</summary>
         [Description( "<=")                      ] LessThanOrEqualTo,
+        /// <summary>Is empty.</summary>
         [Description( "Is empty")                ] IsEmpty,
+        /// <summary>Is not empty.</summary>
         [Description( "Not is empty")            ] NotIsEmpty,
+        /// <summary>Is null.</summary>
         [Description( "Is null")                 ] IsNull,
+        /// <summary>Is not null.</summary>
         [Description( "Not is null")             ] NotIsNull,
+        /// <summary>Matches the supplied pattern.</summary>
         [Description( "Matches")                 ] Matches,
+        /// <summary>Does not match the supplied pattern.</summary>
         [Description( "Does not match")          ] DoesNotMatch,
+        /// <summary>Does not contain the argument.</summary>
         [Description( "Does not contain")        ] DoesNotContain,
+        /// <summary>Does not start with the argument.</summary>
         [Description( "Does not start with")     ] DoesNotStartWith,
+        /// <summary>Does not end with the argument.</summary>
         [Description( "Does not end with")       ] DoesNotEndWith,
     }
 
+    /// <summary>A comparison of a field against an argument.</summary>
     public sealed class FieldExpression : IFilterExpression, ICloneable
     {
+        /// <inheritdoc />
         public  List<IFilterExpression> Children => [];
 
+        /// <summary>Gets or sets the comparison operation.</summary>
         public FieldConditionType Condition { get; set; } = FieldConditionType.EqualTo;
 
+        /// <summary>Gets or sets the trimmed field name.</summary>
         public string Field
         {
             get;
@@ -124,6 +167,7 @@ public static class FilterExpressionTree
             }
         } = "";
 
+        /// <summary>Gets or sets the trimmed comparison argument.</summary>
         public string Argument
         {
             get;
@@ -137,6 +181,7 @@ public static class FilterExpressionTree
 
         object ICloneable.Clone() => Clone();
 
+        /// <inheritdoc />
         public IFilterExpression Clone()
         {
             var clone = new FieldExpression
@@ -149,6 +194,7 @@ public static class FilterExpressionTree
             return clone;
         }
 
+        /// <inheritdoc />
         public override string ToString()
         {
             var description = Condition.GetType()
@@ -161,6 +207,7 @@ public static class FilterExpressionTree
 
     }
 
+    /// <summary>Parses MongoDB filter text into a group, returning an empty group when parsing fails.</summary>
     public static ExpressionGroup ParseJson( string filterText )
     {
         if (string.IsNullOrWhiteSpace(filterText))
@@ -208,6 +255,7 @@ public static class FilterExpressionTree
         return new();
     }
 
+    /// <summary>Converts a filter expression to MongoDB JSON using field types.</summary>
     public static string ToJson(IFilterExpression? filter, IDictionary<string, Type> fieldTypes)
     {
         if (filter == null || (filter is ExpressionGroup grp && (grp.Children?.Count ?? 0) == 0))
@@ -222,6 +270,7 @@ public static class FilterExpressionTree
             : "";
     }
 
+    /// <summary>Converts a filter group to a SQL expression using field types.</summary>
     public static string ToSQL(ExpressionGroup parsedFilter, IDictionary<string, Type> fieldTypes)
     {
         if (parsedFilter == null || (parsedFilter.Children?.Count ?? 0) == 0)

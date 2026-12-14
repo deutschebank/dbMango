@@ -20,8 +20,10 @@
 
 namespace Rms.Service.Bootstrap.Metrics;
 
+/// <summary>Registers the service's standard telemetry metrics.</summary>
 public static class MetricsExtensions
 {
+    /// <summary>Configures ASP.NET Core and HTTP client metrics with a Prometheus exporter.</summary>
     public static WebApplicationBuilder ConfigureStandardMetrics<T>(this WebApplicationBuilder builder, ServiceBootstrapOptions<T> options)
         where T : class
     {

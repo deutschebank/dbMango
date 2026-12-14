@@ -8,6 +8,7 @@ The `PivotOptionsComponent` is a Blazor component designed to provide a user int
 - **Column Customization**: Supports reordering and renaming columns.
 - **Highlighting**: Enables highlighting the top/bottom N% of data.
 - **Totals Row**: Provides an option to show or hide the totals row.
+- **Table Grouping**: Enables hierarchical grouping with an ordered list of key fields.
 - **2D Pivot Configuration**: Allows creating and configuring 2D pivots with row headers, column headers, and data fields.
 - **Line Chart Configuration**: Enables creating line charts with options for labels, data, legends, and visual styles.
 
@@ -38,6 +39,20 @@ The `PivotOptionsComponent` is a Blazor component designed to provide a user int
 ## Behavior
 
 - **Dynamic State Updates**: The component dynamically updates its state when the `Pivot` parameter changes.
+- **Table Grouping Options**: `Pivot.EnableGrouping` defaults to false. When enabled,
+  `Pivot.GroupingFields` contains original key field names, one per line in hierarchy order.
+  An empty list selects string-typed returned key columns in `KeyFields` order, ignoring non-string keys.
+  Explicit lists may include non-string keys. These settings persist with the Pivot and do not change
+  aggregation queries or copy source cells.
+  For custom queries, explicit fields may also name returned keys projected under `_id`, even when absent
+  from the query's `KeyFields` (`Ccy` and `_id.Ccy` are accepted). Such returned non-data fields also appear
+  in the interactive editor. Singleton-only trailing levels are automatically hidden without removing
+  their saved selections.
+- **Interactive Grouping Editor**: Selecting, removing or reordering fields in the displayed table updates
+  the same saved grouping list (including the editable definition used by Save/Save As). Loading the Pivot
+  restores that order in the editor. Clearing all editor fields also disables `EnableGrouping`, so reloading
+  does not unexpectedly reinstate automatic string-key grouping. Save, Save As and Share capture the
+  currently resolved key list, even if it came from automatic string-key selection without an editor edit.
 - **2D Pivot Options**: Additional options for 2D pivots are displayed only when the `Make2DPivot` property is enabled.
 - **Line Chart Options**: Additional options for line charts are displayed only when the `MakeLineChart` property is enabled.
 - **Validation**: Ensures valid input for properties like column renaming and ordering.

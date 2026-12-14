@@ -258,12 +258,24 @@
         if (!string.IsNullOrWhiteSpace(DatabaseInstance))
             url += $"/{DatabaseInstance}";
 
-        JsRuntime.InvokeAsync<string>("DashboardUtils.ChangeUrl", url);
+        _ = ChangeUrlAsync();
+
+        async Task ChangeUrlAsync()
+        {
+            try
+            {
+                await JsRuntime.InvokeVoidAsync("DashboardUtils.ChangeUrl", url);
+            }
+            catch (Exception)
+            {
+                // URL synchronization is best effort.
+            }
+        }
     }
 
-    private void OnSelectAllCurrent()  => _collectionsListRef.SelectAll();
-    private void OnSelectAllMeta()     => _collectionsListRef.SelectMeta();
-    private void OnSelectNoneCurrent() => _collectionsListRef.SelectNone();
+    private Task OnSelectAllCurrent()  => _collectionsListRef.SelectAll();
+    private Task OnSelectAllMeta()     => _collectionsListRef.SelectMeta();
+    private Task OnSelectNoneCurrent() => _collectionsListRef.SelectNone();
 
     private async Task OnDownload()
     {

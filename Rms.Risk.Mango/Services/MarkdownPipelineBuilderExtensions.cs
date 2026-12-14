@@ -23,10 +23,13 @@ using Markdig.Syntax.Inlines;
 
 namespace Rms.Risk.Mango.Services;
 
+/// <summary>Configures Markdown link handling for application documentation.</summary>
 public static class MarkdownPipelineBuilderExtensions
 {
+    /// <summary>Returns whether a URL does not start with an HTTP or HTTPS scheme.</summary>
     public static bool IsLocalUrl(string url) => !url.StartsWith("http://") && !url.StartsWith("https://");
 
+    /// <summary>Rewrites local Markdown links and opens external links in a new tab.</summary>
     public static MarkdownPipelineBuilder UseLocalUrlHandler(this MarkdownPipelineBuilder pipeline)
     {
         pipeline.DocumentProcessed += document =>
@@ -36,6 +39,8 @@ public static class MarkdownPipelineBuilderExtensions
                 if (link.Url == null)
                     continue;
 
+                if (link.IsImage || link.Url.StartsWith('#'))
+                    continue;
 
                 if (link.Url.StartsWith("/"))
                 {
@@ -43,9 +48,15 @@ public static class MarkdownPipelineBuilderExtensions
                 }
                 else if (IsLocalUrl(link.Url))
                 {
-                    var name = Path.GetFileNameWithoutExtension(link.Url);
-                    // Modify the URL
-                    link.Url = $"/doc/{name}";
+                    var suffixStart = link.Url.IndexOfAny(['#', '?']);
+                    var path = suffixStart < 0 ? link.Url : link.Url[..suffixStart];
+                    if (path.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var suffix = suffixStart < 0 ? "" : link.Url[suffixStart..];
+                        var name = Path.GetFileNameWithoutExtension(path);
+                        var route = name.StartsWith("afh-", StringComparison.OrdinalIgnoreCase) ? "/doc/afh/" : "/doc/";
+                        link.Url = $"{route}{name}{suffix}";
+                    }
                 }
                 else
                 {

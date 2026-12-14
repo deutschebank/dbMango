@@ -20,9 +20,13 @@
 
 namespace Rms.Risk.Mango.Pivot.Core.MongoDb;
 
+/// <summary>Creates MongoDB clients and their connection settings.</summary>
 public interface IMongoClientFactory
 {
+    /// <summary>Gets a client using default settings.</summary>
     MongoClient         GetClient();
+    /// <summary>Gets a client using the supplied settings.</summary>
     MongoClient         GetClient(MongoClientSettings settings);
+    /// <summary>Gets client settings, optionally using the supplied MongoDB URL.</summary>
     MongoClientSettings GetMongoClientSettings(string? mongoUrl = null);
 }

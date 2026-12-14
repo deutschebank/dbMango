@@ -21,16 +21,19 @@ using System.Text.RegularExpressions;
 
 namespace Rms.Risk.Mango.Pivot.UI.Services;
 
+/// <summary>Filters text case-insensitively using search terms or wildcard patterns.</summary>
 public class StringFilter
 {
     private List<string>? _searchItems;
     private Regex?        _regex;
 
+    /// <summary>Creates a filter from the supplied search text.</summary>
     public StringFilter(string searchString = "")
     {
         SearchString = searchString;
     }
 
+    /// <summary>Search terms separated by spaces, or a pattern containing * or ? wildcards.</summary>
     public string SearchString
     {
         get;
@@ -60,6 +63,7 @@ public class StringFilter
         }
     }
 
+    /// <summary>Checks whether the input matches the current search.</summary>
     public bool IsMatch(string input)
     {
         if (_regex != null)
@@ -73,7 +77,10 @@ public class StringFilter
         return true;
     }
 
+    /// <summary>Returns strings matching the current search.</summary>
     public IEnumerable<string> Filter(IEnumerable<string> inputs) => inputs.Where(IsMatch);
+    /// <summary>Returns items whose selected text matches the current search.</summary>
     public IEnumerable<T> Filter<T>(IEnumerable<T> inputs, Func<T, string> getText) => inputs.Where(x => IsMatch(getText(x)));
+    /// <summary>Returns items for which any selected text matches the current search.</summary>
     public IEnumerable<T> Filter<T>(IEnumerable<T> inputs, Func<T, IEnumerable<string>> getText) => inputs.Where(x => getText(x).Any(IsMatch));
 }

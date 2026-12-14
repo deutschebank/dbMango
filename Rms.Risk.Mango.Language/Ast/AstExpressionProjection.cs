@@ -18,22 +18,30 @@
  */
 namespace Rms.Risk.Mango.Language.Ast;
 
+/// <summary>Represents a field with a JSON projection value.</summary>
 public class AstExpressionProjection : AstExpression
 {
+    /// <summary>Creates an initially uninitialized projection.</summary>
     public AstExpressionProjection() {}
+    /// <summary>Creates a projection for a field and JSON value.</summary>
     public AstExpressionProjection(string fieldName, JsonNode json )
     {
         Name = fieldName;
         Projection = json;
     }
 
+    /// <summary>Gets the normalized field name.</summary>
     public string Name { get; internal set{ field = PreprocessFieldName(value); }} = "";
+    /// <summary>Gets the projection value.</summary>
     public JsonNode Projection { get; internal set;} = JsonValue.Create("<not initialized>");
 
+    /// <inheritdoc />
     public override void Append(StringBuilder sb, int indent)
     {
-        sb.Append($"{Name} IS {Projection.ToJsonString()}");
+        AppendField(sb, Name);
+        sb.Append($" IS {Projection.ToJsonString()}");
     }
 
-    public override JsonNode? AsJson() => new JsonObject([new(Name, Projection)]);
+    /// <inheritdoc />
+    public override JsonNode? AsJson() => new JsonObject([new(Name, Projection.DeepClone())]);
 }

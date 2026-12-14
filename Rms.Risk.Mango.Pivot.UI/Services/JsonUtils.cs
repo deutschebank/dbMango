@@ -192,6 +192,7 @@ public static class JsonUtils
         }
     }
 
+    /// <summary>Returns all JSON tokens selected by a JSONPath expression.</summary>
     public static IReadOnlyCollection<JToken> GetByPath(this JToken root, string path)
     {
         if (root == null || path == null)
@@ -200,6 +201,7 @@ public static class JsonUtils
         return root.SelectTokens(path).ToList();
     }    
 
+    /// <summary>Returns the first JSON token selected by a JSONPath expression, if any.</summary>
     public static JToken? GetOneByPath(this JToken root, string path)
     {
         if (root == null || path == null)
@@ -209,6 +211,8 @@ public static class JsonUtils
         return list.FirstOrDefault();
     }    
 
+    /// <summary>Replaces every token selected by a JSONPath expression with a serialized value.</summary>
+    /// <returns>The root token, which may be replaced if the path selects it.</returns>
     public static JToken ReplacePath<T>(this JToken root, string path, T newValue)
     {
         if (root == null || path == null)
@@ -225,6 +229,7 @@ public static class JsonUtils
         return root;
     }    
 
+    /// <summary>Parses JSON, replaces matching tokens, and returns the resulting JSON.</summary>
     public static string ReplacePath<T>(string jsonString, string path, T newValue)
     {
         return JToken.Parse(jsonString).ReplacePath(path, newValue).ToString();

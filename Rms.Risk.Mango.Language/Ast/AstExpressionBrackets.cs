@@ -18,16 +18,21 @@
  */
 namespace Rms.Risk.Mango.Language.Ast;
 
+/// <summary>Represents an explicitly parenthesized expression.</summary>
 public class AstExpressionBrackets : AstExpression
 {
+    /// <summary>Creates a bracket node without an initial expression.</summary>
     public AstExpressionBrackets() {}
+    /// <summary>Creates a bracket node containing an expression.</summary>
     public AstExpressionBrackets(AstExpression expression)
     {
         Add(expression);
     }
 
+    /// <summary>Gets the enclosed expression.</summary>
     public AstExpression Expression => Children.OfType<AstExpression>().First();
 
+    /// <inheritdoc />
     public override void Append(StringBuilder sb, int indent)
     {
         sb.Append("(");
@@ -35,6 +40,7 @@ public class AstExpressionBrackets : AstExpression
         sb.Append(")");
     }
 
+    /// <inheritdoc />
     public override JsonNode? AsJson()
     {
         return Expression.AsJson();

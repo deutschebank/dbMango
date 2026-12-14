@@ -21,7 +21,7 @@ using Rms.Risk.Mango.Language.AfhEditorAnalysis;
 namespace Tests.Rms.Risk.Mango.Language;
 
 [TestFixture]
-public class AfhEditorAnalysisTests
+internal class AfhEditorAnalysisTests
 {
     private IAfhEditorAnalyzer _analyzer = null!;
 
@@ -29,6 +29,25 @@ public class AfhEditorAnalysisTests
     public void Setup()
     {
         _analyzer = AfhEditorAnalyzerFactory.CreateAnalyzer();
+    }
+
+    [Test]
+    public void AnalyzeReplaceWithoutObjectId()
+    {
+        const string script = """
+            FROM "collection"
+            PIPELINE {
+                REPLACE _id, 'TA New'
+            }
+            """;
+
+        var result = _analyzer.Analyze(script, 2, 12);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsValid, Is.True);
+            Assert.That(result.CurrentStage.StageKeyword, Is.EqualTo("REPLACE"));
+        });
     }
 
     [Test]
@@ -260,7 +279,7 @@ public class AfhEditorAnalysisTests
         var stages = AfhEditorAnalysisService.GetAllStages();
 
         Assert.That(stages, Is.Not.Empty);
-        Assert.That(stages.Count(), Is.EqualTo(11)); // 11 AFH stages
+        Assert.That(stages.Count(), Is.EqualTo(34));
     }
 
     [Test]

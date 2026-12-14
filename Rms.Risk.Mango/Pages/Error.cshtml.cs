@@ -22,17 +22,22 @@ using System.Diagnostics;
 
 namespace Rms.Risk.Mango.Pages;
 
+/// <summary>Page model showing the current request identifier for an error.</summary>
+/// <param name="logger">Page logger.</param>
 [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
 [IgnoreAntiforgeryToken]
 public class ErrorModel(ILogger<ErrorModel> logger) : PageModel
 {
+    /// <summary>Gets or sets the request identifier.</summary>
     public string? RequestId { get; set; }
 
+    /// <summary>Gets whether a request identifier is available.</summary>
     public bool ShowRequestId => !string.IsNullOrEmpty(RequestId);
 
     // ReSharper disable once UnusedMember.Local
     private readonly ILogger<ErrorModel> _logger = logger;
 
+    /// <summary>Populates the request identifier from the current activity or HTTP trace.</summary>
     public void OnGet()
     {
         RequestId = Activity.Current?.Id ?? HttpContext.TraceIdentifier;

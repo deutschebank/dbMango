@@ -20,8 +20,10 @@
 
 namespace Rms.Risk.Mango.Services;
 
+/// <summary>Accepts change numbers without an external validation check.</summary>
 public class NoChangeNumberChecker : IChangeNumberChecker
 {
+    /// <inheritdoc />
     public Task<CheckerReply> IsValid(string taskNumber, string email, string? comments, DateTime whenTimeUtc = default)
         => Task.FromResult(new CheckerReply(true, ValidFromUtc : DateTime.UtcNow, ValidToUtc: DateTime.MaxValue));
 }

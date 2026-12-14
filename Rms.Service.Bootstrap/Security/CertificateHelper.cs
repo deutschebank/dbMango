@@ -18,7 +18,6 @@
  */
 ﻿using System.Net;
 using System.Net.Security;
-using System.Reflection;
 using System.Security.Authentication;
 using System.Security.Claims;
 using System.Security.Cryptography.X509Certificates;
@@ -35,7 +34,7 @@ namespace Rms.Service.Bootstrap.Security;
 /// </summary>
 public static class CertificateHelper
 {
-    private static readonly ILogger _log = Logging.Logging.GetLogger(MethodBase.GetCurrentMethod()?.DeclaringType ?? typeof(int));
+    private static ILogger _log => Logging.Logging.GetLogger(typeof(CertificateHelper));
 
     private static List<(string Fingerprint, string CN)> _allowedRootCA = [];
 
@@ -87,6 +86,7 @@ public static class CertificateHelper
         }
     }
 
+    /// <summary>Loads the configured trusted authorities if needed and creates an HTTPS handler.</summary>
     public static HttpClientHandler ConfigureHttpsHandler(IConfigurationManager configurationManager, string name)
     {
         if (_allowedRootCA.Count == 0)
@@ -94,6 +94,7 @@ public static class CertificateHelper
         return ConfigureHttpsHandler(name);
     }
 
+    /// <summary>Creates an HTTPS handler using the currently configured certificate authorities.</summary>
     public static HttpClientHandler ConfigureHttpsHandler(string name)
     {
 
@@ -144,6 +145,7 @@ public static class CertificateHelper
         return kestrelServerOptions;
     }
 
+    /// <summary>Loads the configured server certificate, or returns null when it is not configured.</summary>
     public static X509Certificate2? LoadCertificate<T>() where T : class
     {
         var settings = ServiceBootstrap.GetSecuritySettings<T>().Value;
@@ -174,17 +176,25 @@ public static class CertificateHelper
             }
         }
 
-        var cert = X509CertificateLoader.LoadPkcs12( File.ReadAllBytes(settings.CertificateFileName), settings.CertificatePassword);
-
-        if (!cert.HasPrivateKey)
+        try
         {
-            var m = $"Certificate must have private key attached. FileName=\"{settings.CertificateFileName}\"";
-            _log.LogCritical(m);
+            var cert = X509CertificateLoader.LoadPkcs12( File.ReadAllBytes(settings.CertificateFileName), settings.CertificatePassword);
 
-            throw new ApplicationException(m);
+            if (!cert.HasPrivateKey)
+            {
+                var m = $"Certificate must have private key attached. FileName=\"{settings.CertificateFileName}\"";
+                _log.LogCritical(m);
+
+                throw new ApplicationException(m);
+            }
+
+            return cert;
         }
-
-        return cert;
+        catch (Exception ex)
+        {
+            _log.LogCritical(ex, $"Failed to load certificate File=\"{settings.CertificateFileName}\": {ex.Message}");
+            throw;
+        }
     }
 
     /// <summary>
@@ -245,6 +255,7 @@ public static class CertificateHelper
         };
     }
 
+    /// <summary>Registers a named HTTP client with the configured HTTPS handler.</summary>
     public static WebApplicationBuilder AddConfiguredHttpClient(this WebApplicationBuilder builder, string name)
     {
         builder.Services
@@ -269,6 +280,8 @@ public static class CertificateHelper
         return true;
     }
 
+    /// <summary>Checks certificate policy errors and the configured allowed authority chain.</summary>
+    /// <remarks>In development, a rejected chain is logged and accepted.</remarks>
     public static bool CheckClientCertificateChain(
         X509Certificate2?                     cert, 
         X509Chain?                            chain, 

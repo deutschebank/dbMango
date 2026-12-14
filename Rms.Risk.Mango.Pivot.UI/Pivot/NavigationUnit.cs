@@ -21,10 +21,14 @@ using Rms.Risk.Mango.Pivot.Core.Models;
 
 namespace Rms.Risk.Mango.Pivot.UI.Pivot;
 
+/// <summary>Selection and filter state stored for pivot navigation.</summary>
 public class NavigationUnit
 {
+    /// <summary>The selected pivot.</summary>
     public GroupedPivot                          SelectedPivotNode { get; init; } = null!;
+    /// <summary>Pivots available for the selected collection.</summary>
     public List<GroupedPivot>                    Pivots            { get; init; } = [];
+    /// <summary>Filter associated with the navigation entry.</summary>
     public FilterExpressionTree.ExpressionGroup? Filter            { get; init; }
 
 }

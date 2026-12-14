@@ -29,14 +29,18 @@ using Rms.Risk.Mango.Pivot.Core.Models;
 
 namespace Rms.Risk.Mango.Pivot.Core.MongoDb;
 
+/// <summary>Controls the lifetime of cached MongoDB clients.</summary>
 public static class MongoDbHelperConfig
 {
     // ReSharper disable ConvertToConstant.Global
     // ReSharper disable InconsistentNaming
 #pragma warning disable CA2211
 
+    /// <summary>Whether expired client cache entries should be disposed.</summary>
     public static bool MongoDbHelper_ShouldDispose          = false;
+    /// <summary>Client cache expiration period in minutes.</summary>
     public static int  MongoDbHelper_ExpirationMinutes      = 30;
+    /// <summary>Client cache cleanup interval in minutes.</summary>
     public static int  MongoDbHelper_CleanupIntervalMinutes = 5;
 
 #pragma warning restore CA2211
@@ -44,6 +48,7 @@ public static class MongoDbHelperConfig
     // ReSharper restore ConvertToConstant.Global
 }
 
+/// <summary>Creates and caches MongoDB clients and provides connection helpers.</summary>
 [ExcludeFromCodeCoverage]
 public static class MongoDbHelper
 {
@@ -52,8 +57,11 @@ public static class MongoDbHelper
     private static          bool   _initialised;
     private static readonly Lock _globalSyncObject = new ();
 
+    /// <summary>Gets or sets the callback used to validate remote TLS certificates.</summary>
     public static RemoteCertificateValidationCallback? RemoteCertificateCheck    { get; set; }
+    /// <summary>Gets or sets the optional client TLS certificate.</summary>
     public static X509Certificate2?                    ClientCertificate         { get; set; }
+    /// <summary>Gets or sets the provider for the client certificate chain.</summary>
     public static Func<IEnumerable<X509Certificate>>   GetClientCertificateChain { get; set; } = InternalGetClientCertificateChain;
 
     private static void Init()
@@ -90,6 +98,7 @@ public static class MongoDbHelper
 
     private static DateTime       _lastChecked;
 
+    /// <summary>Checks database connectivity, optionally forcing a ping.</summary>
     public static bool IsConnected(IMongoDatabase? database, bool force = false)
     {
         if (database == null)
@@ -233,6 +242,7 @@ public static class MongoDbHelper
             _log.Error($"MongoDB connection error, retries exhausted: {e.Message}", e);
     }
 
+    /// <summary>Builds MongoDB driver settings for a standard or administrator connection.</summary>
     public static MongoClientSettings GetMongoClientSettings( 
         MongoDbConfigRecord config,
         MongoDbSettings mongoSettings,
@@ -288,12 +298,14 @@ public static class MongoDbHelper
 
     private static int _counter;
 
+    /// <summary>Generates a timestamped temporary collection name with an optional prefix.</summary>
     public static string GetTempCollectionName(string? prefix = null) =>
         string.IsNullOrWhiteSpace(prefix) 
             ? $"Temp-{DateTime.UtcNow:yyyy-MM-dd-HH-mm-ss}-{Interlocked.Increment(ref _counter)}"
             : $"Temp-{prefix}-{DateTime.UtcNow:yyyy-MM-dd-HH-mm-ss}-{Interlocked.Increment(ref _counter)}";
 
 
+    /// <summary>Extracts quoted duplicate key identifiers from an exception message.</summary>
     public static HashSet<string> ExtractDuplicateKeys( Exception ex )
     {
         var rx = new Regex( """.*E11000 duplicate key error collection.*\{[^\:]*: "(?<Id>[^"]+)".*""",
@@ -316,6 +328,7 @@ public static class MongoDbHelper
         return toProcess;
     }
 
+    /// <summary>Checks whether an exception message contains the duplicate-key error text.</summary>
     public static bool IsDuplicateKeyError( Exception ex ) => ex.Message.IndexOf("duplicate key error", StringComparison.Ordinal) > 0;
 
     private static IEnumerable<X509Certificate> InternalGetClientCertificateChain()

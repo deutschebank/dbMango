@@ -24,17 +24,21 @@ using Rms.Service.Bootstrap.Security;
 namespace Rms.Risk.Mango.Services.Context;
 
 // ReSharper disable InconsistentNaming
+/// <summary>Combines configured and stored database configuration records.</summary>
 public class DatabaseConfigurationService : IDatabaseConfigurationService
 // ReSharper restore InconsistentNaming
 {
+    /// <summary>Default timeout for configuration storage operations.</summary>
     public static TimeSpan DefaultTimeout = TimeSpan.FromSeconds(30);
 
     private readonly IDatabaseConfigurationStorage? _storage;
     private readonly IOptions<DatabasesConfig>      _config;
     private readonly IPasswordManager               _passwordManager;
 
+    /// <summary>Context type name used for dbMango database configuration.</summary>
     public const string ContextTypeNameDbMangoDatabase    = "dbMangoDatabase";
 
+    /// <summary>Creates a configuration service and starts loading stored records.</summary>
     public DatabaseConfigurationService(
         IOptions<DatabasesConfig>      config,
         IPasswordManager               passwordManager,
@@ -52,8 +56,10 @@ public class DatabaseConfigurationService : IDatabaseConfigurationService
     }
 
     private ConcurrentDictionary<string,DbMangoDatabaseConfigContext> RawDatabases { get; set; } = [];
+    /// <inheritdoc />
     public  Dictionary<string, DatabasesConfig.DatabaseConfig>        Databases    { get; set; }
 
+    /// <inheritdoc />
     public async Task Reload()
     {
         if ( _storage == null)
@@ -75,6 +81,7 @@ public class DatabaseConfigurationService : IDatabaseConfigurationService
         Databases = newDb;
     }
 
+    /// <inheritdoc />
     public async Task Update(string name, DatabasesConfig.DatabaseConfig c, string email)
     {
         await Reload();
@@ -112,6 +119,7 @@ public class DatabaseConfigurationService : IDatabaseConfigurationService
         RawDatabases[name] = ctx;
     }
 
+    /// <inheritdoc />
     public async Task Delete(string name, string email)
     {
         await Reload();

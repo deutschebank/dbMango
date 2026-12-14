@@ -22,6 +22,8 @@ using MongoDB.Driver;
 
 namespace Rms.Risk.Mango.Pivot.Core.MongoDb;
 
+/// <summary>Creates a typed MongoDB document service.</summary>
+/// <typeparam name="T">Document type.</typeparam>
 public delegate IMongoDbService<T> DbDocumentMongoDbServiceFactory<T>(MongoDbConfigRecord config, MongoDbSettings settings, string collectionName, string? database = null, string? url = null, string? databaseInstance = null) where T : IMongoDbDocumentBase;
 
 
@@ -40,9 +42,11 @@ public class DbDocumentMongoDbService<T> : MongoDbServiceBase<T> where T: class,
     {
     }
 
+    /// <summary>Creates a typed document service using the configured database instance.</summary>
     public static IMongoDbService<T> DefaultFactory(MongoDbConfigRecord config, MongoDbSettings settings, string collectionName, string? database = null, string? url = null, string? databaseInstance = null) 
         => new DbDocumentMongoDbService<T>(config, settings, collectionName, databaseInstance);
 
+    /// <inheritdoc />
     protected override int ProcessDuplicates(HashSet<string> duplicateIds, List<T> dataList)
     {
         //upset the duplicate bson items
@@ -59,8 +63,10 @@ public class DbDocumentMongoDbService<T> : MongoDbServiceBase<T> where T: class,
     }
 }
 
+/// <summary>Dependency injection registration for typed document services.</summary>
 public static class DbDocumentMongoDbServiceExtensions
 {
+    /// <summary>Registers the default factory for a document type.</summary>
     public static IServiceCollection AddMongoDbService<T>(this IServiceCollection services) where T : class, IMongoDbDocumentBase
     {
         services.AddSingleton<DbDocumentMongoDbServiceFactory<T>>(DbDocumentMongoDbService<T>.DefaultFactory);

@@ -1,10 +1,9 @@
 <Project>
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <Version>1.0.0</Version>
     <LangVersion>preview</LangVersion>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
-    <NoWarn>1591,3021,NU3018,BL0007,SYSLIB0050</NoWarn>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
 	  <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
 	  <AppendTargetFrameworkToOutputPath>true</AppendTargetFrameworkToOutputPath>

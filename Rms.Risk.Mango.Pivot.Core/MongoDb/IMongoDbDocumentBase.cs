@@ -18,9 +18,12 @@
  */
 namespace Rms.Risk.Mango.Pivot.Core.MongoDb;
 
+/// <summary>MongoDB document with a string identifier.</summary>
 public interface IMongoDbDocumentBase
 {
+    /// <summary>Gets or sets the document identifier.</summary>
     string Id { get; set; }
 
+    /// <summary>Copies the identifier from another document.</summary>
     public void CopyFrom(IMongoDbDocumentBase other) => Id = other.Id;
 }

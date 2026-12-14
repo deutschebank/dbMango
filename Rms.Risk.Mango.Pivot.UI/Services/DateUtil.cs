@@ -20,8 +20,10 @@
 
 namespace Rms.Risk.Mango.Pivot.UI.Services;
 
+/// <summary>Utilities for date encodings, epoch offsets, and London time conversions.</summary>
 public class DateUtil
 {
+    /// <summary>Encodes a date as a numeric yyyyMMdd value.</summary>
     public static int DateToIntDate(DateTime date)
     {
         var dateStr = date.ToString("yyyy-MM-dd");
@@ -30,28 +32,36 @@ public class DateUtil
         return int.Parse(joined);
     }
 
+    /// <summary>UTC Unix epoch, 1 January 1970.</summary>
     public static readonly DateTime UnixEpoch = new(
         1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
+    /// <summary>Converts milliseconds since the UTC Unix epoch to a date and time.</summary>
     public static DateTime FromMillisecondsSinceUnixEpoch(long milliseconds) => UnixEpoch.AddMilliseconds(milliseconds);
 
+    /// <summary>Converts a UTC date and time to unsigned milliseconds since the Unix epoch.</summary>
     public static ulong ToMillisecondsSinceUnixEpoch(DateTime dateTimeUtc) => (ulong)(dateTimeUtc - UnixEpoch).TotalMilliseconds;
 
+    /// <summary>Local-kind epoch, 1 January 1970.</summary>
     public static readonly DateTime LocalEpoch = new(
         1970, 1, 1, 0, 0, 0, DateTimeKind.Local);
 
+    /// <summary>Converts milliseconds since the local-kind epoch to a date and time.</summary>
     public static DateTime FromMillisecondsSinceLocalEpoch(long milliseconds) => LocalEpoch.AddMilliseconds(milliseconds);
 
+    /// <summary>Converts a date and time to milliseconds since the local-kind epoch.</summary>
     public static long ToMillisecondsSinceLocalEpoch(DateTime dateTime) => (long)(dateTime - LocalEpoch).TotalMilliseconds;
 
     private static readonly TimeZoneInfo _londonTzInfo = TimeZoneInfo.FindSystemTimeZoneById("GMT Standard Time");
 
+    /// <summary>Converts an unspecified-kind London wall time to UTC.</summary>
     public static DateTime LondonToUTC( DateTime timeInLondonTz )
     {
         Debug.Assert( timeInLondonTz.Kind == DateTimeKind.Unspecified );
         return TimeZoneInfo.ConvertTimeToUtc( timeInLondonTz, _londonTzInfo );
     }
 
+    /// <summary>Converts a UTC date and time to London wall time.</summary>
     public static DateTime UTCToLondon( DateTime utcTime )
     {
         Debug.Assert( utcTime.Kind == DateTimeKind.Utc );

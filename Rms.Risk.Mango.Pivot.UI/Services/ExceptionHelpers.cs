@@ -21,8 +21,12 @@ using System.Text.RegularExpressions;
 
 namespace Rms.Risk.Mango.Pivot.UI.Services;
 
+/// <summary>Formats exception details and stack frames as Markdown.</summary>
 public static class ExceptionHelpers
 {
+    /// <summary>Formats an exception and its inner exceptions as Markdown.</summary>
+    /// <param name="ex">Exception to format.</param>
+    /// <returns>Markdown containing exception messages, types, and stack frames.</returns>
     public static string ToMarkdown(this Exception ex)
     {
         var sb = new StringBuilder();
@@ -88,6 +92,9 @@ public static class ExceptionHelpers
         }
     }
 
+    /// <summary>Appends a stack frame as a Markdown list item.</summary>
+    /// <param name="line">Stack trace line to format.</param>
+    /// <param name="sb">Builder receiving the formatted line.</param>
     public static void AppendStackLine(string line, StringBuilder sb)
     {
         var res = ExtractStackTraceInfo(line);

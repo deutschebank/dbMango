@@ -1,4 +1,5 @@
 ﻿@inject IJSRuntime JS
+@inject Microsoft.Extensions.Logging.ILogger<SplitPanel> Logger
 
 @*
  *                                dbMango
@@ -106,7 +107,7 @@ id="@_id"
             ? $"height: {SplitterWidthPx}px; cursor: ns-resize;"
             : $"width: {SplitterWidthPx}px; cursor: ew-resize;";
 
-    private async void OnMouseDown(MouseEventArgs e)
+    private async Task OnMouseDown(MouseEventArgs e)
     {
         _isDragging = true;
         _startSplit = _split;
@@ -132,7 +133,6 @@ id="@_id"
             delta = (e.ClientX - _startPos) / (_panelSize == 0 ? 1 : _panelSize);
 
         _split = Math.Clamp(_startSplit + delta, 0.01, 0.99);
-        StateHasChanged();
     }
 
     private void OnMouseUp(MouseEventArgs e)
@@ -142,10 +142,17 @@ id="@_id"
 
     private async Task<double> GetPanelSizeAsync(string property)
     {
-        // Inline JS: get the property directly from the element
-        return await JS.InvokeAsync<double>(
-            "eval",
-            $"(function(element){{return element.{property} || 0;}})(document.getElementById('{_id}'))"
-        );
+        try
+        {
+            return await JS.InvokeAsync<double>(
+                "eval",
+                $"(function(element){{return element.{property} || 0;}})(document.getElementById('{_id}'))"
+            );
+        }
+        catch (JSException ex)
+        {
+            Logger.LogError(ex, "Unable to measure the split panel");
+            throw;
+        }
     }
 }

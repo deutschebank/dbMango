@@ -63,6 +63,7 @@ public class ExpiringConcurrentDictionary<TKey, TValue> : IDisposable where TVal
         _cleanupTimer       = new(_ => RemoveExpiredElements(), null, cleanupInterval, cleanupInterval);
     }
 
+    /// <summary>Releases resources if the dictionary was not disposed.</summary>
     ~ExpiringConcurrentDictionary()
     {
         Dispose(false);
@@ -110,6 +111,7 @@ public class ExpiringConcurrentDictionary<TKey, TValue> : IDisposable where TVal
         }
     }
 
+    /// <summary>Removes all entries and disposes their values when configured to do so.</summary>
     public void Clear()
     {
         var values = _dictionary.Values.ToList();

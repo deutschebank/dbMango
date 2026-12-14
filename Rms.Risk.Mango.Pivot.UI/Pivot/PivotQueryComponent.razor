@@ -1,5 +1,6 @@
 ﻿@using System.Threading
 @using Rms.Risk.Mango.Pivot.Core.Models
+@using Rms.Risk.Mango.Pivot.UI.AggregationEditor
 
 @inject IJSRuntime    _jsRuntime
 
@@ -77,6 +78,11 @@
         <div class="@_rowClass @CustomClass">
             <div class="form-group w-100 mr-3">
                 <label for="CustomQuery">Custom query</label>
+                <button type="button" class="btn btn-secondary btn-sm ml-2" disabled="@(!CanOpenVisual)" title="@VisualReason" @onclick="OpenVisualEditor">Visual Editor</button>
+                @if (VisualReason != null)
+                {
+                    <small class="d-block">@VisualReason</small>
+                }
                 <div class="input-group mr-sm-2">
                     <textarea class="w-100 form-control code-editor" @bind="PivotDef.CustomQuery" id="CustomQuery" rows="30"></textarea>
                 </div>
@@ -90,6 +96,9 @@
             <div class="form-group w-100 mr-3 mt-3">
                 <button class="btn btn-secondary" type="button" @onclick="RevealTheQuery" title="Reveal the query">
                     <span class="p-1">Show query</span>
+                </button>
+                <button class="btn btn-secondary" type="button" disabled="@(!IsReady)" @onclick="Explain" title="Explain">
+                    <span class="ui-icon-font icon-layers-sm"></span><span class="p-1">Explain</span>
                 </button>
             </div>
         </div>
@@ -105,28 +114,61 @@
 @code {
     [CascadingParameter] public IModalService Modal { get; set; } = null!;
     [Parameter]          public string        Class { get; set; } = "";
-    [Parameter]
-    public PivotDefinition? Pivot
-    {
-        get => _pivot;
-        set
-        {
-            if (_pivot == value)
-                return;
-
-            _pivot = value;
-            InvokeAsync(StateHasChanged);
-        }
-    }
+    [Parameter] public PivotDefinition? Pivot { get; set; }
 
     [Parameter] public IPivotTableDataSource? PivotService               { get; set; }
     [Parameter] public string? Collection                                { get; set; }
     [Parameter] public FilterExpressionTree.ExpressionGroup? ExtraFilter { get; set; }
 
-    [Parameter] public Func<string /*collectionName*/, PivotDefinition /*def*/, FilterExpressionTree.ExpressionGroup? /*extraFilter*/, CancellationToken /*token = default*/, Task<string>> GetQueryText { get; set; } = (_, _, _, _) => Task.FromResult("");
+    [Parameter] public Func<string /*collectionName*/, PivotDefinition /*def*/, FilterExpressionTree.ExpressionGroup? /*extraFilter*/, CancellationToken /*token = default*/, Task<string>>? GetQueryText { get; set; }
+
+    /// <summary>Optional host factory for authorized visual preview and field callbacks.</summary>
+    [Parameter] public Func<string, PivotDefinition, FilterExpressionTree.ExpressionGroup?, AggregationEditorContext>? CreateAggregationEditorContext { get; set; }
+    private string? VisualReason => Collection?.StartsWith("BFG:", StringComparison.OrdinalIgnoreCase) == true
+        ? "MongoDB visual editing is unavailable for this provider." : null;
+    private bool CanOpenVisual => Pivot != null && !string.IsNullOrWhiteSpace(Collection) && VisualReason == null;
+
+    private async Task OpenVisualEditor()
+    {
+        if (!CanOpenVisual || Pivot == null || Collection == null) return;
+        var original = Pivot;
+        var collection = Collection;
+        var draft = original.Clone();
+        var originalQuery = original.CustomQuery;
+        var filter = (FilterExpressionTree.ExpressionGroup?)ExtraFilter?.Clone();
+        var context = CreateAggregationEditorContext?.Invoke(collection, draft, filter);
+        var unprefixed = collection.StartsWith("Forge:", StringComparison.OrdinalIgnoreCase) ? collection["Forge:".Length..].Trim() : collection;
+        var parameters = new ModalParameters
+        {
+            { nameof(AggregationEditorDialog.Text), draft.CustomQuery },
+            { nameof(AggregationEditorDialog.Syntax), draft.PivotType == PivotTypeEnum.AggregationForHumans ? AggregationSyntax.Afh : AggregationSyntax.Json },
+            { nameof(AggregationEditorDialog.Collection), unprefixed },
+            { nameof(AggregationEditorDialog.State), draft.CustomQueryEditorState },
+            { nameof(AggregationEditorDialog.Context), context }
+        };
+        var form = Modal.Show<AggregationEditorDialog>("Visual aggregation editor", parameters,
+            new ModalOptions { HideCloseButton = true, DisableBackgroundCancel = true });
+        var result = await form.Result;
+        if (!result.Cancelled && result.Data is AggregationEditorState state)
+        {
+            var currentIdentity = CreateAggregationEditorContext?.Invoke(collection, original, ExtraFilter).Identity;
+            if (!ReferenceEquals(Pivot, original) || Collection != collection || original.CustomQuery != originalQuery ||
+                original.PivotType != draft.PivotType || currentIdentity != context?.Identity)
+            {
+                await ModalDialogUtils.ShowExceptionDialog(Modal, "Selection changed",
+                    new InvalidOperationException("The selected Pivot or collection changed. The visual draft was not applied."));
+                return;
+            }
+            original.CustomQuery = state.ExportedText;
+            original.PivotType = state.Syntax == AggregationSyntax.Afh ? PivotTypeEnum.AggregationForHumans : PivotTypeEnum.CustomQuery;
+            original.CustomQueryEditorState = state.Clone();
+            await InvokeAsync(StateHasChanged);
+        }
+    }
 
     private string SimpleClass => PivotDef?.PivotType == PivotTypeEnum.SimpleAggregation ? "" : "d-none";
     private string CustomClass => PivotDef?.PivotType is PivotTypeEnum.CustomQuery or PivotTypeEnum.AggregationForHumans ? "" : "d-none";
+    private bool IsReady => PivotService != null && Pivot != null && !string.IsNullOrWhiteSpace(Collection);
     private string _rowClass = "";
 
     private string PivotTypeName => PivotDef?.PivotType switch
@@ -137,7 +179,7 @@
         _                                  => "unsupported"
     };
 
-    private PivotDefinition?    _pivot;
+    private PivotDefinition?    _pivot => Pivot;
     private PivotDefinition? PivotDef => _pivot;
 
     // private DotNetObjectReference<PivotQueryComponent> _objRef;
@@ -204,12 +246,13 @@
 
         try
         {
+            var collection = Collection;
             var text = GetQueryText == null
-                    ? await PivotService.GetQueryTextAsync(Collection, Pivot, ExtraFilter)
-                    : await GetQueryText(Collection, Pivot, ExtraFilter, CancellationToken.None)
+                    ? await PivotService.GetQueryTextAsync(collection, Pivot, ExtraFilter)
+                    : await GetQueryText(collection, Pivot, ExtraFilter, CancellationToken.None)
                 ;
 
-            await ShowQueryDialog(Modal, "Query", text);
+            await ShowQueryDialog(Modal, "Query", text, collection);
         }
         catch (Exception ex)
         {
@@ -217,12 +260,40 @@
         }
     }
 
-    private async Task ShowQueryDialog(IModalService service, string header, string text)
+    private async Task Explain()
+    {
+        if (PivotService == null || string.IsNullOrWhiteSpace(Collection) || Pivot == null)
+            return;
+
+        var source = PivotService;
+        var collection = Collection;
+        var pivot = Pivot.Clone();
+        var extraFilter = (FilterExpressionTree.ExpressionGroup?)ExtraFilter?.Clone();
+        var getQueryText = GetQueryText;
+        Func<CancellationToken, Task<string>> loadQuery = token => getQueryText == null
+            ? source.GetQueryTextAsync(collection, pivot, extraFilter, token)
+            : getQueryText(collection, pivot, extraFilter, token);
+        Func<string, CancellationToken, Task<BsonDocument>> explainQuery =
+            (json, token) => source.ExplainAsync(collection, json, token);
+
+        var parameters = new ModalParameters
+        {
+            { "Collection", collection },
+            { "LoadQuery", loadQuery },
+            { "ExplainQuery", explainQuery }
+        };
+        var options = new ModalOptions { HideCloseButton = true, DisableBackgroundCancel = true };
+        var form = Modal.Show<MessageBoxQueryComponent>("Explain", parameters, options);
+        await form.Result;
+    }
+
+    private async Task ShowQueryDialog(IModalService service, string header, string text, string collection)
     {
         var parameters = new ModalParameters();
         if (!string.IsNullOrWhiteSpace(text))
             parameters.Add(Pivot!.PivotType != PivotTypeEnum.AggregationForHumans ? "TextJson" : "Text", text);
-        parameters.Add("ShowJson", Collection?.StartsWith("BFG:") != true);
+        parameters.Add("Collection", collection);
+        parameters.Add("ShowJson", !collection.StartsWith("BFG:"));
 
         var options = new ModalOptions
             {

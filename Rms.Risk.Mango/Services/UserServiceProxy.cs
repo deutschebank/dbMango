@@ -16,29 +16,41 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-﻿using System.Security.Claims;
-using Rms.Risk.Mango.Pivot.UI.Services;
+﻿using Rms.Risk.Mango.Interfaces;
 using Rms.Service.Bootstrap.Security;
+using System.Security.Claims;
 
 namespace Rms.Risk.Mango.Services
 {
+    /// <summary>Adapts the bootstrap user service to the application user interface.</summary>
+    /// <param name="_userService">Underlying bootstrap user service.</param>
     public class UserServiceProxy(UserService _userService) : IUserService
     {
+        /// <inheritdoc />
         public ClaimsPrincipal GetUser()
         {
             return _userService.GetUser();
         }
 
-        public bool            IsAuthenticated => _userService.IsAuthenticated;
+        /// <inheritdoc />
+        public bool IsAuthenticated => _userService.IsAuthenticated;
 
+        /// <inheritdoc />
         public string GetEmail()
         {
             return _userService.GetEmail();
         }
 
+        /// <inheritdoc />
         public string? Get(string claimType)
         {
             return _userService.Get(claimType);
+        }
+
+        /// <inheritdoc />
+        public Task<UserTokens?> GetTokens()
+        {
+            return _userService.GetTokens();
         }
     }
 }

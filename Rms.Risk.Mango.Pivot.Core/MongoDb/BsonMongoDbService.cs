@@ -23,6 +23,7 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace Rms.Risk.Mango.Pivot.Core.MongoDb;
 
+/// <summary>Creates a MongoDB service for a BSON document collection.</summary>
 public delegate IMongoDbService<BsonDocument> BsonMongoDbServiceFactory(MongoDbConfigRecord config, MongoDbSettings settings, string collectionName, string? databaseInstance = null);
 
 /// <summary>
@@ -41,9 +42,11 @@ public class BsonMongoDbService : MongoDbServiceBase<BsonDocument>
     {
     }
 
+    /// <summary>Creates a BSON document collection service.</summary>
     public static IMongoDbService<BsonDocument> DefaultFactory(MongoDbConfigRecord config, MongoDbSettings settings, string collectionName, string? databaseInstance = null) 
         => new BsonMongoDbService(config, settings, collectionName, databaseInstance);
 
+    /// <inheritdoc />
     protected override int ProcessDuplicates(HashSet<string> duplicateIds, List<BsonDocument> dataList)
     {
         //upsert the duplicate bson items
@@ -59,8 +62,10 @@ public class BsonMongoDbService : MongoDbServiceBase<BsonDocument>
     }
 }
 
+/// <summary>Dependency injection registration for BSON document services.</summary>
 public static class BsonMongoDbServiceExtensions
 {
+    /// <summary>Registers the default BSON service factory.</summary>
     public static IServiceCollection AddBsonMongoDbServiceFactory(this IServiceCollection services)
     {
         services.AddSingleton<BsonMongoDbServiceFactory>(BsonMongoDbService.DefaultFactory);

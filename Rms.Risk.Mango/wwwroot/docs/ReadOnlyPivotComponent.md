@@ -1,5 +1,13 @@
 # ReadOnlyPivotComponent  
 
+## Optional table grouping
+
+The optional `ITableGroupingAdapter? Grouping` parameter is forwarded unchanged to TableControl.
+This component has no PivotDefinition: supply an adapter already configured with field metadata,
+for example `new PivotTableGroupingAdapter(data, definition)`. All grouping settings, commands and
+notifications belong to the supplied object.
+See [TableControl grouping](TableControl.md#optional-grouping).
+
 The `ReadOnlyPivotComponent` is a Blazor component designed to render a read-only pivot table. It provides functionality for displaying pivoted data in a tabular format with support for sorting, styling, and totals visibility.  
 
 ## Features  

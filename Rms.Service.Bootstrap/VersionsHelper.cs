@@ -21,6 +21,7 @@ using System.Reflection;
 
 namespace Rms.Service.Bootstrap;
 
+/// <summary>Provides application version and runtime environment information.</summary>
 public static class VersionsHelper
 {
     /// <summary>
@@ -47,6 +48,7 @@ public static class VersionsHelper
         }
     }
 
+    /// <summary>Finds the directory containing a local executable or its corresponding DLL.</summary>
     public static string GetLocalExePath(string exe)
     {
         var myPath = Path.GetDirectoryName( typeof( VersionsHelper ).Assembly.Location );
@@ -79,16 +81,21 @@ public static class VersionsHelper
             ;
     }
 
+    /// <summary>Gets whether the operating system reports a Unix platform.</summary>
     public static bool IsLinux => Environment.OSVersion.Platform == PlatformID.Unix;
 
+    /// <summary>Gets a Linux or Windows platform identifier with the OS architecture.</summary>
     public static string PlatformId => (IsLinux ? "linux-" : "win-") +
         System.Runtime.InteropServices.RuntimeInformation.OSArchitecture.ToString().ToLower();
 
+    /// <summary>Checks environment variables commonly set in .NET or Kubernetes containers.</summary>
     public static bool IsInContainer() =>
         Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER")?.Equals("true", StringComparison.OrdinalIgnoreCase) == true
      || Environment.GetEnvironmentVariable("KUBERNETES_SERVICE_PORT_HTTPS") != null;
 
+    /// <summary>Gets the running .NET runtime version.</summary>
     public static string NetRuntimeVersion => Environment.Version.ToString();
+    /// <summary>Gets the operating system version reported by .NET.</summary>
     public static string OSVersion         => Environment.OSVersion.ToString();
 
 #region Private methods/fields

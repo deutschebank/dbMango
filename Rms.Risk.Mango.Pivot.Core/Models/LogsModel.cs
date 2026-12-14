@@ -20,18 +20,28 @@
 
 namespace Rms.Risk.Mango.Pivot.Core.Models;
 
+/// <summary>A structured MongoDB server log record.</summary>
 public class LogRecordModel
 {
 
+    /// <summary>Gets or sets the UTC log timestamp.</summary>
     public DateTime      Time         { get; set; } 
+    /// <summary>Gets or sets the severity.</summary>
     public string        Severity     { get; set; }  = string.Empty;
+    /// <summary>Gets or sets the log category.</summary>
     public string        Category     { get; set; }  = string.Empty;
+    /// <summary>Gets or sets the log record identifier.</summary>
     public long          Id           { get; set; } 
+    /// <summary>Gets or sets the service name.</summary>
     public string        Svc          { get; set; }  = string.Empty;
+    /// <summary>Gets or sets the execution context.</summary>
     public string        Ctx          { get; set; }  = string.Empty;
+    /// <summary>Gets or sets the message.</summary>
     public string        Msg          { get; set; }  = string.Empty;
+    /// <summary>Gets or sets structured message attributes, if present.</summary>
     public BsonDocument? Attr         { get; set; }
 
+    /// <summary>Extracts a structured log record from BSON.</summary>
     public static LogRecordModel FromBson(BsonDocument doc) =>
         new ()
         {

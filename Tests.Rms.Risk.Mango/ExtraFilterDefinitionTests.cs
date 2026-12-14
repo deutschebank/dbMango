@@ -16,14 +16,14 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-using NUnit.Framework.Legacy;
+
 using Rms.Risk.Mango.Pivot.Core.Models;
 using Rms.Risk.Mango.Pivot.UI.Pivot;
 
 namespace Tests.Rms.Risk.Mango;
 
 [TestFixture]
-public class ExtraFilterDefinitionTests
+internal class ExtraFilterDefinitionTests
 {
     private ExtraFilterDefinition _extraFilterDefinition = null!;
 

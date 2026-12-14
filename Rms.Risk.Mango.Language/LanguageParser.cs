@@ -21,10 +21,15 @@ using Antlr4.Runtime.Tree;
 
 namespace Rms.Risk.Mango.Language;
 
+/// <summary>Parses AFH scripts and MongoDB aggregation pipelines into syntax trees.</summary>
 public static class LanguageParser
 {
+    /// <summary>Parses an AFH script into an aggregation tree.</summary>
     public static AstAggregation ParseScriptToAST(string input)
     {
+        var parameters = AggregationTemplate.Names(input, includeLegacy: false);
+        if (parameters.Count > 0)
+            throw new InvalidOperationException("Resolve template parameters before execution: " + string.Join(", ", parameters.Select(p => "[" + p + "]")));
         var str    = new AntlrInputStream(input);
         var lexer  = new MongoAggregationForHumansLexer(str);
         var tokens = new CommonTokenStream(lexer);
@@ -43,12 +48,29 @@ public static class LanguageParser
         return astListener.Aggregate ?? throw new ("No Aggregation parsed");
     }
 
+    /// <summary>Parses a JSON pipeline string for a collection.</summary>
     public static AstAggregation ParseAggregationJsonToAST(string collection, string json)
         => AggregationPipelineParser.Parse(collection, json);
 
+    /// <summary>Parses a JSON pipeline array for a collection.</summary>
     public static AstAggregation ParseAggregationJsonToAST(string collection, JsonArray json)
         => AggregationPipelineParser.Parse(collection, json);
 
+    /// <summary>Parses a JSON pipeline string for the specified source kind.</summary>
+    public static AstAggregation ParseAggregationJsonToAST(string source, string json, AggregationSourceKind sourceKind)
+        => ParseAggregationJsonToAST(source, JsonNode.Parse(json) as JsonArray
+            ?? throw new ArgumentException("An aggregation pipeline must be a JSON array.", nameof(json)), sourceKind);
+
+    /// <summary>Parses a JSON pipeline array for the specified source kind.</summary>
+    public static AstAggregation ParseAggregationJsonToAST(string source, JsonArray json, AggregationSourceKind sourceKind)
+    {
+        var parsed = AggregationPipelineParser.Parse(source, json);
+        var result = new AstAggregation(source, sourceKind);
+        result.Add(parsed.Pipeline!);
+        return result;
+    }
+
+    /// <summary>Parses JSON using the JSON grammar and walks the resulting parse tree.</summary>
     public static void ParseJsonForFun(string input)
     {
         var str    = new AntlrInputStream(input);

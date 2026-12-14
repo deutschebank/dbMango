@@ -355,7 +355,19 @@
         if (!string.IsNullOrWhiteSpace(DatabaseInstance))
             url += $"/{DatabaseInstance}";
 
-        JsRuntime.InvokeAsync<string>("DashboardUtils.ChangeUrl", url);
+        _ = ChangeUrlAsync();
+
+        async Task ChangeUrlAsync()
+        {
+            try
+            {
+                await JsRuntime.InvokeVoidAsync("DashboardUtils.ChangeUrl", url);
+            }
+            catch (Exception)
+            {
+                // URL synchronization is best effort.
+            }
+        }
     }
 
     public static async Task<(List<DatabaseStructureLoader.CollectionStructure>, TreeNode<IndexTreeItem>)> LoadStructure(IMongoDbDatabaseAdminService db, IMongoDbDatabaseAdminService admin, CancellationToken token)
@@ -464,7 +476,14 @@
             $"{FileUtils.Shield(Database)}-structure.json"
         );
 
-        await JsRuntime.InvokeVoidAsync("open", $"{NavigationManager.BaseUri}{url}", "_blank");
+        try
+        {
+            await JsRuntime.InvokeVoidAsync("open", $"{NavigationManager.BaseUri}{url}", "_blank");
+        }
+        catch (JSException ex)
+        {
+            await ModalDialogUtils.ShowExceptionDialog(Modal, "Error opening the download", ex);
+        }
 
     }
 

@@ -22,15 +22,20 @@ using MongoDB.Bson.Serialization.Serializers;
 
 namespace Rms.Risk.Mango.Pivot.Core.MongoDb;
 
+/// <summary>BSON serializer for dictionaries indexed by two-part grid keys.</summary>
+/// <typeparam name="T">The dictionary value type.</typeparam>
 public class GridDictionarySerializer<T> : DictionarySerializerBase<Dictionary<Tuple<string, string>, T>>
 {
+    /// <summary>Creates a serializer using the registered BSON value serializer.</summary>
     public GridDictionarySerializer()
         : base(DictionaryRepresentation.Document, new RiskGridKeySerializer(), BsonSerializer.LookupSerializer<T>() )
     {
     }
+    /// <summary>Creates a serializer using the supplied BSON value serializer.</summary>
     public GridDictionarySerializer(IBsonSerializer<T> valueSerializer)
         : base(DictionaryRepresentation.Document, new RiskGridKeySerializer(), valueSerializer)
     {
     }
+    /// <inheritdoc />
     protected override Dictionary<Tuple<string, string>, T> CreateInstance() => [];
 }

@@ -1,5 +1,7 @@
 ﻿@using MongoDB.Bson.IO
 @using Rms.Risk.Mango.Language
+@using Rms.Risk.Mango.Pivot.UI.Explain
+@implements IDisposable
 
 @*
  *                                dbMango
@@ -39,6 +41,23 @@
                 <FormCodeEditor @bind-Text="TextJson" MediaType="application/json" Readonly="true"/>
             </TabPage>
         }
+        @if (LoadQuery != null)
+        {
+            <TabPage Text="Plan">
+                @if (_loadingPlan)
+                {
+                    <ProgressSpinner>Generating query plan...</ProgressSpinner>
+                }
+                else if (_planError != null)
+                {
+                    <pre class="text-danger">@_planError</pre>
+                }
+                else
+                {
+                    <ExplainPlanView Document="@_plan" />
+                }
+            </TabPage>
+        }
         @if ( !string.IsNullOrWhiteSpace(ErrorMessage) )
         {
             <TabPage Text="Error">
@@ -64,16 +83,43 @@
 
     [Parameter] public string Text            { get; set; } = "";
     [Parameter] public string TextJson        { get; set; } = "";
+    [Parameter] public string? Collection     { get; set; }
     [Parameter] public bool   ShowJson        { get; set; } = true;
     [Parameter] public string OkButtonName    { get; set; } = "OK";
     [Parameter] public string MimeType        { get; set; } = "text/x-afh";
+    [Parameter] public Func<CancellationToken, Task<string>>? LoadQuery { get; set; }
+    [Parameter] public Func<string, CancellationToken, Task<BsonDocument>>? ExplainQuery { get; set; }
 
     private string ActivePage { get; set; } = "Script";
 
     private string? ErrorMessage { get; set; }
+    private readonly CancellationTokenSource _cancellation = new();
+    private bool _loadingPlan;
+    private bool _disposed;
+    private string? _planError;
+    private BsonDocument? _plan;
+
+    private string CollectionName
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(Collection))
+                throw new InvalidOperationException("A collection name is required to convert the query to a script.");
+
+            var collection = Collection.StartsWith("Forge: ", StringComparison.OrdinalIgnoreCase)
+                ? Collection["Forge: ".Length..]
+                : Collection;
+            if (string.IsNullOrWhiteSpace(collection))
+                throw new InvalidOperationException("A collection name is required to convert the query to a script.");
+            return collection;
+        }
+    }
 
     protected override void OnParametersSet()
     {
+        if (LoadQuery != null)
+            return;
+
         if (!string.IsNullOrWhiteSpace(Text) && string.IsNullOrWhiteSpace(TextJson))
         {
             UpdatePipelineJson();
@@ -82,6 +128,82 @@
         {
             UpdatePipelineScript();
         }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (LoadQuery == null)
+            return;
+
+        ActivePage = "Plan";
+        _loadingPlan = true;
+        var token = _cancellation.Token;
+        await Task.Yield();
+
+        try
+        {
+            token.ThrowIfCancellationRequested();
+            var query = await LoadQuery(token);
+            token.ThrowIfCancellationRequested();
+            if (string.IsNullOrWhiteSpace(query))
+                throw new InvalidOperationException("The pivot query is empty.");
+
+            string pipelineJson;
+            var selectedPage = ActivePage;
+            if (query.TrimStart().StartsWith("[", StringComparison.Ordinal))
+            {
+                pipelineJson = query;
+                TextJson = query;
+                UpdatePipelineScript();
+                if (!ShowJson)
+                {
+                    TextJson = query;
+                    ShowJson = true;
+                }
+                if (ErrorMessage != null)
+                {
+                    Text = ErrorMessage;
+                    MimeType = "text/plain";
+                    ErrorMessage = null;
+                }
+            }
+            else
+            {
+                Text = query;
+                UpdatePipelineJson();
+                if (ErrorMessage != null)
+                {
+                    ActivePage = selectedPage;
+                    throw new InvalidOperationException(ErrorMessage);
+                }
+                pipelineJson = TextJson;
+            }
+            ActivePage = selectedPage;
+
+            if (ExplainQuery == null)
+                throw new InvalidOperationException("No explain operation was provided.");
+            await InvokeAsync(StateHasChanged);
+            _plan = await ExplainQuery(pipelineJson, token);
+        }
+        catch (OperationCanceledException) when (_disposed)
+        {
+        }
+        catch (Exception ex)
+        {
+            _planError = ex.ToString();
+            ErrorMessage = null;
+        }
+        finally
+        {
+            _loadingPlan = false;
+        }
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _cancellation.Cancel();
+        _cancellation.Dispose();
     }
 
     private async Task OnOK()
@@ -118,7 +240,7 @@
 
         try
         {
-            var ast  = LanguageParser.ParseAggregationJsonToAST("collection-name-here", TextJson);
+            var ast  = LanguageParser.ParseAggregationJsonToAST(CollectionName, TextJson);
             Text = ast.AsText();
         }
         catch (Exception e)
@@ -132,7 +254,7 @@
                 if (BsonDocument.TryParse(TextJson, out var bson))
                 {
                     var newJson = bson.ToJson(new() { Indent = true, OutputMode = JsonOutputMode.RelaxedExtendedJson });
-                    var ast     = LanguageParser.ParseAggregationJsonToAST("collection-name-here", newJson);
+                    var ast     = LanguageParser.ParseAggregationJsonToAST(CollectionName, newJson);
                     Text       = ast.AsText();
                     ActivePage = "Json";
                     return;

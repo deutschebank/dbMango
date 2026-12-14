@@ -17,6 +17,7 @@
  * limitations under the License.
  */
 using Microsoft.Extensions.Options;
+using Rms.Risk.Mango.Interfaces;
 using System.Reflection;
 using System.Security.Claims;
 using System.Text.Json.Nodes;

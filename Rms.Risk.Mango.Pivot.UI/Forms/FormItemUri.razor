@@ -31,29 +31,17 @@
                 </div>
             </div>
         }
-        <input id="@_id" type="url" class="form-control" placeholder="@Placeholder" @bind="Url" readonly="@(!Enabled)"/>
+        <input id="@_id" type="url" class="form-control" placeholder="@Placeholder" @bind:get="Url" @bind:set="SetUrlAsync" readonly="@(!Enabled)"/>
     </div>
 </div>
 
 
 
 @code {
-    private Uri?   _value;
     private string _id = $"h{Random.Shared.Next():X8}";
 
     [Parameter] public string Name { get; set; } = "";
-    [Parameter]
-    public Uri? Value
-    {
-        get => _value;
-        set 
-        {
-            if (_value == value)
-                return;
-            _value = value;
-            ValueChanged.InvokeAsync(value);
-        }
-    }
+    [Parameter] public Uri? Value { get; set; }
 
     [Parameter] public EventCallback<Uri?> ValueChanged { get; set; }
     [Parameter] public string?             Placeholder  { get; set; } = "";
@@ -61,15 +49,15 @@
     [Parameter] public string              Class        { get; set; } = "";
     [Parameter] public bool                Enabled      { get; set; } = true;
 
-    private string Url
+    private string Url => Value?.ToString() ?? "";
+
+    private async Task SetUrlAsync(string value)
     {
-        get => Value?.ToString() ?? "";
-        set
-        {
-            if (value == (_value?.ToString() ?? ""))
-                return;
-            Value = new(value);
-        }
+        if (value == Url)
+            return;
+
+        Value = new Uri(value);
+        await ValueChanged.InvokeAsync(Value);
     }
 
 }

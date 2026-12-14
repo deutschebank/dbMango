@@ -56,6 +56,21 @@ The `PivotComponent` is a Blazor component designed to manage and display pivot 
 | `OnDelete`              | Deletes the current pivot.                                                 |
 | `NavigateToSharedPivot` | Navigates to a shared pivot using a unique identifier.                     |
 
+## Optional table grouping
+
+Enable **table grouping** in Pivot options, or set `PivotDefinition.EnableGrouping = true`.
+`GroupingFields` stores ordered original key field names; an empty list selects string-typed keys.
+The Pivot creates its own adapter, and table-editor changes update the editable definition used by Save
+and Save As. Loading a saved Pivot restores its grouping order. Clearing all editor fields disables grouping.
+These display settings are saved with the Pivot but do not change its query keys or aggregation pipeline.
+
+An optional caller-owned `ITableGroupingAdapter` can still be passed with `Grouping="grouping"`.
+Saved grouping settings initialize it when `EnableGrouping` is true; otherwise its existing settings
+are preserved. Interactive field edits are synchronized to the Pivot without replacing caller callbacks.
+Expansion commands and notifications remain on the adapter; expansion state itself is not saved.
+See [TableControl grouping](TableControl.md#optional-grouping) for configuration and scale considerations.
+
+
 ## Usage  
 
 ### Basic Example  

@@ -19,14 +19,19 @@
 
 namespace Rms.Risk.Mango.Language.Ast;
 
+/// <summary>AFH Boolean literal.</summary>
+/// <param name="_value">Literal value.</param>
 public class AstExpressionBool(bool _value) : AstExpression
 {
+    /// <summary>Boolean value of the literal.</summary>
     public bool Value => _value;
 
+    /// <inheritdoc />
     public override void Append(StringBuilder sb, int indent)
     {
         sb.Append(Value.ToString().ToLower());
     }
 
+    /// <inheritdoc />
     public override JsonNode? AsJson() => JsonValue.Create(Value);
 }

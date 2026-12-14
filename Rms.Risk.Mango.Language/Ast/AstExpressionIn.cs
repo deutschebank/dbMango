@@ -18,11 +18,13 @@
  */
 namespace Rms.Risk.Mango.Language.Ast;
 
+/// <summary>Represents an IN expression with a variable and candidate values.</summary>
 public class AstExpressionIn : AstExpression
 {
     private string _variable;
     private bool _not;
 
+    /// <summary>Creates an IN expression, retaining the supplied negation flag.</summary>
     public AstExpressionIn(string variable, bool not, IEnumerable<AstExpression> values)
     {
         _variable = variable;
@@ -31,10 +33,14 @@ public class AstExpressionIn : AstExpression
             Add(value);
     }
 
+    /// <summary>Gets the variable being tested.</summary>
     public string Variable => _variable;
+    /// <summary>Gets the stored negation flag.</summary>
     public bool Not => _not;
+    /// <summary>Gets the candidate expressions.</summary>
     public IReadOnlyList<AstExpression> Values => [.. Children.OfType<AstExpression>()];
 
+    /// <inheritdoc />
     public override void Append(StringBuilder sb, int indent)
     {
         sb.Append($"{Variable} IN ( ");
@@ -51,6 +57,7 @@ public class AstExpressionIn : AstExpression
         sb.Append($" )");
     }    
 
+    /// <inheritdoc />
     public override JsonNode? AsJson() => 
         new JsonObject(
             [

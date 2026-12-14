@@ -11,6 +11,13 @@ Meta collections include:
 - **PredefinedPivots** - the main storage for pivot definitions
 - **PredefinedPivots-[USERNAME]** - pivot definitions only visible for USERNAME
 
+`CalculatedFields`, `FieldsMap`, `Lookups`, and `FieldDescriptors` may include a
+top-level `LastModified` BSON UTC date. Set it whenever the document is changed;
+it is reserved metadata, not a field or lookup definition. Legacy documents can
+omit it. Backup assigns an absent date in the archive without updating MongoDB.
+Restore will not overwrite a document with a missing, equal, or newer database
+timestamp. Each predefined pivot has its own `LastModified` instead.
+
 ### CalculatedFields
 
 The `CalculatedFields` object in meta collection responsible for holding formulas for generated (calculated) fields that can be added to queries. In a way these are macros to be reused. Below is the JSON format for a calculated field:
