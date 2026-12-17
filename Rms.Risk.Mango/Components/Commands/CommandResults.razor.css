@@ -1,0 +1,33 @@
+.command-results { border-top: 1px solid #415369; padding-top: 14px; min-width: 0; }
+.result-empty, .result-summary { padding: 18px 0 0; }
+.result-summary { container-type: inline-size; }
+.result-outcome { font-size: 16px; font-weight: 600; margin-bottom: 16px; }
+.result-notice { padding: 10px 12px; background: #1d2a3b; color: #ffd194; border-radius: 4px; overflow-wrap: anywhere; }
+.result-panel { color: #FFFFFF; background: #1d2a3b; border: 1px solid #43556a; border-top: .25rem solid #1d5dc7; border-radius: .85rem; box-shadow: 0 3px 14px rgba(9, 18, 31, .25); }
+.result-panel .text-muted { color: rgba(255, 255, 255, .75) !important; }
+.result-charts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 20px 0; }
+.result-chart-panel { min-width: 0; border-top-color: #147285; }
+.result-chart-panel h4 { font-size: 17px; margin-bottom: 10px; }
+.result-chart-panel p { font-size: 12px; }
+.result-chart-wide { grid-column: 1 / -1; }
+.result-chart-scroll { max-width: 100%; overflow-x: auto; }
+.result-chart { height: 300px; width: 100%; }
+.result-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr)); gap: .7rem; margin-bottom: .7rem; }
+.result-facts > div { padding: .55rem .75rem; border-left: .2rem solid #1d5dc7; background: #27394f; min-width: 0; }
+.result-facts span { display: block; color: rgba(255, 255, 255, .75); margin-bottom: .2rem; overflow-wrap: anywhere; }
+.result-facts strong { font-size: 1.05rem; overflow-wrap: anywhere; }
+.result-table-section { margin: 20px 0; min-width: 0; }
+.result-table-section h4 { font-size: 16px; margin: 0 0 10px; }
+.command-results ::deep .result-table { max-width: 100%; max-height: 480px; overflow: auto; }
+.result-details-hint { font-size: 12px; margin: 16px 0 0; }
+.result-json { padding-top: 16px; min-width: 0; max-height: 600px; overflow: auto; }
+.command-results ::deep .nav-tabs .nav-link { padding: 8px 18px; }
+@container (max-width: 959px) {
+    .result-charts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (max-width: 639px) {
+    .result-charts { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 767px) {
+    .result-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+}

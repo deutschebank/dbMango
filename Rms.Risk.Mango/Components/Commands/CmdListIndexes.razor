@@ -20,15 +20,6 @@
  * limitations under the License.
  *@
 
-<div class=" ml-3 @Class">
-    <div class="row">
-        <FormJson Value="@(Parameters?.CommandJson)" Class="cmd-json" />
-    </div>
-    <div class="row">
-        <FormJson Value="@Result" Class="res-json"/>
-    </div>
-</div>
-
 @code {
 
     protected override string CommandTemplate => @"{

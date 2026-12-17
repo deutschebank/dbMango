@@ -20,23 +20,9 @@
  * limitations under the License.
  *@
 
-<style>
-    .CodeMirror {
-    width: 800px;
-    height: 800px;
-    max-height: 800px;
-    }
-</style>
-
 <div class="@Class">
     <div class="form-row">
         <IndexEditComponent @bind-Json="IndexJson" @bind-IsValid="@IsValid" Collection="@Collection" />
-    </div>
-    <div class="form-row">
-        <FormJson Value="@(Parameters?.CommandJson)" Class="cmd-json" />
-    </div>
-    <div class="form-row">
-        <FormJson Value="@Result" Class="res-json"/>
     </div>
 </div>
 
@@ -70,11 +56,11 @@
         if (Parameters == null)
             return;
 
-        Parameters.CommandJson = JsonUtils.FormatJson($@"{{
-    ""createIndexes"": ""{Collection}"",
-    ""indexes"": [ {IndexJson} ],
-    ""comment"" : ""Created by {UserSession.User.GetEmail()}""
-}}");
+        Parameters.CommandJson = new BsonDocument
+        {
+            ["createIndexes"] = Collection,
+            ["indexes"] = new BsonArray { BsonDocument.Parse(IndexJson) }
+        }.ToJson(new() { Indent = true });
         Parameters.NeedConfirmation = true;
         Validate();
         InvokeAsync(StateHasChanged);

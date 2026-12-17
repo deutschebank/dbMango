@@ -24,6 +24,9 @@
     {
         public string  Name        { get; } = name;
         public CmdType CommandType { get; } = commandType;
+        internal GuidedCommand? Guided { get; init; }
+        /// <summary>Whether this command needs an existing collection.</summary>
+        public bool RequiresCollection { get; init; } = true;
 
         public string CommandJson
         {
@@ -130,7 +133,7 @@
     {
         if (Parameters == null)
             return;
-        if (string.IsNullOrWhiteSpace(Collection))
+        if (Parameters.RequiresCollection && string.IsNullOrWhiteSpace(Collection))
             return;
 
         Parameters.CommandJson = val.Replace("[DATABASE]", UserSession.DatabaseConfig.MongoDbDatabase).Replace("[COLLECTION]", Collection);
@@ -173,7 +176,8 @@
     protected virtual void Validate()
     {
         if (Parameters != null )
-            Parameters.CanExecute = !string.IsNullOrWhiteSpace(Collection);
+            Parameters.CanExecute = (!Parameters.RequiresCollection || !string.IsNullOrWhiteSpace(Collection))
+                && BsonDocument.TryParse(Parameters.CommandJson, out _);
     }
 
     protected virtual async Task OnCollectionChanged()

@@ -1,0 +1,21 @@
+<details class="collection-command-links">
+    <summary>Collection actions</summary>
+    <div class="collection-command-menu">
+        @foreach (var (title, command) in Actions)
+        {
+            <a href="@CommandCatalog.Link("admin/commands", UserSession.Database, UserSession.DatabaseInstance, Collection, command)">@title</a>
+        }
+    </div>
+</details>
+
+@code {
+    [Inject] private IUserSession UserSession { get; set; } = null!;
+    /// <summary>Collection used by contextual command links.</summary>
+    [Parameter] public string Collection { get; set; } = "";
+    private static readonly (string Title, string Command)[] Actions =
+    [
+        ("Collection statistics", "collStats"), ("Indexes", "listIndexes"),
+        ("Validate collection", "validate"), ("Distinct values", "distinct"),
+        ("Rename collection", "renameCollection"), ("Drop collection", "drop")
+    ];
+}

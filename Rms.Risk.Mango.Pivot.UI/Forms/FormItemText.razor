@@ -38,7 +38,14 @@
         }
         else
         {
-            <input id="@_id" disabled="@(!Enabled)" type="@InputType" class="form-control" placeholder="@Placeholder" @bind="Value" />
+            @if (ImmediateChanges)
+            {
+                <input id="@_id" disabled="@(!Enabled)" type="@InputType" class="form-control" placeholder="@Placeholder" @bind="Value" @bind:event="oninput" />
+            }
+            else
+            {
+                <input id="@_id" disabled="@(!Enabled)" type="@InputType" class="form-control" placeholder="@Placeholder" @bind="Value" />
+            }
         }
     </div>
 </div>
@@ -72,4 +79,6 @@
     [Parameter] public bool                  Enabled      { get; set; } = true;
     [Parameter] public string                InputType    { get; set; } = "text";
     [Parameter] public string                Class        { get; set; } = "";
+    /// <summary>Reports single-line edits on input rather than waiting for focus to leave the field.</summary>
+    [Parameter] public bool ImmediateChanges { get; set; }
 }

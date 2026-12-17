@@ -1,0 +1,159 @@
+@using pax.BlazorChartJs
+
+<section class="command-results" aria-label="Command results">
+    <TabControl @bind-ActivePage="_activeTab">
+        <TabPage Text="Results">
+            @if (_summaries.Count == 0)
+            {
+                <p class="text-muted result-empty">No results yet. Execute the command to see a summary here.</p>
+            }
+            @foreach (var summary in _summaries)
+            {
+                <div class="result-summary">
+                    <p class="result-outcome @(summary.IsError ? "text-warning" : "")" role="status">@summary.Outcome</p>
+                    @foreach (var notice in summary.Notices)
+                    {
+                        <p class="result-notice" role="alert">@notice</p>
+                    }
+                    @if (summary.Facts.Count > 0)
+                    {
+                        <div class="card result-panel mb-3">
+                            <div class="card-body">
+                                <div class="result-facts" role="list" aria-label="Command metrics">
+                                    @foreach (var fact in summary.Facts)
+                                    {
+                                        <div role="listitem"><span>@fact.Label</span><strong>@fact.Value</strong></div>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    }
+                    @if (summary.Charts is { Count: > 0 } charts)
+                    {
+                        <div class="result-charts">
+                            @foreach (var chart in charts.OrderBy(chart => chart.Wide))
+                            {
+                                <section class="card result-panel result-chart-panel @(chart.Wide ? "result-chart-wide" : "")" aria-label="@chart.Title">
+                                    <div class="card-body">
+                                        <h4>@chart.Title</h4>
+                                        <p class="text-muted">@chart.Description</p>
+                                        <div class="result-chart-scroll">
+                                            <div class="result-chart" style="min-width: @(Math.Max(280, chart.Labels.Count * 95))px">
+                                                <ChartComponent @key="chart" ChartJsConfig="@_chartConfigs[chart]" />
+                                            </div>
+                                        </div>
+                                        <ul class="sr-only">
+                                            @for (var index = 0; index < chart.Labels.Count; index++)
+                                            {
+                                                var position = index;
+                                                @foreach (var series in chart.Series.Where(x => x.Values[position].HasValue))
+                                                {
+                                                    <li>@chart.Labels[position], @series.Label: @series.Values[position]?.ToString("N2") @chart.Unit</li>
+                                                }
+                                            }
+                                        </ul>
+                                    </div>
+                                </section>
+                            }
+                        </div>
+                    }
+                    @foreach (var table in summary.Tables)
+                    {
+                        <section class="result-table-section" aria-label="@table.Title">
+                            <h4>@table.Title <span class="text-muted">(@table.TotalRows.ToString("N0"))</span></h4>
+                            @if (table.TotalRows == 0)
+                            {
+                                <p class="text-muted">No items in the returned response.</p>
+                            }
+                            else if (table.Columns.Count == 0)
+                            {
+                                <p class="text-muted">Details for these items are available in the JSON tab.</p>
+                            }
+                            else
+                            {
+                                <TableControl @key="table" Items="@_tableData[table]" Class="result-table"
+                                              TableClass="table table-hover table-striped table-forge table-forge-striped"
+                                              PageSize="20" Filterable="true">
+                                    @foreach (var column in table.Columns)
+                                    {
+                                        <TableColumnControl @key="column" Field="@column" Name="@column" />
+                                    }
+                                </TableControl>
+                            }
+                            @if (table.TotalRows > table.Rows.Count)
+                            {
+                                <p class="text-muted">Showing the @(table.Tail ? "last" : "first") @table.Rows.Count of @table.TotalRows returned items. See JSON for the complete returned batch.</p>
+                            }
+                        </section>
+                    }
+                    <p class="text-muted result-details-hint">The JSON tab contains the complete server response, including technical details.</p>
+                </div>
+            }
+        </TabPage>
+        <TabPage Text="JSON">
+            @if (Results.Count == 0)
+            {
+                <p class="text-muted result-empty">No server response yet.</p>
+            }
+            else
+            {
+                <div class="result-json"><FormJson Value="@(Results.Count == 1 ? (object)Results[0] : Results)" /></div>
+            }
+        </TabPage>
+    </TabControl>
+</section>
+
+@code {
+    [Parameter] public string Command { get; set; } = "";
+    [Parameter] public IReadOnlyList<BsonDocument> Results { get; set; } = [];
+    private string _activeTab = "Results";
+    private string? _previousCommand;
+    private IReadOnlyList<BsonDocument>? _previousResults;
+    private IReadOnlyList<CommandResultSummary> _summaries = [];
+    private readonly Dictionary<CommandResultTable, IPivotedData> _tableData = [];
+    private readonly Dictionary<CommandResultChart, ChartJsConfig> _chartConfigs = [];
+
+    protected override void OnParametersSet()
+    {
+        if (_previousCommand == Command && ReferenceEquals(_previousResults, Results)) return;
+        _previousCommand = Command;
+        _previousResults = Results;
+        _summaries = Results.Select(x => CommandResultPresenter.Present(Command, x)).ToList();
+        _chartConfigs.Clear();
+        foreach (var chart in _summaries.SelectMany(summary => summary.Charts ?? []))
+            _chartConfigs.Add(chart, new ChartJsConfig
+            {
+                Type = ChartType.bar,
+                Data = new()
+                {
+                    Labels = chart.Labels.ToList(),
+                    Datasets = [.. chart.Series.Where(series => series.Values.Any(value => value.HasValue)).Select(series => new BarDataset
+                    {
+                        Label = series.Label, BackgroundColor = series.Color, BorderColor = series.Color,
+                        // Chart.js needs JSON null for unknown measurements; the library's IList<object> cannot contain nullable objects.
+                        Data = series.Values.Select(value => value.HasValue ? (object)value.Value
+                            : System.Text.Json.JsonSerializer.SerializeToElement<double?>(null)).ToList()
+                    })]
+                },
+                Options = new()
+                {
+                    Responsive = true, MaintainAspectRatio = false, Color = "#FFFFFF",
+                    Plugins = new() { Legend = new() { Display = true, Position = "bottom" } },
+                    Scales = new()
+                    {
+                        X = new LinearAxis { Stacked = chart.Stacked },
+                        Y = new LinearAxis { Stacked = chart.Stacked, BeginAtZero = true, Title = new() { Display = true, Text = $"Size ({chart.Unit})" } }
+                    }
+                }
+            });
+        _tableData.Clear();
+        foreach (var table in _summaries.SelectMany(summary => summary.Tables))
+        {
+            var data = new ArrayBasedPivotData(table.Columns);
+            foreach (var row in table.Rows)
+                data.Add(row);
+            _tableData.Add(table, data);
+        }
+        _activeTab = "Results";
+    }
+}

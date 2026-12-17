@@ -24,6 +24,8 @@ namespace Rms.Risk.Mango;
 /// <summary>Application settings for database access, audit and support links.</summary>
 public class DbMangoSettings
 {
+    /// <summary>Enables new disruptive member/router command tasks; admin access and task validation are still required.</summary>
+    public bool EnableExpertCommandTasks { get; set; }
     /// <summary>Gets or sets the Oracle connection settings.</summary>
     public OracleConnectionSettings OracleConnectionSettings { get; set; } = new();
     /// <summary>Gets or sets the default operation timeout.</summary>

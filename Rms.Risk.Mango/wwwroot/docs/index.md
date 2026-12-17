@@ -6,6 +6,7 @@
 #### User manual
 
 - [Shell](shell.md)
+- [MongoDB command workspace](commands.md)
 - [Browse](browse.md)
 - [AFH book: contents](afh-contents.md)
 - [AFH overview](afh-overview.md)

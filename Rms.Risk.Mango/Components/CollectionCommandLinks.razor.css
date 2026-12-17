@@ -1,0 +1,4 @@
+.collection-command-links { position: relative; display: inline-block; margin: 0 6px; vertical-align: middle; }
+.collection-command-links summary { cursor: pointer; padding: 10px 12px; border: 1px solid #65768a; border-radius: 4px; min-height: 44px; }
+.collection-command-menu { position: absolute; z-index: 20; background: #1d2a3b; border: 1px solid #65768a; border-radius: 4px; min-width: 220px; max-width: 85vw; padding: 6px; }
+.collection-command-menu a { display: block; padding: 11px; }
