@@ -1,5 +1,4 @@
-﻿@using Rms.Risk.Mango.Pivot.UI.SchemaForm
-@using System.Text.Encodings.Web
+﻿@using System.Text.Encodings.Web
 @using System.Text.Json
 @using NJsonSchema
 
@@ -38,28 +37,18 @@
 <div class="m-3">
     <p>View or edit Json document</p>
     <div>
-		@if (Schema == null || !ShowSchemaForm)
+		@if (EnableWrite)
 		{
-			if (EnableWrite)
-			{
-				<div class="@ErrorBoxClass">@ErrorText</div>
-				<TextEditorComponent Class="text-area" @bind-Text="Text" MimeType="application/json"/>
-			}
-			else
-			{
-				if (Text.Length > 500_000)
-				{
-					<div><pre>@HtmlEncoder.Default.Encode(Text)</pre></div>
-				}
-				else
-				{
-					<FormJson Value="Text" Class="text-area"/>
-				}
-			}
+			<div class="@ErrorBoxClass">@ErrorText</div>
+			<TextEditorComponent Class="text-area" @bind-Text="Text" MimeType="application/json"/>
+		}
+		else if (Text.Length > 500_000)
+		{
+			<div><pre>@HtmlEncoder.Default.Encode(Text)</pre></div>
 		}
 		else
 		{
-			<SchemaDocumentForm Class="text-area" Schema="Schema" Document="Doc" Mode="@(EnableWrite ? SchemaFormMode.Edit : SchemaFormMode.ReadOnly)"/>
+			<FormJson Value="Text" Class="text-area"/>
 		}
 
 		<div class="form-row modal-footer w-100 p-0">
@@ -92,10 +81,8 @@
 
 	[Parameter] public string Text           { get; set; } = "";
 	[Parameter] public bool   EnableWrite    { get; set; }
-	[Parameter] public bool   ShowSchemaForm { get; set; }
 	[Parameter] public BsonDocument? Schema  { get; set; }
 
-	private BsonDocument Doc { get; set; } = null!;
 	private string ErrorText { get; set; } = "";
 	private string ErrorBoxClass => string.IsNullOrEmpty(ErrorText)
 		? "d-none"
@@ -108,12 +95,6 @@
 			.UseColorCode()
 			.Build()
 		;
-
-	protected override void OnParametersSet()
-	{
-		base.OnParametersSet();
-		Doc = !string.IsNullOrWhiteSpace(Text) && Schema != null ? BsonDocument.Parse(Text) : new BsonDocument();
-	}
 
 	private async Task OnUpdate()
     {

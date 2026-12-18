@@ -1,0 +1,480 @@
+﻿@using Rms.Risk.Mango.Pivot.UI.SchemaEditor
+@implements IDisposable
+@inject ILogger<SchemaDiscoveryReview> Logger
+
+@*
+ *                                dbMango
+ *
+ * Copyright 2025 Deutsche Bank AG
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *@
+<section class="discovery-review" aria-label="Discovered schema">
+    <div class="review-feedback">
+    @Feedback
+    @if (_error != null) { <div role="alert" class="alert alert-danger">@_error</div> }
+    @if (_message != null) { <div role="status" class="alert alert-info">@_message</div> }
+    </div>
+    <div class="@($"review-layout review-layout-{Layout}")">
+        <div class="review-tree-column">
+            <div class="review-tree-tools">
+                <label><input type="checkbox" aria-label="Select all visible nodes"
+                    checked="@(_visible.Any(x => x.Match && x.Field.SchemaPath.Length > 0) && _visible.Where(x => x.Match && x.Field.SchemaPath.Length > 0).All(x => _selected.Contains(x.Field.SchemaPath)))"
+                    @onchange="SelectMatching" /> Select visible</label>
+                <FormButton Name="Expand all" Class="btn-link btn-sm" OnClick="ExpandAll" />
+                <FormButton Name="Collapse all" Class="btn-link btn-sm" OnClick="CollapseAll" />
+                <FormButton Name="Clear selection" Class="btn-link btn-sm" OnClick="ClearSelection" />
+                <span>@_model.Fields.Count(x => x.SchemaPath.Length > 0 && _model.IsComplete(x)) processed</span>
+            </div>
+            <div @key="_input" class="review-tree" role="tree" aria-label="Discovered fields" aria-multiselectable="true">
+                <Virtualize Items="@_visible" Context="row" ItemSize="32">
+                    @{
+                        var field = row.Field;
+                        var selected = _selected.Contains(field.SchemaPath);
+                        var canAct = !ReadOnly && (selected ? SelectedNamed : field.Property != null);
+                        var scope = selected ? $"{_selected.Count:N0} selected nodes" : field.DisplayPath;
+                    }
+                    <div @key="field.SchemaPath" role="treeitem" aria-level="@(row.Depth + 1)"
+                        aria-selected="@_selected.Contains(field.SchemaPath).ToString().ToLowerInvariant()"
+                        aria-expanded="@(field.Children.Count > 0 ? IsExpanded(field).ToString().ToLowerInvariant() : null)"
+                        class="review-node @(_selected.Contains(field.SchemaPath) ? "review-selected" : "") @(_model.IsComplete(field) ? "review-processed" : "")"
+                        style="@($"padding-left:{Math.Min(row.Depth, 18) * 16 + 4}px")">
+                        @if (field.Children.Count > 0)
+                        { <button type="button" class="review-toggle" aria-label="@((IsExpanded(field) ? "Collapse " : "Expand ") + field.DisplayPath)" @onclick="() => Toggle(field.SchemaPath)">@(IsExpanded(field) ? "-" : "+")</button> }
+                        else { <span class="review-toggle"></span> }
+                        <input type="checkbox" aria-label="@("Select " + field.DisplayPath)" checked="@_selected.Contains(field.SchemaPath)"
+                            @onchange="e => Select(field.SchemaPath, e.Value is true)" />
+                        <button type="button" class="review-identity" title="@($"{field.DisplayPath}\n{field.Types}\nPresent: {field.Observation.Present:N0} / {field.Eligible:N0}")"
+                            @onclick="() => SelectOnly(field.SchemaPath)">
+                            <span class="review-name">@field.Name</span> <span class="review-kind">@field.Kind</span>
+                        </button>
+                        @if (IsAuthored(field.SchemaPath))
+                        { <span class="review-authored" title="Present in the current schema draft">In schema</span> }
+                        <div class="review-hover" role="group" aria-label="@("Actions for " + scope)">
+                            <FormButton Name="Required" Class="btn-secondary btn-sm" Enabled="@canAct" Hint="@("Require " + scope)" OnClick="() => ApplyHover(ReviewAction.Required, field.SchemaPath)" />
+                            <FormButton Name="Optional" Class="btn-secondary btn-sm" Enabled="@canAct" Hint="@("Make optional: " + scope)" OnClick="() => ApplyHover(ReviewAction.Optional, field.SchemaPath)" />
+                            <FormButton Name="Any" Class="btn-secondary btn-sm" Enabled="@canAct" Hint="@("Any tag here: pool siblings of " + scope)" OnClick="() => ConfirmHoverMaps(field.SchemaPath)" />
+                            <button type="button" class="btn btn-secondary btn-sm review-eye" title="@("Show " + field.DisplayPath + " in schema JSON")"
+                                aria-label="@("Show " + field.DisplayPath + " in schema JSON")" @onclick="() => RevealInJson(field.SchemaPath)">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></svg>
+                            </button>
+                        </div>
+                    </div>
+                </Virtualize>
+            </div>
+            @if (_visible.Count <= 1)
+            { <p>No pending fields match this view. Expand nodes, change filters, or enable <strong>Show processed</strong>.</p> }
+        </div>
+        <aside class="review-details" role="@(_selected.Count > 0 ? "dialog" : null)" aria-modal="@(_selected.Count > 0 ? "false" : null)" aria-label="Selected node details">
+            <h4>Node details <small>@_selected.Count selected</small></h4>
+            @if (_selected.Count == 0)
+            { <p>Select a node to edit its schema. Use checkboxes to edit several nodes together. Hover a row for Required, Optional and Any.</p> }
+            else
+            {
+                @foreach (var pointer in _selected.Take(4))
+                {
+                    <div class="review-selected-path">
+                        <code class="review-path">@_model.Field(pointer).DisplayPath</code>
+                        @if (IsAuthored(pointer))
+                        { <span class="review-authored" title="Present in the current schema draft">In schema</span> }
+                    </div>
+                }
+                @if (_selected.Count > 4) { <small>and @(_selected.Count - 4) more</small> }
+                @if (_selected.Count == 1)
+                {
+                    var field = _model.Field(_selected.First());
+                    <p>@field.Kind &middot; @field.Observation.Present.ToString("N0") / @field.Eligible.ToString("N0") present<br />@field.Types</p>
+                }
+                <div class="review-bulk" role="group" aria-label="Bulk field actions">
+                    <FormButton Name="Required" Class="btn-secondary btn-sm" Enabled="@(!ReadOnly && SelectedNamed)" OnClick="() => Apply(ReviewAction.Required)" />
+                    <FormButton Name="Optional" Class="btn-secondary btn-sm" Enabled="@(!ReadOnly && SelectedNamed)" OnClick="() => Apply(ReviewAction.Optional)" />
+                    <FormButton Name="Any tag here..." Class="btn-secondary btn-sm" Enabled="@(!ReadOnly && SelectedNamed)" OnClick="() => ConfirmMaps(_selected.Select(x => _model.Field(x).ParentSchemaPath))" />
+                    <FormButton Name="Use observed shape" Class="btn-secondary btn-sm" Enabled="@(!ReadOnly)" OnClick="() => Apply(ReviewAction.Shape)" />
+                    <FormButton Name="Accept subtree (optional fields)" Class="btn-secondary btn-sm" Enabled="@(!ReadOnly)" OnClick="() => Apply(ReviewAction.Subtree)" />
+                    <FormButton Name="@("Objects \u2192 any-key maps")" Class="btn-secondary btn-sm" Enabled="@(!ReadOnly && SelectedObjects)" OnClick="() => ConfirmMaps(_selected)" />
+                    @if (SelectedEnums)
+                    { <FormButton Name="Restrict to observed values..." Class="btn-secondary btn-sm" Enabled="@(!ReadOnly)" OnClick="ConfirmEnums" /> }
+                    @if (_showProcessed)
+                    { <FormButton Name="Review again" Class="btn-secondary btn-sm" Enabled="@(!ReadOnly)" OnClick="Reopen" /> }
+                </div>
+                @if (_selected.Count > 1)
+                { <p>Only identical rules are shown below. Edits apply to all selected nodes in one Undo step; other differing rules are kept. Select independent nodes for shared details.</p> }
+                @if (_detailsError != null) { <p role="alert">@_detailsError</p> }
+                @if (Session.InputErrors.Keys.Any(x => x.StartsWith(DetailsPath, StringComparison.Ordinal)))
+                { <FormButton Name="Discard invalid details" Class="btn-secondary btn-sm" Enabled="@(!ReadOnly)" OnClick="DiscardDetails" /> }
+                @if (_details != null)
+                {
+                    <fieldset disabled="@(ReadOnly || Session.HasPendingText)">
+                        <CascadingValue Value="Session">
+                            <SchemaValueEditor @key="_detailsKey" Value="_details" Role="Schema" Path="@DetailsPath" Changed="EditDetails" InvalidInputChanged="Changed" />
+                        </CascadingValue>
+                    </fieldset>
+                }
+            }
+        </aside>
+    </div>
+    @if (_pending != null)
+    {
+        <section class="review-confirm" role="alertdialog" tabindex="-1" @ref="_confirmation" aria-label="Restrict allowed values">
+            <h5>Restrict allowed values</h5><p>Only retained values below will be allowed. Sampling may have missed valid values.</p>
+            @foreach (var pointer in _targets.Take(6))
+            { <pre>@_model.Field(pointer).DisplayPath: @SchemaEditorSession.Format(new BsonArray(_model.Field(pointer).Observation.Values))</pre> }
+            <FormButton Name="@($"Apply to {_targets.Length} object/field(s)")" IsPrimary="true" Enabled="@(!ReadOnly)" OnClick="Confirm" />
+            <FormButton Name="Cancel" OnClick="() => _pending = null" />
+        </section>
+    }
+</section>
+
+@code {
+    /// <summary>Cached evidence for this scan.</summary>
+    [Parameter, EditorRequired] public SchemaDiscoveryReviewModel Model { get; set; } = null!;
+    /// <summary>Shared, undoable authored schema.</summary>
+    [Parameter, EditorRequired] public SchemaEditorSession Session { get; set; } = null!;
+    /// <summary>Pauses mutations during collection operations.</summary>
+    [Parameter] public bool ReadOnly { get; set; }
+    /// <summary>Workspace arrangement: 1 stacks the inspector, 2 and 3 use tree/inspector columns.</summary>
+    [Parameter] public int Layout { get; set; } = 1;
+    /// <summary>Page-level feedback displayed beside discovery feedback.</summary>
+    [Parameter] public RenderFragment? Feedback { get; set; }
+    /// <summary>Field search controlled by the page toolbar.</summary>
+    [Parameter] public string? Search { get; set; }
+    /// <summary>Field kind controlled by the page toolbar.</summary>
+    [Parameter] public string? Kind { get; set; }
+    /// <summary>Whether the page toolbar includes completed fields.</summary>
+    [Parameter] public bool? ShowProcessed { get; set; }
+    /// <summary>Clears toolbar search/kind filters after arbitrary-key conversion.</summary>
+    [Parameter] public EventCallback FiltersReset { get; set; }
+    /// <summary>Notifies the page after schema or invalid-input changes.</summary>
+    [Parameter] public EventCallback Changed { get; set; }
+    /// <summary>Reveals the first affected schema node after a successful GUI edit.</summary>
+    [Parameter] public EventCallback<string> NodeChanged { get; set; }
+    /// <summary>Explicitly focuses the JSON editor on the hovered authored node.</summary>
+    [Parameter] public EventCallback<string> RevealRequested { get; set; }
+    /// <summary>The repository-standard modal service.</summary>
+    [CascadingParameter] public IModalService Modal { get; set; } = null!;
+    private const string DetailsPath = "/$selection";
+    private SchemaDiscoveryReviewModel _model = null!, _input = null!;
+    private SchemaEditorSession? _owner;
+    private readonly HashSet<string> _selected = new(StringComparer.Ordinal), _expanded = new(StringComparer.Ordinal) { "" };
+    private readonly Dictionary<long, (SchemaDiscoveryReviewModel Model, string[] Reviewed)> _states = [];
+    private List<TreeRow> _visible = [];
+    private string _search = "", _kind = "all";
+    private (string Search, string Kind, bool ShowProcessed)? _expansionFilter;
+    private bool _showProcessed = true, _focusConfirmation;
+    private bool _mapConfirmationOpen, _disposed;
+    private string? _error, _message, _pending, _detailsError;
+    private string[] _targets = [];
+    private long _state = -1, _detailsRevision = -1;
+    private BsonDocument? _details;
+    private BsonDocument _schemaSnapshot = new();
+    private SchemaEditorSession? _schemaOwner;
+    private long _schemaRevision = -1;
+    private int _detailsKey;
+    private ElementReference _confirmation;
+    private bool SelectedNamed => _selected.Count > 0 && _selected.All(x => _model.Field(x).Property != null);
+    private bool SelectedObjects => _selected.Count > 0 && _selected.All(x => _model.Field(x).Observation.Objects > 0);
+    private bool SelectedEnums => _selected.Count > 0 && _selected.All(x => _model.Field(x).Observation is { EnumOverflow: false, Values.Count: > 0 });
+
+    private bool IsAuthored(string pointer)
+    {
+        if (!ReferenceEquals(_schemaOwner, Session) || _schemaRevision != Session.Revision)
+        {
+            _schemaSnapshot = Session.Snapshot; _schemaOwner = Session; _schemaRevision = Session.Revision;
+        }
+        return SchemaDiscoveryReviewModel.ContainsNode(_schemaSnapshot, pointer);
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (Layout is < 1 or > 3) throw new ArgumentOutOfRangeException(nameof(Layout));
+        if (!ReferenceEquals(_input, Model) || !ReferenceEquals(_owner, Session))
+        {
+            _input = _model = Model; _owner = Session; _states.Clear(); _selected.Clear();
+            _expanded.Clear(); _expanded.Add(""); _search = ""; _kind = "all";
+            _expansionFilter = null;
+            _pending = _error = _message = null; _focusConfirmation = false;
+            SaveProgress(); RefreshDetails();
+        }
+        else if (_state != Session.StateId)
+        {
+            _pending = _error = _message = null; _focusConfirmation = false;
+            if (_states.TryGetValue(Session.StateId, out var saved))
+            { _model = saved.Model; _model.SetReviewed(saved.Reviewed); _selected.Clear(); }
+            SaveProgress(); RefreshDetails();
+        }
+        else if (_detailsRevision != Session.Revision) RefreshDetails();
+        if (Search != null) _search = Search;
+        if (Kind != null) _kind = Kind;
+        if (ShowProcessed != null) _showProcessed = ShowProcessed.Value;
+        Filter();
+    }
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focusConfirmation || _pending == null) return;
+        _focusConfirmation = false;
+        await _confirmation.FocusAsync();
+    }
+    private bool IsExpanded(SchemaDiscoveryField field) => _expanded.Contains(field.SchemaPath);
+    private bool TrySelectHoverTarget(string pointer)
+    {
+        if (ReadOnly)
+            return false;
+
+        if (!_selected.Contains(pointer))
+            SelectOnly(pointer);
+
+        return _selected.Contains(pointer);
+    }
+
+    private Task ApplyHover(ReviewAction action, string pointer) =>
+        TrySelectHoverTarget(pointer) ? Apply(action) : Task.CompletedTask;
+
+    private Task ConfirmHoverMaps(string pointer) =>
+        !_mapConfirmationOpen && TrySelectHoverTarget(pointer)
+            ? ConfirmMaps(_selected.Select(x => _model.Field(x).ParentSchemaPath))
+            : Task.CompletedTask;
+
+    private async Task RevealInJson(string pointer)
+    {
+        _error = _message = null;
+        if (!IsAuthored(pointer))
+        {
+            _message = $"{_model.Field(pointer).DisplayPath} is not in the current schema. Add its observed shape or edit its details first.";
+            return;
+        }
+        try { await RevealRequested.InvokeAsync(pointer); }
+        catch (Exception ex) when (ex is InvalidOperationException or FormatException or ArgumentException) { Fail(ex); }
+    }
+    private void Filter()
+    {
+        var processed = new HashSet<string>(StringComparer.Ordinal);
+        if (!_showProcessed)
+        {
+            CollectProcessed(_model.Root);
+        }
+
+        var matches = _model.Fields.Where(x => (_showProcessed || !processed.Contains(x.SchemaPath))
+            && (string.IsNullOrWhiteSpace(_search) || x.DisplayPath.Contains(_search, StringComparison.OrdinalIgnoreCase))
+            && (_kind == "all" || _kind is "values" or "top-values" && x.Observation.Objects == 0 && x.Observation.Arrays == 0
+                && (_kind == "values" || x.ParentSchemaPath.Length == 0 && x.Property != null)
+                || _kind == "objects" && x.Observation.Objects > 0 || _kind == "arrays" && x.Observation.Arrays > 0))
+            .Select(x => x.SchemaPath).ToHashSet(StringComparer.Ordinal);
+        var filtering = !string.IsNullOrWhiteSpace(_search) || _kind != "all";
+        var filterKey = (_search, _kind, _showProcessed);
+        var revealMatches = filtering && _expansionFilter != filterKey;
+        _expansionFilter = filterKey;
+        var included = new HashSet<string>(matches, StringComparer.Ordinal);
+        if (filtering)
+            foreach (var pointer in matches)
+            {
+                var ancestor = _model.Field(pointer);
+                while (ancestor.SchemaPath.Length > 0)
+                {
+                    ancestor = _model.Field(ancestor.ParentSchemaPath);
+                    included.Add(ancestor.SchemaPath);
+                    if (revealMatches)
+                        _expanded.Add(ancestor.SchemaPath);
+                }
+            }
+        _visible = [];
+        Visit(_model.Root, 0);
+
+        bool CollectProcessed(SchemaDiscoveryField field)
+        {
+            var childrenProcessed = true;
+            foreach (var child in field.Children)
+            {
+                childrenProcessed &= CollectProcessed(child);
+            }
+
+            var complete = _model.IsComplete(field) || childrenProcessed && IsAuthored(field.SchemaPath);
+            if (complete)
+            {
+                processed.Add(field.SchemaPath);
+            }
+
+            return complete;
+        }
+
+        void Visit(SchemaDiscoveryField field, int depth)
+        {
+            if (field.SchemaPath.Length > 0 && ((!_showProcessed && processed.Contains(field.SchemaPath)) || filtering && !included.Contains(field.SchemaPath))) return;
+            _visible.Add(new(field, depth, matches.Contains(field.SchemaPath)));
+            if (IsExpanded(field))
+                foreach (var child in field.Children) Visit(child, depth + 1);
+        }
+    }
+    private void Toggle(string pointer) { if (!_expanded.Add(pointer)) _expanded.Remove(pointer); Filter(); }
+    private void ExpandAll() { _expanded.UnionWith(_model.Fields.Select(x => x.SchemaPath)); Filter(); }
+    private void CollapseAll() { _expanded.Clear(); _expanded.Add(""); Filter(); }
+    private bool CanSelect()
+    {
+        if (Session.InputErrors.Count == 0) return true;
+        _error = "Repair or discard invalid details before changing the selection.";
+        return false;
+    }
+    private void Select(string pointer, bool selected)
+    { if (!CanSelect()) return; if (selected) _selected.Add(pointer); else _selected.Remove(pointer); RefreshDetails(); }
+    private void SelectOnly(string pointer)
+    { if (!CanSelect()) return; _selected.Clear(); _selected.Add(pointer); RefreshDetails(); }
+    private void SelectMatching(ChangeEventArgs args)
+    {
+        if (!CanSelect()) return;
+        foreach (var row in _visible.Where(x => x.Match && x.Field.SchemaPath.Length > 0))
+            if (args.Value is true) _selected.Add(row.Field.SchemaPath); else _selected.Remove(row.Field.SchemaPath);
+        RefreshDetails();
+    }
+    private void ClearSelection() { if (!CanSelect()) return; _selected.Clear(); RefreshDetails(); }
+    private void RefreshDetails()
+    {
+        _detailsRevision = Session.Revision; _detailsKey++; _detailsError = null; _details = null;
+        if (_selected.Count == 0) return;
+        try { _details = _model.CommonSchema(Session.Snapshot, _selected); }
+        catch (Exception ex) when (ex is InvalidOperationException or FormatException) { _detailsError = ex.Message; Logger.LogWarning(ex, "Cannot display schema selection"); }
+    }
+    private async Task EditDetails(BsonValue value)
+    {
+        if (ReadOnly) return;
+        if (value is not BsonDocument document) throw new FormatException("A schema node must remain an object. Change its bsonType to change the document value type.");
+        SaveProgress();
+        Session.Replace(_model.EditDetails(Session.Snapshot, _selected, _details!, document));
+        _details = document.DeepClone().AsBsonDocument; _detailsRevision = Session.Revision;
+        SaveProgress(); _error = null;
+        var pointer = _selected.First();
+        await Changed.InvokeAsync();
+        await NodeChanged.InvokeAsync(pointer);
+    }
+    private async Task DiscardDetails()
+    { Session.ClearErrors(DetailsPath); RefreshDetails(); await Changed.InvokeAsync(); }
+    private void SaveProgress()
+    {
+        _state = Session.StateId; _states[_state] = (_model, _model.Reviewed.ToArray());
+        if (_states.Count > 80) _states.Remove(_states.Keys.First());
+    }
+    private void Reopen()
+    {
+        _model.SetReviewed(_model.Reviewed.Except(_model.SubtreeFields(_selected).Select(x => x.SchemaPath)));
+        SaveProgress(); Filter();
+    }
+    /// <summary>Completes the review queue after explicit acceptance of the entire proposal.</summary>
+    public void CompleteAll()
+    { _model.MarkReviewed([""], true); SaveProgress(); _pending = null; _focusConfirmation = false; _selected.Clear(); RefreshDetails(); Filter(); }
+    private async Task ConfirmMaps(IEnumerable<string> pointers)
+    {
+        if (ReadOnly || _mapConfirmationOpen || _disposed)
+            return;
+
+        _mapConfirmationOpen = true;
+        try
+        {
+            Session.EnsureReady();
+            var targets = pointers.Distinct(StringComparer.Ordinal).ToArray();
+            if (targets.Length == 0)
+                throw new InvalidOperationException("Select at least one field.");
+
+            var session = Session;
+            var model = _model;
+            var input = Model;
+            var revision = Session.Revision;
+            var paths = System.Net.WebUtility.HtmlEncode(string.Join(", ", targets.Take(6).Select(x => _model.Field(x).DisplayPath)));
+            _error = _pending = null;
+            _focusConfirmation = false;
+            var result = await ModalDialogUtils.ShowConfirmationDialog(Modal, "Any tag \u2192 *",
+                $"At {paths}, replace all named keys with one <strong>*</strong> shared value shape. "
+                + "Fixed fields beneath that shape remain named. Existing rules on the replaced keys are removed. No document data changes.",
+                additionalParams: new Dictionary<string, string>
+                {
+                    [nameof(MessageBoxKeyValueComponent.OkButtonName)] = $"Apply to {targets.Length} object/field(s)"
+                });
+            if (!result.Confirmed)
+                return;
+
+            if (_disposed || !ReferenceEquals(Session, session) || !ReferenceEquals(_model, model)
+                || !ReferenceEquals(Model, input) || Session.Revision != revision)
+                throw new InvalidOperationException("The schema or discovery context changed while confirmation was open. Review the current fields and try again.");
+
+            if (ReadOnly)
+                throw new InvalidOperationException("Wait for the current collection operation to finish before changing the schema.");
+
+            await Apply(ReviewAction.Map, targets);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or FormatException or ArgumentException)
+        {
+            Fail(ex);
+        }
+        finally
+        {
+            _mapConfirmationOpen = false;
+        }
+    }
+    private void ConfirmEnums() { _targets = _selected.ToArray(); _pending = "enum"; _focusConfirmation = true; }
+    private Task Confirm() => Apply(ReviewAction.Enum, _targets);
+    private async Task Apply(ReviewAction action, string[]? pointers = null)
+    {
+        if (ReadOnly) return;
+        try
+        {
+            Session.EnsureReady();
+            var targets = pointers ?? _selected.ToArray();
+            if (targets.Length == 0) throw new InvalidOperationException("Select at least one field.");
+            SaveProgress();
+            var next = action == ReviewAction.Map ? _model.WithMaps(targets) : _model;
+            var schema = Session.Snapshot;
+            if (action == ReviewAction.Map) schema = next.ApplyMaps(schema, targets);
+            else
+            {
+                schema = next.UseShapes(schema, targets, action == ReviewAction.Shape);
+                if (action is ReviewAction.Required or ReviewAction.Optional) schema = next.SetRequired(schema, targets, action == ReviewAction.Required);
+                else if (action == ReviewAction.Subtree) schema = next.SetRequired(schema, next.SubtreeFields(targets).Where(x => x.Property != null).Select(x => x.SchemaPath), false);
+                else if (action == ReviewAction.Enum)
+                    foreach (var pointer in targets) SetEnum(schema, pointer, new BsonArray(next.Field(pointer).Observation.Values));
+            }
+            Session.Replace(schema); _model = next;
+            if (action is ReviewAction.Required or ReviewAction.Optional or ReviewAction.Subtree) _model.MarkReviewed(targets, action == ReviewAction.Subtree);
+            else if (action == ReviewAction.Shape) _model.MarkReviewed(targets.Where(x => _model.Field(x).Property == null));
+            SaveProgress(); _pending = _error = null; _selected.Clear();
+            foreach (var target in targets)
+            {
+                var pointer = action == ReviewAction.Map ? target + "/additionalProperties" : target;
+                _selected.Add(pointer);
+                var ancestor = _model.Field(pointer);
+                while (true)
+                {
+                    _expanded.Add(ancestor.SchemaPath);
+                    if (ancestor.SchemaPath.Length == 0) break;
+                    ancestor = _model.Field(ancestor.ParentSchemaPath);
+                }
+            }
+            if (action == ReviewAction.Map) { _search = ""; _kind = "all"; await FiltersReset.InvokeAsync(); }
+            RefreshDetails(); Filter();
+            _message = $"{targets.Length:N0} node(s) updated. In schema badges show added nodes. Turn off Show processed to hide authored fields and completed shapes. Undo restores the previous schema and review queue.";
+            await Changed.InvokeAsync();
+            await NodeChanged.InvokeAsync(action == ReviewAction.Map ? targets[0] + "/additionalProperties" : targets[0]);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or FormatException or ArgumentException or System.Text.Json.JsonException) { Fail(ex); }
+    }
+    private static void SetEnum(BsonDocument schema, string pointer, BsonArray values)
+    {
+        var node = schema;
+        if (pointer.Length > 0)
+            foreach (var segment in pointer[1..].Split('/').Select(x => x.Replace("~1", "/").Replace("~0", "~"))) node = node[segment].AsBsonDocument;
+        node["enum"] = values;
+    }
+    private void Fail(Exception ex) { Logger.LogWarning(ex, "Discovery review action failed"); _error = ex.Message; }
+    /// <inheritdoc />
+    public void Dispose() => _disposed = true;
+
+    private sealed record TreeRow(SchemaDiscoveryField Field, int Depth, bool Match);
+    private enum ReviewAction { Shape, Required, Optional, Subtree, Map, Enum }
+}

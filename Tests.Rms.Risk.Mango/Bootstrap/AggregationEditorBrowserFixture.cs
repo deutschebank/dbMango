@@ -58,6 +58,8 @@ internal class AggregationEditorBrowserFixture
         Assert.That(import.Success, Is.True, "The app stylesheet must import the shared editor's scoped CSS.");
         var editorStyles = await client.GetStringAsync("/" + import.Groups[1].Value);
         Assert.That(editorStyles, Does.Contain(".ae-layout").And.Contain(".ae-reference").And.Contain(".ae-stage-code"));
+        Assert.That(editorStyles, Does.Contain(".schema-json").And.Contain(".schema-json-fullscreen"));
+        Assert.That(stylesheet, Does.Contain(".review-tree").And.Contain(".review-hover").And.Contain(".review-details"));
     }
 
     [Test, Explicit("Local interactive browser fixture; stop the owning test process after verification.")]

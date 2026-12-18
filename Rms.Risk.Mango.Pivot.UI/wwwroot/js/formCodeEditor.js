@@ -31,7 +31,24 @@ export function create(id, mode, anchor, receiver, callback, readOnly, immediate
             return receiver.invokeMethodAsync(callback, instance.getValue());
     };
     if (immediateChanges) editor.on("change", changed);
+    const resize = new ResizeObserver(() => editor.refresh());
+    resize.observe(editor.getWrapperElement());
     return {
+        reveal(start, length, focus = false) {
+            if (disposed) throw new Error("The code editor has been disposed.");
+            if (!Number.isInteger(start) || !Number.isInteger(length) || start < 0 || length < 0 ||
+                start + length > editor.getValue().length)
+                throw new Error("The selected code editor range is invalid.");
+            const from = editor.posFromIndex(start);
+            const to = editor.posFromIndex(start + length);
+            editor.setSelection(from, to, { scroll: false });
+            const coords = editor.charCoords(from, "local");
+            editor.scrollTo(Math.max(0, coords.left - 32), Math.max(0, coords.top - editor.getScrollInfo().clientHeight / 3));
+            if (focus) {
+                editor.getWrapperElement().scrollIntoView({ block: "nearest", inline: "nearest" });
+                editor.focus();
+            }
+        },
         dispose() {
             if (disposed) return;
             disposed = true;
@@ -39,6 +56,7 @@ export function create(id, mode, anchor, receiver, callback, readOnly, immediate
             clearTimeout(anchor.codeMirrorChangeTimer);
             clearTimeout(anchor.codeMirrorAnalysisTimer);
             if (immediateChanges) editor.off("change", changed);
+            resize.disconnect();
             anchor.codeMirrorLink = null;
             if (editor) editor.toTextArea();
         }

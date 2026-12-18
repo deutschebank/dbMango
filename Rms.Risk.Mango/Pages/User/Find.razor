@@ -543,15 +543,13 @@
 	    string header,
 	    BsonDocument bson,
 	    BsonDocument? schema = null,
-	    bool enableWrite     = false,
-	    bool showSchemaForm  = false
+	    bool enableWrite     = false
     )
     {
 		var parameters = new ModalParameters
         {
             { "Text",           bson.ToJson(new() { Indent = true }) },
             { "EnableWrite",    enableWrite },
-            { "ShowSchemaForm", showSchemaForm },
             { "Schema",         schema}
         };
 

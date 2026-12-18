@@ -80,6 +80,7 @@
                     <div class="form-group">
 	                    <FormButton Enabled="@IsReady" Name="Find"       Icon="icon-search-sm"          OnClick="Run"                    IsPrimary="true"  />
                         <FormButton Enabled="@IsReady" Name="Schema"     Icon="icon-sliders-horizontal" OnClick="ShowSchema"             IsPrimary="false" />
+                        <a class="btn btn-secondary mr-1" href="@SchemaStudioUrl">Schema Studio</a>
                         <FormButton Enabled="@IsReady" Name="Properties" Icon="icon-wrench-sm"          OnClick="ShowCollectionControls" IsPrimary="false" />
                     </div>
                     <AuthorizedOnly Policy="WriteAccess" Resource="@UserSession.Database" ShowUnauthorizedInfo="false">
@@ -131,6 +132,7 @@
 </AuthorizedOnly>
 
 @code {
+    private string SchemaStudioUrl => $"user/schema/{Uri.EscapeDataString(Database)}/{Uri.EscapeDataString(DatabaseInstance)}/{Uri.EscapeDataString(SelectedCollection)}";
     [CascadingParameter] public IModalService Modal  { get; set; } = null!;
 
     [Parameter] public string? DatabaseStr           { get; set; }

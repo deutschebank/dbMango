@@ -15,6 +15,7 @@
 - [AFH worked pipelines](afh-examples.md)
 - [Text editor](/doc/editor)
 - [Visual aggregation editor](visual-aggregation-editor.md)
+- [Schema Studio](schema-studio.md)
 
 #### Pivot
 

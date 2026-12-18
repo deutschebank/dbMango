@@ -115,6 +115,31 @@ public abstract class MongoDbServiceBase<T> : IMongoDbService<T> where T : class
     }
 
     /// <inheritdoc />
+    public IAsyncEnumerable<BsonDocument> ScanAsync(string jsonPipeline, CollectionScanOptions options, CancellationToken token = default)
+    {
+        options.Validate();
+        var pipeline = BsonSerializer.Deserialize<BsonArray>(jsonPipeline);
+        ValidateScan(pipeline);
+        return AggregateInternalAsync(jsonPipeline, -1, token, scanOptions: options);
+    }
+
+    private static void ValidateScan(BsonArray pipeline)
+    {
+        foreach (var value in pipeline)
+        {
+            if (value is not BsonDocument stage || stage.ElementCount != 1)
+                throw new ArgumentException("Scan stages must contain exactly one operator.");
+            var element = stage.GetElement(0);
+            if (element.Name == "$facet")
+            {
+                foreach (var branch in element.Value.AsBsonDocument) ValidateScan(branch.Value.AsBsonArray);
+            }
+            else if (element.Name is not ("$match" or "$sample" or "$count" or "$limit" or "$project"))
+                throw new ArgumentException($"Stage {element.Name} is not permitted in collection scans.");
+        }
+    }
+
+    /// <inheritdoc />
     public Task ClearCOBAsync(DateTime cob, string? layer, string? book = null, string? root = null, CancellationToken token = default) 
         => RetryHelper.DoWithRetriesAsync(() => ClearCobInternalAsync(cob, layer, book, root, token), 3, TimeSpan.FromSeconds(5), logFunc: LogMethod, token: token);
 
@@ -566,15 +591,16 @@ public abstract class MongoDbServiceBase<T> : IMongoDbService<T> where T : class
         string jsonPipeline, 
         int maxFetchSize,
         [EnumeratorCancellation] CancellationToken token = default,
-        AggregationReadOptions? readOptions = null
+        AggregationReadOptions? readOptions = null,
+        CollectionScanOptions? scanOptions = null
         )
     {
         var options = new AggregateOptions
         {
             BypassDocumentValidation = true,
             AllowDiskUse             = true,
-            MaxTime                  = readOptions?.MaxTime,
-            BatchSize                = readOptions?.DocumentLimit,
+            MaxTime                  = scanOptions?.MaxTime ?? readOptions?.MaxTime,
+            BatchSize                = scanOptions?.BatchSize ?? readOptions?.DocumentLimit,
         };
 
         var pipeline = BsonSerializer.Deserialize<BsonArray>(jsonPipeline).Select(p => p.AsBsonDocument).ToList();

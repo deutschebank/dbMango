@@ -40,11 +40,13 @@
         {
             @if (ImmediateChanges)
             {
-                <input id="@_id" disabled="@(!Enabled)" type="@InputType" class="form-control" placeholder="@Placeholder" @bind="Value" @bind:event="oninput" />
+                <input id="@_id" disabled="@(!Enabled)" type="@InputType" class="form-control" placeholder="@Placeholder"
+                       min="@Min" max="@Max" @bind="Value" @bind:event="oninput" />
             }
             else
             {
-                <input id="@_id" disabled="@(!Enabled)" type="@InputType" class="form-control" placeholder="@Placeholder" @bind="Value" />
+                <input id="@_id" disabled="@(!Enabled)" type="@InputType" class="form-control" placeholder="@Placeholder"
+                       min="@Min" max="@Max" @bind="Value" />
             }
         }
     </div>
@@ -78,6 +80,8 @@
     [Parameter] public int                   Cols         { get; set; } = 80;
     [Parameter] public bool                  Enabled      { get; set; } = true;
     [Parameter] public string                InputType    { get; set; } = "text";
+    [Parameter] public string?               Min          { get; set; }
+    [Parameter] public string?               Max          { get; set; }
     [Parameter] public string                Class        { get; set; } = "";
     /// <summary>Reports single-line edits on input rather than waiting for focus to leave the field.</summary>
     [Parameter] public bool ImmediateChanges { get; set; }

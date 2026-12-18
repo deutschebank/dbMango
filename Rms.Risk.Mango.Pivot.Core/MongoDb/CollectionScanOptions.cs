@@ -16,15 +16,15 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-namespace Rms.Risk.Mango.Pivot.UI.SchemaForm;
+namespace Rms.Risk.Mango.Pivot.Core.MongoDb;
 
-/// <summary>Determines how a schema form displays and edits a document.</summary>
-public enum SchemaFormMode
+/// <summary>Cursor batching and server execution bounds for explicit collection scans.</summary>
+public sealed record CollectionScanOptions(int BatchSize, TimeSpan MaxTime)
 {
-    /// <summary>Create a new document.</summary>
-    Add,
-    /// <summary>Edit an existing document.</summary>
-    Edit,
-    /// <summary>Display an existing document without editing.</summary>
-    ReadOnly
+    /// <summary>Rejects invalid or unbounded server-side execution settings.</summary>
+    public void Validate()
+    {
+        if (BatchSize is < 1 or > 1000) throw new ArgumentOutOfRangeException(nameof(BatchSize));
+        if (MaxTime <= TimeSpan.Zero || MaxTime > TimeSpan.FromHours(1)) throw new ArgumentOutOfRangeException(nameof(MaxTime));
+    }
 }

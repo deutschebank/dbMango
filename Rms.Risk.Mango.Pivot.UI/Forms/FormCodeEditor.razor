@@ -86,6 +86,10 @@
     [Parameter] public bool Readonly { get; set; }
     /// <summary>Reports user changes immediately instead of using the host's typing debounce.</summary>
     [Parameter] public bool ImmediateChanges { get; set; }
+    /// <summary>Reveals a UTF-16, LF-normalized text range after synchronization; change Request to reveal the same range again.</summary>
+    [Parameter] public (int Start, int Length, long Request)? RevealRange { get; set; }
+    /// <summary>Moves keyboard focus and the page viewport to an explicitly revealed range.</summary>
+    [Parameter] public bool FocusOnReveal { get; set; }
 
 
     private ElementReference                       _scriptEditorReference;
@@ -97,6 +101,7 @@
     private string?                                _appliedMediaType;
     private bool                                   _disposed;
     private IJSObjectReference?                     _module, _binding;
+    private (int Start, int Length, long Request)?   _revealedRange;
 
     /// <summary>Reads current text immediately, including edits awaiting the change callback.</summary>
     public async Task<string> GetText()
@@ -177,6 +182,16 @@
         {
             await InvokeEditorAsync("DashboardUtils.CodeEditor_SetParam", _scriptEditorReference, "mode", MediaType);
             _appliedMediaType = MediaType;
+        }
+        if (RevealRange is { } range && _revealedRange != range)
+        {
+            try
+            {
+                if (_binding == null) throw new InvalidOperationException("The code editor has not initialized.");
+                await _binding.InvokeVoidAsync("reveal", range.Start, range.Length, FocusOnReveal);
+                _revealedRange = range;
+            }
+            catch (JSException ex) { throw new InvalidOperationException("Cannot reveal selected code editor text.", ex); }
         }
     }
 

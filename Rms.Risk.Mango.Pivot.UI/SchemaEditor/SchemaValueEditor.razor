@@ -1,0 +1,298 @@
+﻿@namespace Rms.Risk.Mango.Pivot.UI.SchemaEditor
+@using MongoDB.Bson
+@using System.Globalization
+
+@*
+ *                                dbMango
+ *
+ * Copyright 2025 Deutsche Bank AG
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *@
+<div class="schema-value">
+    @if (Role is "BsonTypes" or "JsonTypes")
+    {
+        <div class="schema-types" role="group" aria-label="Allowed types">
+            @foreach (var type in Role == "BsonTypes" ? SchemaKeywords.BsonTypes : SchemaKeywords.JsonTypes)
+            {
+                <label><input type="checkbox" checked="@HasType(type)" @onchange="e => ToggleType(type, e.Value is true)" /> @type</label>
+            }
+        </div>
+        <small>Requiredness is controlled by the parent's required list. Allow null independently.</small>
+    }
+    else if (Value is BsonDocument document)
+    {
+        @foreach (var entry in document)
+        {
+            var name = entry.Name;
+            <div @key="name" class="schema-entry">
+                <button type="button" class="btn btn-secondary btn-sm" aria-expanded="@_expanded.Contains(name)" @onclick="() => ToggleExpanded(name)"><strong>@name</strong> <small>@entry.Value.BsonType</small></button>
+                @if (_expanded.Contains(name))
+                {
+                <div class="schema-entry-body">
+                    <div class="schema-actions">
+                        <button type="button" class="btn btn-secondary btn-sm" @onclick="() => RemoveProperty(name)">Remove @name</button>
+                        <button type="button" class="btn btn-secondary btn-sm" @onclick="() => DuplicateProperty(name)">Duplicate</button>
+                    </div>
+                    <SchemaValueEditor @key="ChildPath(name)" Value="@entry.Value" Role="@ChildRole(name)" Path="@ChildPath(name)"
+                                       Changed="v => SetProperty(name, v)" InvalidInputChanged="InvalidInputChanged" />
+                </div>
+                }
+            </div>
+        }
+        <div class="schema-add">
+            @if (Role == "Schema")
+            {
+                <label>Schema element
+                    <select class="form-control form-control-sm" @bind="_name">
+                        <option value="">Choose keyword...</option>
+                        @foreach (var keyword in SchemaKeywords.Roles.Keys.Where(x => !document.Contains(x)))
+                        { <option value="@keyword">@keyword</option> }
+                    </select>
+                </label>
+            }
+            else
+            {
+                <label>@(Role == "SchemaMap" ? "Property / pattern name" : Role == "Dependencies" ? "Trigger field" : "Field name")
+                    <input class="form-control form-control-sm" @bind="_name" />
+                </label>
+            }
+            <button type="button" class="btn btn-secondary btn-sm" @onclick="AddProperty">+ Add</button>
+        </div>
+        @if (Role == "Schema")
+        { <small>properties: named fields; required: parent field list; anyOf: at least one branch; oneOf: exactly one branch. Imported keywords remain editable and are never silently removed.</small> }
+    }
+    else if (Value is BsonArray array)
+    {
+        @for (var index = 0; index < array.Count; index++)
+        {
+            var position = index;
+            <div @key="ChildPath(position.ToString(CultureInfo.InvariantCulture))" class="schema-entry">
+                <button type="button" class="btn btn-secondary btn-sm" aria-expanded="@_expanded.Contains(position.ToString(CultureInfo.InvariantCulture))" @onclick="() => ToggleExpanded(position.ToString(CultureInfo.InvariantCulture))">[@position] <small>@array[position].BsonType</small></button>
+                @if (_expanded.Contains(position.ToString(CultureInfo.InvariantCulture)))
+                {
+                <div class="schema-entry-body">
+                    <div class="schema-actions">
+                        <button type="button" class="btn btn-secondary btn-sm" @onclick="() => RemoveItem(position)">Remove item</button>
+                        <button type="button" class="btn btn-secondary btn-sm" disabled="@(position == 0)" @onclick="() => Move(position, -1)">Up</button>
+                        <button type="button" class="btn btn-secondary btn-sm" disabled="@(position == array.Count - 1)" @onclick="() => Move(position, 1)">Down</button>
+                    </div>
+                    <SchemaValueEditor Value="@array[position]" Role="@(Role is "Schemas" or "SchemaOrTuple" ? "Schema" : "Value")"
+                                       Path="@ChildPath(position.ToString(CultureInfo.InvariantCulture))" Changed="v => SetItem(position, v)" InvalidInputChanged="InvalidInputChanged" />
+                </div>
+                }
+            </div>
+        }
+        <button type="button" class="btn btn-secondary btn-sm" @onclick="AddItem">+ @(Role is "Schemas" or "SchemaOrTuple" ? "Subschema / tuple position" : "Value")</button>
+    }
+    else if (SchemaLiteral.HasParts(Value))
+    {
+        <small>Canonical BSON literal fields. Dates use exact UTC milliseconds; binary uses base64 plus subtype; timestamp uses seconds and increment.</small>
+        <SchemaValueEditor Value="@(_parts!)" Role="Value" Path="@ChildPath("$literal")" Changed="SetParts" InvalidInputChanged="InvalidInputChanged" />
+    }
+    else if (Value.IsBoolean)
+    {
+        <label>Value <select class="form-control form-control-sm" value="@Value.AsBoolean.ToString().ToLowerInvariant()" @onchange="SetScalar">
+            <option value="false">False</option><option value="true">True</option>
+        </select></label>
+    }
+    else if (Value.IsString || Value.IsNumeric)
+    {
+        <label>@(Role == "Text" ? "Text / pattern" : "Exact value")
+            <input class="form-control form-control-sm" value="@_scalar" @onchange="SetScalar" />
+        </label>
+    }
+    else
+    { <span>@Value.BsonType</span> }
+    @if (Role is not "BsonTypes" and not "JsonTypes")
+    {
+        <details class="schema-representation">
+            <summary>Change representation / advanced</summary>
+            <small>Explicit replacement discards this value's children. Undo restores them. Use Array for tuples or type lists, Object for nested schemas.</small>
+            <select class="form-control form-control-sm" aria-label="New BSON value representation" @bind="_kind">
+                @foreach (var kind in SchemaLiteral.Kinds) { <option value="@kind">@kind</option> }
+            </select>
+            <button type="button" class="btn btn-secondary btn-sm" @onclick="Replace">Replace value (undo available)</button>
+            @if (Value is BsonDocument renameDocument && renameDocument.ElementCount > 0)
+            {
+                <label>Rename field
+                    <select class="form-control form-control-sm" @bind="_renameFrom">
+                        <option value="">Choose field...</option>
+                        @foreach (var entry in renameDocument) { <option value="@entry.Name">@entry.Name</option> }
+                    </select>
+                </label>
+                <label>New name <input class="form-control form-control-sm" @bind="_renameTo" /></label>
+                <button type="button" class="btn btn-secondary btn-sm" @onclick="Rename">Rename</button>
+            }
+        </details>
+    }
+    @if (Session.InputErrors.TryGetValue(Path, out var error))
+    { <div role="alert" class="schema-error">@error</div> }
+</div>
+
+@code {
+    /// <summary>The owning draft and error boundary.</summary>
+    [CascadingParameter] public SchemaEditorSession Session { get; set; } = null!;
+    /// <summary>The detached BSON value edited by this inspector.</summary>
+    [Parameter, EditorRequired] public BsonValue Value { get; set; } = BsonNull.Value;
+    /// <summary>Keyword-aware editor role; unknown values retain the general BSON builder.</summary>
+    [Parameter] public string Role { get; set; } = "Value";
+    /// <summary>Escaped path for errors and node identity.</summary>
+    [Parameter] public string Path { get; set; } = "";
+    /// <summary>Emits one complete replacement to the parent.</summary>
+    [Parameter] public EventCallback<BsonValue> Changed { get; set; }
+    /// <summary>Notifies hosts that pending invalid input must guard navigation and schema actions.</summary>
+    [Parameter] public EventCallback InvalidInputChanged { get; set; }
+
+    private BsonValue? _seen;
+    private BsonValue? _lastValue;
+    private BsonDocument? _parts;
+    private readonly HashSet<string> _expanded = new(StringComparer.Ordinal);
+    private string _scalar = "", _name = "", _kind = "String", _renameFrom = "", _renameTo = "";
+
+    protected override void OnParametersSet()
+    {
+        if (ReferenceEquals(_lastValue, Value)) return;
+        _lastValue = Value;
+        if (_seen == null || !_seen.Equals(Value))
+        {
+            _seen = Value.DeepClone();
+            _scalar = SchemaLiteral.ScalarText(Value);
+            _parts = SchemaLiteral.HasParts(Value) ? SchemaLiteral.Parts(Value) : null;
+        }
+    }
+
+    private string ChildPath(string segment) => Path + "/" + SchemaEditorSession.Escape(segment);
+    private void ToggleExpanded(string name)
+    {
+        if (_expanded.Contains(name) && Session.InputErrors.Keys.Any(x => x == ChildPath(name) || x.StartsWith(ChildPath(name) + "/", StringComparison.Ordinal)))
+            return;
+        if (!_expanded.Add(name)) _expanded.Remove(name);
+    }
+    private string ChildRole(string name) => SchemaKeywords.FieldRole(EffectiveRole, name);
+    private string EffectiveRole => Role is "SchemaOrTuple" or "SchemaOrBoolean" or "Dependency" ? "Schema" : Role;
+    private bool HasType(string type) => Value.IsString ? Value.AsString == type : Value is BsonArray array && array.Contains(type);
+
+    private async Task Run(Func<BsonValue> edit)
+    {
+        try
+        {
+            var result = edit();
+            Session.InputErrors.Remove(Path);
+            await Changed.InvokeAsync(result);
+        }
+        catch (Exception ex) when (ex is FormatException or ArgumentException or InvalidOperationException or OverflowException)
+        {
+            Session.InputErrors[Path] = ex.Message;
+            await InvalidInputChanged.InvokeAsync();
+        }
+    }
+
+    private Task ToggleType(string type, bool enabled) => Run(() =>
+    {
+        var types = Value is BsonArray array ? array.DeepClone().AsBsonArray : new BsonArray { Value };
+        if (enabled && !types.Contains(type)) types.Add(type);
+        if (!enabled) types.Remove(type);
+        if (types.Count == 0) throw new FormatException("Keep at least one allowed type, or remove the type keyword to allow any value.");
+        return types.Count == 1 ? types[0] : types;
+    });
+
+    private Task SetScalar(ChangeEventArgs args)
+    {
+        _scalar = args.Value?.ToString() ?? "";
+        return Run(() => SchemaLiteral.ParseScalar(Value, _scalar));
+    }
+
+    private Task SetParts(BsonValue parts)
+    {
+        _parts = parts.DeepClone().AsBsonDocument;
+        return Run(() => SchemaLiteral.FromParts(Value, _parts));
+    }
+    private Task Replace() => Run(() => { Session.ClearErrors(Path); return SchemaLiteral.Create(_kind); });
+    private Task SetProperty(string name, BsonValue value) => Run(() =>
+    {
+        var copy = Value.DeepClone().AsBsonDocument;
+        copy[name] = value;
+        return copy;
+    });
+    private Task RemoveProperty(string name) => Run(() =>
+    {
+        var copy = Value.DeepClone().AsBsonDocument;
+        copy.Remove(name);
+        Session.ClearErrors(ChildPath(name));
+        return copy;
+    });
+    private Task DuplicateProperty(string name) => Run(() =>
+    {
+        var copy = Value.DeepClone().AsBsonDocument;
+        var target = name + "Copy";
+        if (copy.Contains(target)) throw new FormatException($"Field '{target}' already exists.");
+        copy[target] = copy[name].DeepClone();
+        return copy;
+    });
+    private Task AddProperty() => Run(() =>
+    {
+        if (string.IsNullOrEmpty(_name)) throw new FormatException("Enter a field name or select a keyword.");
+        var copy = Value.DeepClone().AsBsonDocument;
+        if (copy.Contains(_name)) throw new FormatException($"Field '{_name}' already exists.");
+        copy[_name] = SchemaKeywords.Create(ChildRole(_name));
+        _name = "";
+        return copy;
+    });
+    private Task Rename() => Run(() =>
+    {
+        var copy = Value.DeepClone().AsBsonDocument;
+        if (!copy.Contains(_renameFrom) || string.IsNullOrEmpty(_renameTo) || copy.Contains(_renameTo))
+            throw new FormatException("Choose an existing field and a new unique name.");
+        EnsureValidChildren(ChildPath(_renameFrom));
+        var renamed = new BsonDocument(copy.Select(x => new BsonElement(x.Name == _renameFrom ? _renameTo : x.Name, x.Value)));
+        Session.ClearErrors(ChildPath(_renameFrom));
+        _renameFrom = _renameTo = "";
+        return renamed;
+    });
+    private Task SetItem(int index, BsonValue value) => Run(() =>
+    {
+        var copy = Value.DeepClone().AsBsonArray;
+        copy[index] = value;
+        return copy;
+    });
+    private Task RemoveItem(int index) => Run(() =>
+    {
+        EnsureValidChildren(Path);
+        var copy = Value.DeepClone().AsBsonArray;
+        copy.RemoveAt(index);
+        Session.ClearErrors(Path);
+        return copy;
+    });
+    private Task AddItem() => Run(() =>
+    {
+        var copy = Value.DeepClone().AsBsonArray;
+        copy.Add(SchemaKeywords.Create(Role is "Schemas" or "SchemaOrTuple" ? "Schema" : "Text"));
+        return copy;
+    });
+    private Task Move(int index, int delta) => Run(() =>
+    {
+        EnsureValidChildren(Path);
+        var copy = Value.DeepClone().AsBsonArray;
+        (copy[index], copy[index + delta]) = (copy[index + delta], copy[index]);
+        Session.ClearErrors(Path);
+        return copy;
+    });
+
+    private void EnsureValidChildren(string pointer)
+    {
+        if (Session.InputErrors.Keys.Any(x => (x == pointer && pointer != Path) || x.StartsWith(pointer + "/", StringComparison.Ordinal)))
+            throw new InvalidOperationException("Repair or explicitly discard invalid child inputs before renaming or reordering them.");
+    }
+}

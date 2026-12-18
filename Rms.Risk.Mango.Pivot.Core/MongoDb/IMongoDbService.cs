@@ -59,6 +59,10 @@ public interface IGenericMongoDbServices
     IAsyncEnumerable<BsonDocument> AggregatePreviewAsync(string jsonPipeline, AggregationReadOptions options, CancellationToken token = default)
         => throw new NotSupportedException("Bounded aggregation previews are not supported by this data source.");
 
+    /// <summary>Streams an explicit read-only profiling/validation pipeline with server timeout and cursor batching.</summary>
+    IAsyncEnumerable<BsonDocument> ScanAsync(string jsonPipeline, CollectionScanOptions options, CancellationToken token = default)
+        => throw new NotSupportedException("Collection scanning is not supported by this data source.");
+
     /// <summary>
     /// Explain the command execution plan
     /// </summary>

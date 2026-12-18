@@ -43,10 +43,10 @@ else
                     </div>
                 </div>
             }
-            <span id="@_id" style="flex-grow: 1">
+            <span style="flex-grow: 1">
                 <label class="toggle-switch toggle-switch-xs input-group-text" style="display: inline-block">
-                    <input type="checkbox" disabled="@IsDisabled" @bind="@Value"/>
-                    <span class="slider" data-label-on="@LabelOn" data-label-off="@LabelOff"></span>
+                    <input id="@_id" type="checkbox" disabled="@IsDisabled" @bind="@Value"/>
+                    <span class="slider" aria-hidden="true" data-label-on="@LabelOn" data-label-off="@LabelOff"></span>
                 </label>
             </span>
         </div>

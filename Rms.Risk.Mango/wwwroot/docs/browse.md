@@ -1,5 +1,10 @@
 # Browse
 
+Use **Schema Studio** to configure BSON-aware schema discovery, review observations,
+edit native schema rules visually or as JSON, and extend discovery to a full scan.
+See [Schema Studio](schema-studio.md). The existing **Schema** dialog retains its
+legacy document-form schema behavior.
+
 ## Overview and Purpose  
 The Browse page is the primary workspace for interactive exploration and controlled manipulation of MongoDB data 
 within dbMango. It unifies ad-hoc querying, structured result inspection, lightweight operational metadata, and 

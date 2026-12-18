@@ -1,0 +1,802 @@
+﻿@page "/user/schema"
+@page "/user/schema/{DatabaseStr}/{CollectionStr}"
+@page "/user/schema/{DatabaseStr}/{DatabaseInstanceStr}/{CollectionStr}"
+@attribute [Authorize]
+@implements IDisposable
+@implements IAsyncDisposable
+
+@using System.Globalization
+@using System.Numerics
+@using Rms.Risk.Mango.Pivot.UI.SchemaEditor
+@using Rms.Risk.Mango.Pivot.Core.MongoDb
+
+@inject IUserSession UserSession
+@inject IAuthorizationService Authorization
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+@inject ILogger<SchemaStudio> Logger
+
+@*
+ *                                dbMango
+ *
+ * Copyright 2025 Deutsche Bank AG
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *@
+<PageTitle>dbMango - Schema Studio</PageTitle>
+<NavigationLock ConfirmExternalNavigation="@HasUnsavedChanges" OnBeforeInternalNavigation="BeforeNavigation" />
+<section class="schema-studio-page" @ref="_page">
+    <h3 class="mt-3">Schema Studio: @_database / @_instance / @_collection</h3>
+    @if (_loaded && _authorized)
+    {
+        <div class="schema-page-toolbar schema-main-toolbar">
+            <FormItemSelect T="string" Name="Collection" Enabled="@(!_busy)" Value="_collection"
+                ValueChanged="ChangeCollection" Values="_collections" />
+            <FormItemSearch Name="Find fields" Enabled="@(_review != null)" Placeholder="Name or full path" @bind-Value="_search" />
+            <FormItemSelect T="string" Name="Show" Enabled="@(_review != null)" @bind-Value="_kind"
+                Values="@(["all", "values", "top-values", "objects", "arrays"])" GetText="KindLabel" />
+            <FormItemCheckBox Name="Show processed" Enabled="@(_review != null)" @bind-Value="_showProcessed" />
+            <div class="schema-toolbar-actions">
+                <div class="schema-toolbar-buttons">
+                    <FormButton Name="Discovery" IsPrimary="true" Enabled="@(!_discoveryOpen)" OnClick="OpenDiscovery" />
+                    <div class="schema-layout-buttons" role="group" aria-label="Editor layout">
+                        <button type="button" class="btn btn-secondary @(_layout == 1 ? "active" : "")"
+                            aria-pressed="@((_layout == 1).ToString().ToLowerInvariant())"
+                            aria-label="Tree above inspector, JSON right" title="Tree above inspector, JSON right" @onclick="() => _layout = 1">
+                            <svg viewBox="0 0 30 24" aria-hidden="true">
+                                <rect x="1" y="1" width="28" height="22" rx="2" />
+                                <path d="M15 1v22M1 12h14M4 5h7M4 8h5M4 16h7M19 6h6M19 10h6M19 14h6" />
+                            </svg>
+                        </button>
+                        <button type="button" class="btn btn-secondary @(_layout == 2 ? "active" : "")"
+                            aria-pressed="@((_layout == 2).ToString().ToLowerInvariant())"
+                            aria-label="Tree left, inspector right, JSON below" title="Tree left, inspector right, JSON below" @onclick="() => _layout = 2">
+                            <svg viewBox="0 0 30 24" aria-hidden="true">
+                                <rect x="1" y="1" width="28" height="22" rx="2" />
+                                <path d="M1 14h28M15 1v13M4 5h7M4 9h7M19 5h6M21 9h4M5 18h20" />
+                            </svg>
+                        </button>
+                        <button type="button" class="btn btn-secondary @(_layout == 3 ? "active" : "")"
+                            aria-pressed="@((_layout == 3).ToString().ToLowerInvariant())"
+                            aria-label="Tree, inspector, JSON columns" title="Tree, inspector, JSON columns" @onclick="() => _layout = 3">
+                            <svg viewBox="0 0 30 24" aria-hidden="true">
+                                <rect x="1" y="1" width="28" height="22" rx="2" />
+                                <path d="M10 1v22M20 1v22M3 6h4M4 10h3M13 6h4M13 10h4M23 6h3M23 10h3M23 14h3" />
+                            </svg>
+                        </button>
+                    </div>
+                    <AuthorizedOnly Policy="WriteAccess" Resource="@_database" ShowUnauthorizedInfo="false">
+                        <FormButton Name="Publish Meta" Hint="Save native schema metadata without changing server validation."
+                            Enabled="@(!_busy && !UserSession.DatabaseConfig.DisableDbMangoCollections)" OnClick="Publish" />
+                    </AuthorizedOnly>
+                    <AuthorizedOnly Policy="AdminAccess" Resource="@_database" ShowUnauthorizedInfo="false">
+                        <FormButton Name="Use!" Hint="Review and explicitly confirm MongoDB server write validation." Class="btn-outline-danger"
+                            Enabled="@(!_busy && !_deploymentOpen)" OnClick="OpenDeployment" />
+                    </AuthorizedOnly>
+                </div>
+                <div class="schema-toolbar-help">See <a href="doc/schema-studio" target="_blank">Help</a> for schema discovery and editing.</div>
+            </div>
+        </div>
+    }
+
+    <div class="@($"schema-workspace schema-layout-{_layout}")">
+        @if (_loaded && _authorized)
+        {
+            <SplitPanel Orientation="@(_layout == 2 ? "vertical" : "horizontal")" InitialSplit="0.6" SplitterWidthPx="7">
+                <First>
+                    @if (_review != null)
+                    {
+                        <SchemaDiscoveryReview @ref="_reviewEditor" Model="_review" Session="_session" Layout="_layout" ReadOnly="@_busy" Changed="Edited"
+                            Search="@_search" Kind="@_kind" ShowProcessed="_showProcessed" FiltersReset="ResetDiscoveryFilters" Feedback="FeedbackContent"
+                            NodeChanged="pointer => RevealSchemaNode(pointer)" RevealRequested="pointer => RevealSchemaNode(pointer, true)" />
+                    }
+                    else
+                    {
+                        @FeedbackContent
+                        <p class="schema-no-evidence">Open Discovery to sample or scan this collection, then select fields to inspect their schema.</p>
+                    }
+                </First>
+                <Second>
+                    <SchemaJsonEditor @ref="_jsonEditor" Session="_session" Changed="Edited" Validated="JsonValidated" ReadOnly="@_busy" />
+                </Second>
+            </SplitPanel>
+        }
+        else
+        {
+            @FeedbackContent
+        }
+    </div>
+</section>
+
+@code {
+    private RenderFragment FeedbackContent => @<div class="schema-feedback">
+        @if (_error != null)
+        {
+            <div role="alert" class="alert alert-danger">@_error</div>
+        }
+        @if (_message != null)
+        {
+            <div role="status" class="alert alert-info">@_message</div>
+        }
+        @if (!_loaded)
+        {
+            <p>Loading authorized collection context...</p>
+        }
+        else if (!_authorized)
+        {
+            <div role="alert" class="alert alert-warning">Read access is required for this database.</div>
+        }
+    </div>;
+
+    private Dictionary<string, object?> DiscoveryParameters() => new()
+    {
+        [nameof(SchemaDiscoveryDialog.Busy)] = _busy,
+        [nameof(SchemaDiscoveryDialog.Error)] = _error,
+        [nameof(SchemaDiscoveryDialog.Message)] = _message,
+        [nameof(SchemaDiscoveryDialog.Ready)] = (Action<SchemaStudioDialogBase>)(dialog => _discoveryDialog = dialog),
+        [nameof(SchemaDiscoveryDialog.Numbers)] = new Dictionary<string, string>
+        {
+            ["Sample documents"] = DiscoveryNumberText("Sample documents", _sample),
+            ["Cursor batch size"] = DiscoveryNumberText("Cursor batch size", _batch),
+            ["Timeout (seconds)"] = DiscoveryNumberText("Timeout (seconds)", _seconds),
+            ["Document budget"] = DiscoveryNumberText("Document budget", _documentBudget),
+            ["Read budget (MiB)"] = DiscoveryNumberText("Read budget (MiB)", _mib),
+            ["Distinct paths"] = DiscoveryNumberText("Distinct paths", _paths),
+            ["Depth"] = DiscoveryNumberText("Depth", _depth),
+            ["Distinct values per path"] = DiscoveryNumberText("Distinct values per path", _enumLimit)
+        },
+        [nameof(SchemaDiscoveryDialog.NumberChanged)] = EventCallback.Factory.Create<(string Name, string Value)>(
+            this, change => _discoveryInputs[change.Name] = change.Value),
+        [nameof(SchemaDiscoveryDialog.FullScan)] = _fullScan,
+        [nameof(SchemaDiscoveryDialog.ModeChanged)] = EventCallback.Factory.Create<string>(this, ChangeScanMode),
+        [nameof(SchemaDiscoveryDialog.RetainValues)] = _retainValues,
+        [nameof(SchemaDiscoveryDialog.RetainValuesChanged)] = EventCallback.Factory.Create<bool>(this, value => _retainValues = value),
+        [nameof(SchemaDiscoveryDialog.Filter)] = _filter,
+        [nameof(SchemaDiscoveryDialog.FilterChanged)] = EventCallback.Factory.Create<BsonValue>(this, UpdateFilter),
+        [nameof(SchemaDiscoveryDialog.Collection)] = _collection,
+        [nameof(SchemaDiscoveryDialog.Profile)] = _profile,
+        [nameof(SchemaDiscoveryDialog.ProfileMode)] = _profileMode,
+        [nameof(SchemaDiscoveryDialog.EvidenceExpanded)] = _evidenceExpanded,
+        [nameof(SchemaDiscoveryDialog.EvidenceExpandedChanged)] = EventCallback.Factory.Create<bool>(this, value => _evidenceExpanded = value),
+        [nameof(SchemaDiscoveryDialog.Validation)] = _validation,
+        [nameof(SchemaDiscoveryDialog.ValidationMode)] = _validationMode,
+        [nameof(SchemaDiscoveryDialog.DiscoverRequested)] = EventCallback.Factory.Create(this, Discover),
+        [nameof(SchemaDiscoveryDialog.ValidateRequested)] = EventCallback.Factory.Create(this, Validate),
+        [nameof(SchemaDiscoveryDialog.CancelRequested)] = EventCallback.Factory.Create(this, Cancel),
+        [nameof(SchemaDiscoveryDialog.ReplaceRequested)] = EventCallback.Factory.Create(this, ReplaceWithProposal)
+    };
+
+    private Dictionary<string, object?> DeploymentParameters() => new()
+    {
+        [nameof(SchemaDeploymentDialog.Busy)] = _busy,
+        [nameof(SchemaDeploymentDialog.Error)] = _error,
+        [nameof(SchemaDeploymentDialog.Message)] = _message,
+        [nameof(SchemaDeploymentDialog.Ready)] = (Action<SchemaStudioDialogBase>)(dialog => _deploymentDialog = dialog),
+        [nameof(SchemaDeploymentDialog.Command)] = _deployment == null ? null : DeploymentCommand(),
+        [nameof(SchemaDeploymentDialog.OriginalOptions)] = _originalOptions,
+        [nameof(SchemaDeploymentDialog.ValidationLevel)] = _validationLevel,
+        [nameof(SchemaDeploymentDialog.ValidationLevelChanged)] = EventCallback.Factory.Create<string>(this, value => _validationLevel = value),
+        [nameof(SchemaDeploymentDialog.ValidationAction)] = _validationAction,
+        [nameof(SchemaDeploymentDialog.ValidationActionChanged)] = EventCallback.Factory.Create<string>(this, value => _validationAction = value),
+        [nameof(SchemaDeploymentDialog.DeployRequested)] = EventCallback.Factory.Create(this, Deploy)
+    };
+
+    private static ModalParameters DialogParameters(Dictionary<string, object?> values)
+    {
+        var parameters = new ModalParameters();
+        foreach (var value in values)
+            parameters.Add(value.Key, value.Value);
+
+        return parameters;
+    }
+
+    /// <summary>Database route context.</summary>
+    [Parameter] public string? DatabaseStr { get; set; }
+    /// <summary>Instance route context.</summary>
+    [Parameter] public string? DatabaseInstanceStr { get; set; }
+    /// <summary>Collection route context.</summary>
+    [Parameter] public string? CollectionStr { get; set; }
+    /// <summary>Repository-standard confirmation dialogs.</summary>
+    [CascadingParameter] public IModalService Modal { get; set; } = null!;
+
+    private SchemaEditorSession              _session = new(), _filter = new();
+    private readonly CancellationTokenSource _lifetime = new();
+    private CancellationTokenSource?         _job;
+    private SchemaDiscovery?                 _profile;
+    private SchemaDiscoveryReviewModel?      _review;
+    private SchemaDiscoveryReview?           _reviewEditor;
+    private SchemaJsonEditor?                _jsonEditor;
+    private SchemaStudioDialogBase?          _discoveryDialog, _deploymentDialog;
+    private bool                             _discoveryOpen;
+    private bool                             _deploymentOpen;
+    private int                              _layout = 1;
+    private ElementReference                 _page;
+    private IJSObjectReference?              _viewportModule, _viewport;
+    private IReadOnlyCollection<string>      _collections = [];
+    private string                           _database = "", _instance = "", _collection = "", _profileMode = "", _validationMode = "";
+    private string                           _search = "", _kind = "all";
+    private bool                             _showProcessed = true;
+    private string?                          _error, _message, _revision, _validation;
+    private bool                             _loaded, _authorized, _busy, _dirty, _fullScan, _retainValues, _disposed;
+    private bool                             _evidenceExpanded = true;
+    private int                              _sample = 1000, _batch = 250, _seconds = 30, _paths = 10000, _depth = 40, _enumLimit = 20;
+    private long                             _documentBudget = 10_000_000, _mib = 1024;
+    private readonly Dictionary<string, string> _discoveryInputs = new(StringComparer.Ordinal);
+    private BsonDocument?                    _deployment, _originalOptions;
+    private string                           _validationLevel = "strict", _validationAction = "error";
+    private BsonDocument                     _savedSchema = new();
+    private long                             _dirtyRevision;
+
+    private bool HasUnsavedChanges
+    {
+        get
+        {
+            if (_dirtyRevision != _session.Revision)
+            {
+                _dirty = !_session.Snapshot.Equals(_savedSchema);
+                _dirtyRevision = _session.Revision;
+            }
+            return _dirty || _session.HasPendingText || _session.InputErrors.Count > 0;
+        }
+    }
+
+    private string RouteKey => $"{DatabaseStr}\0{DatabaseInstanceStr}\0{CollectionStr}";
+
+    private string? _routeKey;
+
+    private Task RevealSchemaNode(string pointer, bool focus = false) =>
+        (_jsonEditor ?? throw new InvalidOperationException("The schema JSON editor is not available.")).RevealNode(pointer, focus);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await InitializeContext();
+
+            try
+            {
+                _viewportModule = await JS.InvokeAsync<IJSObjectReference>("import", "./scripts/schemaStudio.js");
+                _viewport = await _viewportModule.InvokeAsync<IJSObjectReference>("fitViewport", _page);
+            }
+            catch (JSException ex)
+            {
+                Logger.LogWarning(ex, "Unable to fit Schema Studio to the viewport");
+                _error = "Unable to fit the workspace to the viewport: " + ex.Message;
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        else
+        {
+            if (_discoveryDialog != null)
+                await _discoveryDialog.Refresh(DiscoveryParameters());
+
+            if (_deploymentDialog != null)
+                await _deploymentDialog.Refresh(DeploymentParameters());
+        }
+    }
+
+    private async Task OpenDiscovery()
+    {
+        if (_discoveryOpen)
+            return;
+
+        _discoveryOpen = true;
+
+        try
+        {
+            var parameters = DialogParameters(DiscoveryParameters());
+            var dialog = Modal.Show<SchemaDiscoveryDialog>($"Discovery: {_collection}", parameters,
+                new ModalOptions { Size = ModalSize.ExtraLarge, DisableBackgroundCancel = true });
+            await dialog.Result;
+        }
+        finally
+        {
+            _discoveryDialog = null;
+            _discoveryOpen = false;
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loaded && _routeKey != RouteKey)
+            await InitializeContext();
+    }
+
+    private async Task InitializeContext()
+    {
+        _routeKey = RouteKey;
+        _loaded = _authorized = false;
+        ResetCollection();
+
+        await Operation(async () =>
+        {
+            _database = DatabaseStr ?? UserSession.Database;
+            _instance = DatabaseInstanceStr ?? UserSession.DatabaseInstance;
+            await CheckAccess("ReadAccess");
+
+            UserSession.Database = _database;
+            UserSession.DatabaseInstance = _instance;
+            _instance = UserSession.DatabaseInstance;
+            _authorized = true;
+            _collections = await UserSession.GetCustomAdmin(_database, _instance).ListCollections(_job!.Token);
+            _collection = CollectionStr ?? (_collections.Contains(UserSession.Collection) ? UserSession.Collection : _collections.FirstOrDefault() ?? "");
+            if (!_collections.Contains(_collection) && _collection.Length > 0)
+                throw new InvalidOperationException("The selected collection is not available.");
+
+            UserSession.Collection = _collection;
+            if (_collection.Length > 0)
+            {
+                await SyncUrl();
+                await LoadPublished();
+            }
+        });
+
+        _loaded = true;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task CheckAccess(string policy)
+    {
+        if (_loaded)
+            EnsureContext();
+
+        if (!await UserSession.CanAccess(Authorization, policy, _database))
+            throw new UnauthorizedAccessException($"{policy} is required for database '{_database}'.");
+    }
+
+    private void EnsureContext()
+    {
+        if (UserSession.Database != _database || UserSession.DatabaseInstance != _instance)
+            throw new InvalidOperationException("The selected database context changed. Reopen Schema Studio for the intended database before continuing.");
+    }
+
+    private void CheckCollection()
+    {
+        if (string.IsNullOrEmpty(_collection) || !_collections.Contains(_collection))
+            throw new InvalidOperationException("Choose an available collection first.");
+    }
+
+    private async Task Operation(Func<Task> action)
+    {
+        if (_busy)
+            return;
+
+        _error = _message = null;
+        _busy = true;
+
+        using var job = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        _job = job;
+        try
+        {
+            _seconds = ReadDiscoveryNumber("Timeout (seconds)", _seconds);
+            job.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(_seconds, 1, 3600)));
+            await action();
+        }
+        catch (OperationCanceledException) when (job.IsCancellationRequested)
+        {
+            _error = "Operation cancelled or timed out. Any discovery results are partial; no successful completion is implied.";
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Schema Studio operation failed for {Database}/{Instance}/{Collection}", _database, _instance, _collection);
+            _error = ex.Message;
+        }
+        finally
+        {
+            _job = null;
+            _busy = false;
+            if (!_disposed)
+                await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private string DiscoveryNumberText<T>(string name, T value) where T : INumber<T> =>
+        _discoveryInputs.TryGetValue(name, out var text) ? text : value.ToString(null, CultureInfo.InvariantCulture);
+
+    private T ReadDiscoveryNumber<T>(string name, T value) where T : INumber<T>
+    {
+        if (!_discoveryInputs.TryGetValue(name, out var text))
+            return value;
+
+        if (!T.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number))
+            throw new FormatException($"{name} must be a whole number within its supported range.");
+
+        return number;
+    }
+
+    private void CheckSettings()
+    {
+        _sample = ReadDiscoveryNumber("Sample documents", _sample);
+        _batch = ReadDiscoveryNumber("Cursor batch size", _batch);
+        _seconds = ReadDiscoveryNumber("Timeout (seconds)", _seconds);
+        _documentBudget = ReadDiscoveryNumber("Document budget", _documentBudget);
+        _mib = ReadDiscoveryNumber("Read budget (MiB)", _mib);
+        _paths = ReadDiscoveryNumber("Distinct paths", _paths);
+        _depth = ReadDiscoveryNumber("Depth", _depth);
+        _enumLimit = ReadDiscoveryNumber("Distinct values per path", _enumLimit);
+
+        new CollectionScanOptions(_batch, TimeSpan.FromSeconds(_seconds)).Validate();
+        if (_sample is < 1 or > 1_000_000 || _paths is < 1 or > 50_000 || _depth is < 1 or > 100
+            || _enumLimit is < 1 or > 20 || _documentBudget < 1 || _mib is < 1 or > 1_000_000)
+            throw new ArgumentOutOfRangeException(nameof(_sample), "Check the sample size, observation budgets and retained-value limits.");
+
+        _filter.EnsureReady();
+        CheckCollection();
+    }
+
+    private void ChangeScanMode(string mode) => _fullScan = mode switch
+    {
+        "sample" => false,
+        "full" => true,
+        _ => throw new ArgumentException("Choose a supported discovery mode.")
+    };
+
+    private Task Discover() => Operation(async () =>
+    {
+        await CheckAccess("ReadAccess");
+        CheckSettings();
+        if (_fullScan && !(await ModalDialogUtils.ShowConfirmationDialog(Modal, "Full scan",
+            $"Read the full selected scope of {_database}/{_instance}/{_collection}? Timeout: {_seconds}s; document budget: {_documentBudget:N0}; byte budget: {_mib:N0} MiB.")).Confirmed)
+            return;
+
+        _profileMode = _fullScan ? "Full selected scope" : $"Random sample (requested {_sample:N0})";
+        var maps = SchemaDiscoveryReviewModel.FindMaps(_session.Snapshot);
+        _profile = new SchemaDiscovery(_paths, _depth, _retainValues ? _enumLimit : 0, maps);
+        _review = null;
+        _evidenceExpanded = true;
+        var source = UserSession.GetCustomMongoDbService(_database, _instance, _collection);
+        var pipeline = SchemaDiscovery.Pipeline(_filter.Snapshot, _fullScan ? null : _sample);
+
+        try
+        {
+            await _profile.Run(source.ScanAsync(pipeline, new(_batch, TimeSpan.FromSeconds(_seconds)), _job!.Token),
+                () => _disposed ? Task.CompletedTask : InvokeAsync(StateHasChanged), _job.Token, _documentBudget, checked(_mib * 1024 * 1024));
+        }
+        finally
+        {
+            _review = new(_profile.Root, maps);
+        }
+
+        _message = $"{_profile.Status}. Review suggestions before changing the schema.";
+    });
+
+    private Task Validate() => Operation(async () =>
+    {
+        await CheckAccess("ReadAccess");
+        CheckSettings();
+        _session.EnsureReady();
+        _validation = null;
+        if (_fullScan && !(await ModalDialogUtils.ShowConfirmationDialog(Modal, "Full validation",
+            $"Validate all documents in the selected scope? Server timeout: {_seconds}s. Document/byte observation budgets do not limit this server-side validation query.")).Confirmed)
+            return;
+
+        var pipeline = SchemaValidation.Pipeline(_session.Snapshot, _filter.Snapshot, _fullScan ? null : _sample);
+        var source = UserSession.GetCustomMongoDbService(_database, _instance, _collection);
+        await foreach (var result in source.ScanAsync(pipeline, new(_batch, TimeSpan.FromSeconds(_seconds)), _job!.Token))
+            _validation = SchemaEditorSession.Format(result);
+
+        _validationMode = _fullScan ? "Completed query over selected scope (not a snapshot)" : "New random sample; may differ from discovery sample";
+        if (_validation == null)
+            throw new InvalidOperationException("The server returned no validation summary.");
+    });
+
+    private Task UpdateFilter(BsonValue value)
+    {
+        _filter.Replace(value.AsBsonDocument);
+        return Task.CompletedTask;
+    }
+
+    private void Edited()
+    {
+        _deployment = null;
+        _validation = null;
+        _error = _message = null;
+    }
+
+    private void JsonValidated(string? error)
+    {
+        _error = error;
+        _message = error == null ? "Schema JSON validated. No changes were published or applied to MongoDB." : null;
+    }
+
+    private void MarkSaved()
+    {
+        _savedSchema = _session.Snapshot;
+        _dirtyRevision = _session.Revision;
+        _dirty = false;
+    }
+
+    private void ResetDiscoveryFilters()
+    {
+        _search = "";
+        _kind = "all";
+    }
+
+    private static string KindLabel(string value) => value switch
+    {
+        "all" => "All fields",
+        "values" => "Values only",
+        "top-values" => "Top level values",
+        "objects" => "Objects / maps",
+        "arrays" => "Arrays",
+        _ => throw new ArgumentException("Choose a supported field filter.")
+    };
+
+    private Task ReplaceWithProposal() => Operation(async () =>
+    {
+        _session.EnsureReady();
+        if (_profile == null || _profile.Documents == 0)
+            throw new InvalidOperationException("No discovery evidence is available.");
+
+        if (!(await ModalDialogUtils.ShowConfirmationDialog(Modal, "Replace schema",
+            "Replace all schema rules with this permissive type/structure proposal? Manual rules are removed; Undo can restore them.")).Confirmed)
+            return;
+
+        _session.Replace(new SchemaDiscoveryReviewModel(_profile.Root, SchemaDiscoveryReviewModel.FindMaps(_session.Snapshot)).Proposal());
+        Edited();
+        _reviewEditor?.CompleteAll();
+        _evidenceExpanded = false;
+        _message = "Schema replaced with proposal. Undo can restore the previous schema. Reopen Discovery to revisit scan results.";
+        if (_discoveryDialog != null)
+            await _discoveryDialog.Close();
+    });
+
+    private async Task LoadPublished()
+    {
+        await CheckAccess("ReadAccess");
+        CheckCollection();
+
+        var stored = await SchemaProjectStore.Load(UserSession, _database, _instance, _collection, _job!.Token);
+        if (stored == null)
+            return;
+
+        var revision = stored["Revision"].AsString;
+        _session.Replace(stored["Schema"].AsBsonDocument);
+        _revision = revision;
+        MarkSaved();
+        _deployment = null;
+        _validation = null;
+        _message = "Loaded published native schema metadata. No server enforcement is implied.";
+    }
+
+    private Task Publish() => Operation(async () =>
+    {
+        await CheckAccess("WriteAccess");
+        _session.EnsureReady();
+        CheckCollection();
+        if (UserSession.DatabaseConfig.DisableDbMangoCollections)
+            throw new InvalidOperationException("dbMango metadata collections are disabled.");
+
+        if (!(await ModalDialogUtils.ShowConfirmationDialog(Modal, "Publish native schema metadata",
+            $"Save VisualSchema in {SchemaProjectStore.Collection(_collection)}? This may create the metadata collection. Legacy Schema metadata is preserved. No server validator will be changed.")).Confirmed)
+            return;
+
+        var ticket = await Shell.CanExecuteCommand(UserSession, InvokeAsync, Modal);
+        if (string.IsNullOrWhiteSpace(ticket))
+            return;
+
+        EnsureContext();
+        var revision = Guid.NewGuid().ToString("N");
+        var command = SchemaProjectStore.SaveCommand(_collection, _session.Snapshot, _revision, revision, DateTime.UtcNow);
+        Shell.UpdateComment(command, ticket, UserSession.User.GetEmail());
+        SchemaProjectStore.CheckSaved(await UserSession.GetCustomAdmin(_database, _instance).RunCommand(command, _job!.Token));
+
+        _revision = revision;
+        MarkSaved();
+        _message = "Native schema metadata published. Legacy form schema and server validator were not changed.";
+    });
+
+    private Task PrepareDeployment() => Operation(async () =>
+    {
+        await CheckAccess("AdminAccess");
+        _session.EnsureReady();
+        CheckCollection();
+
+        var errors = SchemaKeywords.CheckNative(_session.Snapshot);
+        if (errors.Count > 0)
+            throw new FormatException(string.Join("\n", errors));
+
+        _originalOptions = await CollectionOptions();
+        if (_originalOptions.Contains("encryptedFields"))
+            throw new InvalidOperationException("Validator deployment for encrypted collections is not supported by Schema Studio.");
+
+        var validator = _originalOptions.GetValue("validator", new BsonDocument()).AsBsonDocument;
+        if (validator.ElementCount > 0 && (validator.ElementCount != 1 || !validator.Contains("$jsonSchema")))
+            throw new InvalidOperationException("The collection has a compound or non-schema validator. Deployment is blocked to avoid overwriting it.");
+
+        _deployment = _session.Snapshot;
+    });
+
+    private async Task OpenDeployment()
+    {
+        if (_busy || _deploymentOpen)
+            return;
+
+        _deploymentOpen = true;
+
+        try
+        {
+            _deployment = null;
+            await PrepareDeployment();
+            if (_deployment == null)
+                return;
+
+            var parameters = DialogParameters(DeploymentParameters());
+            var dialog = Modal.Show<SchemaDeploymentDialog>($"Use! - server validator: {_collection}", parameters,
+                new ModalOptions { Size = ModalSize.ExtraLarge, DisableBackgroundCancel = true, HideCloseButton = true });
+            await dialog.Result;
+        }
+        finally
+        {
+            _deploymentDialog = null;
+            _deployment = null;
+            _deploymentOpen = false;
+        }
+    }
+
+    private BsonDocument DeploymentCommand() => new()
+    {
+        ["collMod"] = _collection,
+        ["validator"] = new BsonDocument("$jsonSchema", _deployment!),
+        ["validationLevel"] = _validationLevel,
+        ["validationAction"] = _validationAction
+    };
+
+    private async Task<BsonDocument> CollectionOptions()
+    {
+        var response = await UserSession.GetCustomAdmin(_database, _instance).RunCommand(new BsonDocument
+        {
+            ["listCollections"] = 1,
+            ["filter"] = new BsonDocument("name", _collection)
+        }, _job!.Token);
+        var collections = response["cursor"]["firstBatch"].AsBsonArray;
+        if (collections.Count != 1)
+            throw new InvalidOperationException("Collection options could not be read unambiguously.");
+
+        return collections[0]["options"].AsBsonDocument.DeepClone().AsBsonDocument;
+    }
+
+    private Task Deploy() => Operation(async () =>
+    {
+        await CheckAccess("AdminAccess");
+        _session.EnsureReady();
+        if (_deployment == null)
+            throw new InvalidOperationException("Review a deployment first.");
+
+        if (!(await ModalDialogUtils.ShowConfirmationDialog(Modal, "Change server write validation",
+            $"Apply the displayed validator to {_database}/{_instance}/{_collection} with {_validationLevel}/{_validationAction}? This does not repair existing documents.")).Confirmed)
+            return;
+
+        if (!_originalOptions!.Equals(await CollectionOptions()))
+            throw new InvalidOperationException("Collection options changed after review. Review again before deploying.");
+
+        var ticket = await Shell.CanExecuteCommand(UserSession, InvokeAsync, Modal);
+        if (string.IsNullOrWhiteSpace(ticket))
+            return;
+
+        EnsureContext();
+        var command = DeploymentCommand();
+        Shell.UpdateComment(command, ticket, UserSession.User.GetEmail());
+        var response = await UserSession.GetCustomAdmin(_database, _instance).RunCommand(command, _job!.Token);
+        if (!response.TryGetValue("ok", out var ok) || !ok.ToBoolean())
+            throw new InvalidOperationException(response.ToJson());
+
+        _deployment = null;
+        _message = "Server validator updated. Existing documents were not repaired or retrospectively validated.";
+        if (_deploymentDialog != null)
+            await _deploymentDialog.Close();
+    });
+
+    private async Task<bool> ConfirmReplacement() => !HasUnsavedChanges ||
+        (await ModalDialogUtils.ShowConfirmationDialog(Modal, "Replace schema draft", "Replace the current draft? Undo can restore the schema.")).Confirmed;
+
+    private Task ChangeCollection(string collection) => collection == _collection ? Task.CompletedTask : Operation(async () =>
+    {
+        if (!await ConfirmReplacement())
+            return;
+
+        if (!_collections.Contains(collection))
+            throw new InvalidOperationException("Choose an available collection.");
+
+        _collection = collection;
+        UserSession.Collection = collection;
+        ResetCollection();
+        await SyncUrl();
+        await LoadPublished();
+    });
+
+    private async Task SyncUrl()
+    {
+        var url = Navigation.BaseUri + $"user/schema/{Uri.EscapeDataString(_database)}";
+        if (!string.IsNullOrWhiteSpace(_instance))
+            url += $"/{Uri.EscapeDataString(_instance)}";
+
+        url += $"/{Uri.EscapeDataString(_collection)}";
+
+        try
+        {
+            await JS.InvokeVoidAsync("DashboardUtils.ChangeUrl", url);
+        }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException or OperationCanceledException)
+        {
+            Logger.LogWarning(ex, "Could not synchronize Schema Studio URL to {Url}", url);
+        }
+    }
+
+    private void ResetCollection()
+    {
+        _session = new();
+        _filter = new();
+        _profile = null;
+        _review = null;
+        _reviewEditor = null;
+        _validation = null;
+        _deployment = null;
+        _revision = null;
+        _dirty = false;
+        MarkSaved();
+        ResetDiscoveryFilters();
+        _showProcessed = true;
+    }
+
+    private async Task BeforeNavigation(LocationChangingContext context)
+    {
+        if (_busy)
+        {
+            context.PreventNavigation();
+            _error = "Cancel the current job and wait for it to stop before navigating away.";
+            await InvokeAsync(StateHasChanged);
+            return;
+        }
+
+        if (HasUnsavedChanges && !(await ModalDialogUtils.ShowConfirmationDialog(Modal, "Leave Schema Studio",
+            "Leave this page with unsaved edits? Publish metadata or copy the schema JSON first if you need to keep them.")).Confirmed)
+            context.PreventNavigation();
+    }
+
+    private void Cancel() => _job?.Cancel();
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+
+        _disposed = true;
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+    }
+
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        Dispose();
+
+        try
+        {
+            if (_viewport != null)
+            {
+                await _viewport.InvokeVoidAsync("dispose");
+                await _viewport.DisposeAsync();
+            }
+
+            if (_viewportModule != null)
+                await _viewportModule.DisposeAsync();
+        }
+        catch (JSDisconnectedException ex)
+        {
+            Logger.LogDebug(ex, "Schema Studio disconnected during viewport cleanup");
+        }
+    }
+}

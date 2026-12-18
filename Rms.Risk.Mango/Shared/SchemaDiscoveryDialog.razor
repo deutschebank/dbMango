@@ -1,0 +1,130 @@
+@inherits SchemaStudioDialogBase
+@using Rms.Risk.Mango.Pivot.UI.SchemaEditor
+
+@*
+ *                                dbMango
+ *
+ * Copyright 2025 Deutsche Bank AG
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *@
+<SchemaStudioDialog Error="@Error" Message="@Message" CloseRequested="Close">
+    <p>Target: MongoDB $jsonSchema. Schemas are drafts until explicitly published. Profiling never modifies documents.
+        Saving a native schema does not replace legacy document-form metadata or enforce a server validator.</p>
+    <details class="schema-discovery-settings" open>
+        <summary>Discovery and validation settings</summary>
+        <fieldset disabled="@Busy">
+            <div class="schema-page-toolbar">
+                <FormItemSelect T="string" Name="Mode" Enabled="@(!Busy)" Value="@(FullScan ? "full" : "sample")" ValueChanged="ModeChanged"
+                    Values="@(new[] { "sample", "full" })" GetText="@(mode => mode == "full" ? "Full selected scope" : "Random sample")" />
+                <FormItemText Name="Sample documents" InputType="number" Min="1" Max="1000000" Enabled="@(!Busy && !FullScan)"
+                    Value='@Numbers["Sample documents"]' ValueChanged='value => SetNumber("Sample documents", value)' />
+                <FormItemText Name="Cursor batch size" InputType="number" Min="1" Max="1000" Enabled="@(!Busy)"
+                    Value='@Numbers["Cursor batch size"]' ValueChanged='value => SetNumber("Cursor batch size", value)' />
+                <FormItemText Name="Timeout (seconds)" InputType="number" Min="1" Max="3600" Enabled="@(!Busy)"
+                    Value='@Numbers["Timeout (seconds)"]' ValueChanged='value => SetNumber("Timeout (seconds)", value)' />
+                <FormItemText Name="Document budget" InputType="number" Min="1" Enabled="@(!Busy)"
+                    Value='@Numbers["Document budget"]' ValueChanged='value => SetNumber("Document budget", value)' />
+                <FormItemText Name="Read budget (MiB)" InputType="number" Min="1" Max="1000000" Enabled="@(!Busy)"
+                    Value='@Numbers["Read budget (MiB)"]' ValueChanged='value => SetNumber("Read budget (MiB)", value)' />
+            </div>
+            <details>
+                <summary>Observation budgets and value retention</summary>
+                <div class="schema-page-toolbar">
+                    <FormItemText Name="Distinct paths" InputType="number" Min="1" Max="50000" Enabled="@(!Busy)"
+                        Value='@Numbers["Distinct paths"]' ValueChanged='value => SetNumber("Distinct paths", value)' />
+                    <FormItemText Name="Depth" InputType="number" Min="1" Max="100" Enabled="@(!Busy)"
+                        Value='@Numbers["Depth"]' ValueChanged='value => SetNumber("Depth", value)' />
+                    <FormItemCheckBox Name="Retain enum candidates" Enabled="@(!Busy)" Value="@RetainValues" ValueChanged="RetainValuesChanged" />
+                    <FormItemText Name="Distinct values per path" InputType="number" Min="1" Max="20" Enabled="@(!Busy)"
+                        Value='@Numbers["Distinct values per path"]' ValueChanged='value => SetNumber("Distinct values per path", value)' />
+                </div>
+                <p>Values are not retained by default. Candidates, if enabled, are limited to short scalar values and never become rules automatically.</p>
+            </details>
+            <details>
+                <summary>Scope filter (GUI BSON query builder)</summary>
+                <p>Empty object means all documents. Add fields/operators and select their BSON representations in the GUI. A filter before random sampling may require a full collection scan.</p>
+                <CascadingValue Value="Filter">
+                    <SchemaValueEditor Value="@Filter.Snapshot" Role="Value" Path="" Changed="FilterChanged" />
+                </CascadingValue>
+            </details>
+        </fieldset>
+        <div class="schema-page-toolbar">
+            <FormButton Name="Start discovery" IsPrimary="true" Enabled="@(!Busy && !string.IsNullOrEmpty(Collection))" OnClick="DiscoverRequested" />
+            <FormButton Name="Validate current schema" Enabled="@(!Busy && !string.IsNullOrEmpty(Collection))" OnClick="ValidateRequested" />
+            <FormButton Name="Cancel current job" Class="btn-outline-danger" Enabled="@Busy" OnClick="CancelRequested" />
+        </div>
+        <p>Sampling is not guaranteed to be cheap or uniform. Full scans observe a changing collection over an interval, not a point-in-time snapshot.
+            Timeout, cancellation and limit hits retain explicitly partial observations. Leaving this page cancels its job.</p>
+    </details>
+    @if (Profile != null)
+    {
+        <details class="schema-evidence" aria-label="Discovery evidence" open="@EvidenceExpanded">
+            <summary @onclick="() => EvidenceExpandedChanged.InvokeAsync(!EvidenceExpanded)" @onclick:preventDefault>Discovery evidence @(Profile.TruncatedPaths.Count > 0 ? "(coverage truncated)" : !Profile.Complete ? "(partial observations)" : "")</summary>
+            <h4>@ProfileMode: @Profile.Documents.ToString("N0") documents processed - @Profile.Status</h4>
+            @if (Profile.Documents == 0)
+            {
+                <p>No evidence yet. No types or required fields can be inferred.</p>
+            }
+            @if (Profile.TruncatedPaths.Count > 0)
+            {
+                <details class="schema-incomplete">
+                    <summary>Incomplete paths (@Profile.TruncatedPaths.Count)</summary>
+                    <ul>
+                        @foreach (var path in Profile.TruncatedPaths)
+                        {
+                            <li><code>@path</code></li>
+                        }
+                    </ul>
+                </details>
+            }
+            <p>Observations are separate from authored rules. Larger samples/full scans replace counts, never add overlapping sample counts.
+                Expand objects and select nodes to edit their details together. Arbitrary tags share a * value shape at any level.</p>
+            <FormButton Name="Replace schema with proposal (confirm)" Enabled="@(!Busy && Profile.Documents > 0)" OnClick="ReplaceRequested" />
+        </details>
+    }
+    @if (Validation != null)
+    {
+        <details open>
+            <summary>Server validation result: @ValidationMode</summary>
+            <p>Counts apply only to this completed query's selected scope. Identities are limited to 20; no document values are returned.
+                This is not a diagnosis of individual failing keywords.</p>
+            <FormJson Value="@Validation" />
+        </details>
+    }
+</SchemaStudioDialog>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyDictionary<string, string> Numbers { get; set; } = null!;
+    [Parameter] public EventCallback<(string Name, string Value)> NumberChanged { get; set; }
+    [Parameter] public bool FullScan { get; set; }
+    [Parameter] public EventCallback<string> ModeChanged { get; set; }
+    [Parameter] public bool RetainValues { get; set; }
+    [Parameter] public EventCallback<bool> RetainValuesChanged { get; set; }
+    [Parameter, EditorRequired] public SchemaEditorSession Filter { get; set; } = null!;
+    [Parameter] public EventCallback<BsonValue> FilterChanged { get; set; }
+    [Parameter] public string Collection { get; set; } = "";
+    [Parameter] public SchemaDiscovery? Profile { get; set; }
+    [Parameter] public string ProfileMode { get; set; } = "";
+    [Parameter] public bool EvidenceExpanded { get; set; }
+    [Parameter] public EventCallback<bool> EvidenceExpandedChanged { get; set; }
+    [Parameter] public string? Validation { get; set; }
+    [Parameter] public string ValidationMode { get; set; } = "";
+    [Parameter] public EventCallback DiscoverRequested { get; set; }
+    [Parameter] public EventCallback ValidateRequested { get; set; }
+    [Parameter] public EventCallback CancelRequested { get; set; }
+    [Parameter] public EventCallback ReplaceRequested { get; set; }
+
+    private Task SetNumber(string name, string value) => NumberChanged.InvokeAsync((name, value));
+}
