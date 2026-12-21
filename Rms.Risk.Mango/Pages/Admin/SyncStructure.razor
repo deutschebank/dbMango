@@ -330,12 +330,6 @@
             _currentCollections = collections;
             _currentNodes.Clear();
             _currentNodes.Add(root);
-
-            // #if DEBUG
-            //             var json = await File.ReadAllTextAsync("C:\\shabale\\Downloads\\Forge UAT-structure.json");
-            //             _targetCollections = DatabaseStructureLoader.ParseCollections(json);
-            //             CompareStructure();
-            // #endif
         }
         catch (Exception ex)
         {

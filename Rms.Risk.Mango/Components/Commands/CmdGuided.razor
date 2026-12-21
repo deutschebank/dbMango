@@ -60,11 +60,22 @@
     private static readonly string[] BooleanOptions = ["", "true", "false"];
     private static string BooleanLabel(string value) => value switch { "true" => "True", "false" => "False", _ => "Server default (omit)" };
     private string? _validation;
+    private CommandParams? _hydratedParams;
     private string Value(CommandField field) => _values.GetValueOrDefault(field.Key, field.Default);
 
     protected override void OnParametersSet()
     {
         base.OnParametersSet();
+        if (Parameters != null && !ReferenceEquals(_hydratedParams, Parameters))
+        {
+            _hydratedParams = Parameters;
+            _values.Clear();
+            if (Parameters.InitialValues != null)
+            {
+                foreach (var (key, val) in Parameters.InitialValues)
+                    _values[key] = val;
+            }
+        }
         Rebuild();
     }
 

@@ -24,7 +24,7 @@ To check secrets values use this command in project folder:
 
 ## Certificates
 
-If your service uses HTTPs and mTLS you have to set up server-side certificate. To do so use dbPKI to generate private key and a certificate,
+If your service uses HTTPs and mTLS you have to set up server-side certificate. To do so use any tool to generate private key and a certificate,
 download key storage in *PKCS12* format and set CertificateFileName/CertificatePassword in SecuritySectio in appsettings.json.
 
 Note that neither .cer nor .crt files will do. Such files usually marked as "Certificate in DER (or PEM) format". They contain no private key - service will log an error and exit.

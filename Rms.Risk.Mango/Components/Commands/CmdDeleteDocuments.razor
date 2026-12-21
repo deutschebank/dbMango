@@ -25,14 +25,17 @@
 {
     <div class="@Class">
         <div class="form-row">
-            <JFormCommand CommandTemplate="@CommandTemplate" Template="@_template" CommandChanged="@OnCommandChanged" />
+            <JFormCommand CommandTemplate="@EffectiveCommandTemplate" Template="@_template" CommandChanged="@OnCommandChanged" />
         </div>
-        <div class="form-row">
-            <FormJson Value="@(Parameters?.CommandJson)" Class="cmd-json" />
-        </div>
-        <div class="form-row">
-            <FormJson Value="@Result" Class="res-json"/>
-        </div>
+        @if (!HideInlinePreview)
+        {
+            <div class="form-row">
+                <FormJson Value="@(Parameters?.CommandJson)" Class="cmd-json" />
+            </div>
+            <div class="form-row">
+                <FormJson Value="@Result" Class="res-json"/>
+            </div>
+        }
     </div>
 }
 

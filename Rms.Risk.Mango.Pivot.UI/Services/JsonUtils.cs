@@ -19,7 +19,6 @@
 ﻿#if MSJSON
 using System.Text.Json;
 using JsonSerializer = System.Text.Json.JsonSerializer;
-using Rms.Risk.Forge.Service.Client.Impl;
 #else
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;

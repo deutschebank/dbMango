@@ -17,16 +17,35 @@
  * limitations under the License.
  */
 using System.Globalization;
+using System.Reflection;
 using MongoDB.Bson;
 using Rms.Risk.Mango.Components.Commands;
+using Rms.Risk.Mango.Interfaces;
 
 namespace Rms.Risk.Mango.Services;
+
+internal sealed record CommandDescriptor(
+    string Name,
+    string Group,
+    CmdType CommandType,
+    Type ControlType,
+    string? MongoCommandName,
+    GuidedCommand? Guided,
+    bool RequiresCollection,
+    CmdBase.CommandParams.DatabaseConnectionType RequiredConnectionType,
+    bool NeedConfirmation);
 
 internal enum CommandFieldKind { Text, Integer, Boolean, Document, Array }
 internal enum CommandScope { Database, Collection, Admin, Member, Router }
 
 internal sealed record CommandField(string Key, string Label, CommandFieldKind Kind = CommandFieldKind.Text,
     bool Required = false, string Help = "", string Default = "");
+
+internal sealed record DetectedCommand(
+    CommandDescriptor Descriptor,
+    string Collection,
+    string? InitialCommandJson,
+    Dictionary<string, string>? InitialValues);
 
 internal sealed record GuidedCommand(string Command, string Title, string Group, string Description,
     CommandScope Scope, bool ChangesState = false, bool Destructive = false, CommandField[]? Fields = null,
@@ -96,6 +115,154 @@ internal sealed record GuidedCommand(string Command, string Title, string Group,
         if (Command == "create" && result.GetValue("capped", false).ToBoolean() && !result.Contains("size"))
             throw new FormatException("A capped collection requires a size in bytes.");
         return result;
+    }
+
+    internal bool TryExtract(BsonDocument doc, out string collection, out Dictionary<string, string> values)
+    {
+        collection = "";
+        values = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        if (doc.ElementCount == 0 || !string.Equals(doc.GetElement(0).Name, Command, StringComparison.Ordinal))
+            return false;
+
+        var firstValue = doc.GetElement(0).Value;
+        var isNamespaceCommand = Command == "renameCollection" || CommandCatalog.NamespaceCommands.Contains(Command);
+
+        if (isNamespaceCommand)
+        {
+            if (!TrySplitNamespace(firstValue, out collection))
+                return false;
+        }
+        else if (Scope == CommandScope.Collection)
+        {
+            if (!firstValue.IsString || string.IsNullOrWhiteSpace(firstValue.AsString))
+                return false;
+            collection = firstValue.AsString;
+        }
+        else if (Argument != null)
+        {
+            var argField = Inputs.SingleOrDefault(x => x.Key == Argument);
+            if (argField == null || !TryFormatField(argField, firstValue, out var formattedArg))
+                return false;
+            values[argField.Key] = formattedArg;
+        }
+        else if (!IsCommandFlag(firstValue))
+        {
+            return false;
+        }
+
+        if (Command == "create")
+        {
+            var hasTimeseries = doc.Contains("timeseries");
+            if (Title == "Create timeseries" && !hasTimeseries)
+                return false;
+            if (Title != "Create timeseries" && hasTimeseries)
+                return false;
+        }
+
+        if (Command == "getParameter")
+        {
+            if (doc.ElementCount != 2)
+                return false;
+            var paramElem = doc.GetElement(1);
+            if (!IsCommandFlag(paramElem.Value))
+                return false;
+            values["parameter"] = paramElem.Name;
+            return true;
+        }
+
+        var fieldsByKey = Inputs
+            .Where(x => x.Key != Argument)
+            .ToDictionary(x => x.Key, StringComparer.Ordinal);
+
+        for (var i = 1; i < doc.ElementCount; i++)
+        {
+            var elem = doc.GetElement(i);
+
+            if (Command == "create" && Title == "Create timeseries" && elem.Name == "timeseries")
+            {
+                if (!elem.Value.IsBsonDocument)
+                    return false;
+                var tsDoc = elem.Value.AsBsonDocument;
+                foreach (var tsElem in tsDoc.Elements)
+                {
+                    if (tsElem.Name is not ("timeField" or "metaField") || !tsElem.Value.IsString)
+                        return false;
+                    values[tsElem.Name] = tsElem.Value.AsString;
+                }
+                continue;
+            }
+
+            if (!fieldsByKey.TryGetValue(elem.Name, out var field))
+                return false;
+
+            if (!TryFormatField(field, elem.Value, out var formatted))
+                return false;
+
+            values[field.Key] = formatted;
+        }
+
+        foreach (var required in Inputs.Where(x => x.Required))
+        {
+            if (!values.TryGetValue(required.Key, out var val) || string.IsNullOrWhiteSpace(val))
+                return false;
+        }
+
+        return true;
+    }
+
+    private static bool IsCommandFlag(BsonValue value) =>
+        value.IsNumeric && value.ToInt64() == 1 || value.IsBoolean && value.AsBoolean;
+
+    private static bool TrySplitNamespace(BsonValue value, out string collection)
+    {
+        collection = "";
+        if (!value.IsString)
+            return false;
+        var ns = value.AsString;
+        var dot = ns.IndexOf('.');
+        if (dot <= 0 || dot >= ns.Length - 1)
+            return false;
+        collection = ns[(dot + 1)..];
+        return true;
+    }
+
+    private static bool TryFormatField(CommandField field, BsonValue value, out string formatted)
+    {
+        formatted = "";
+        switch (field.Kind)
+        {
+            case CommandFieldKind.Text:
+                if (!value.IsString)
+                    return false;
+                formatted = value.AsString;
+                return true;
+            case CommandFieldKind.Integer:
+                if (!value.IsNumeric)
+                    return false;
+                var number = value.ToInt64();
+                if (number < 0)
+                    return false;
+                formatted = number.ToString(CultureInfo.InvariantCulture);
+                return true;
+            case CommandFieldKind.Boolean:
+                if (!value.IsBoolean)
+                    return false;
+                formatted = value.AsBoolean ? "true" : "false";
+                return true;
+            case CommandFieldKind.Document:
+                if (!value.IsBsonDocument)
+                    return false;
+                formatted = value.AsBsonDocument.ToJson(new() { Indent = true });
+                return true;
+            case CommandFieldKind.Array:
+                if (!value.IsBsonArray)
+                    return false;
+                formatted = value.AsBsonArray.ToJson(new() { Indent = true });
+                return true;
+            default:
+                return false;
+        }
     }
 
     private static BsonValue Parse(CommandField field, string text)
@@ -277,7 +444,8 @@ internal static class CommandCatalog
         ["Clone as capped"] = "cloneCollectionAsCapped", ["Compact"] = "compact", ["Create index"] = "createIndexes",
         ["Create timeseries"] = "create", ["Drop index"] = "dropIndexes", ["List databases"] = "listDatabases",
         ["List indexes"] = "listIndexes", ["List shards"] = "listShards", ["Map shards"] = "getShardMap",
-        ["Reindex"] = "reIndex", ["Server status"] = "serverStatus", ["Shard"] = "shardCollection", ["Unshard"] = "unshardCollection"
+        ["Reindex"] = "reIndex", ["Server status"] = "serverStatus", ["Shard"] = "shardCollection", ["Unshard"] = "unshardCollection",
+        ["Insert document"] = "insert", ["Update documents"] = "update", ["Delete document"] = "delete"
     };
 
     internal static readonly IReadOnlyDictionary<string, string> ExistingPages = new Dictionary<string, string>
@@ -298,6 +466,277 @@ internal static class CommandCatalog
 
     internal static string? CommandName(string title) =>
         Guided.FirstOrDefault(x => x.Title == title)?.Command ?? ComponentCommands.GetValueOrDefault(title);
+
+    internal const string RawJsonCommandKey = "__raw__";
+
+    private static readonly string[] DefaultGroupOrder =
+    [
+        "Documents",
+        "Collections",
+        "Indexes",
+        "Informational",
+        "Admin",
+        "Operations",
+        "Replication",
+        "Sharding",
+        "Maintenance"
+    ];
+
+    private static readonly HashSet<string> CrudCommands = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "find", "insert", "update", "delete", "aggregate"
+    };
+
+    internal static IReadOnlyList<(string Group, IReadOnlyList<CommandDescriptor> Commands)> GetAvailableCommands(bool includeDocuments = false)
+    {
+        var groups = typeof(CommandCatalog).Assembly.GetTypes()
+            .Select(type => (Type: type, Attr: type.GetCustomAttribute<MongoCommandAttribute>()))
+            .Where(x => x.Attr != null
+                && x.Attr.Name != "Create timeseries"
+                && (includeDocuments || x.Attr.Group != "Documents"))
+            .GroupBy(x => x.Attr!.Group)
+            .Select(g => (Group: g.Key, Commands: g
+                .OrderBy(y => y.Attr!.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(y => new CommandDescriptor(
+                    y.Attr!.Name,
+                    g.Key,
+                    y.Attr.Type,
+                    y.Type,
+                    CommandName(y.Attr.Name),
+                    null,
+                    NeedsCollection(y.Attr.Name),
+                    CmdBase.CommandParams.DatabaseConnectionType.Cluster,
+                    true))
+                .ToList()))
+            .ToList();
+
+        foreach (var group in Guided.GroupBy(x => x.Group))
+        {
+            var descriptors = group.Select(x => new CommandDescriptor(
+                x.Title,
+                x.Group,
+                x.Scope == CommandScope.Database && !x.ChangesState || x.Command == "distinct" ? CmdType.Read : CmdType.Admin,
+                typeof(CmdGuided),
+                x.Command,
+                x,
+                x.Scope == CommandScope.Collection || x.Command == "renameCollection" || NamespaceCommands.Contains(x.Command),
+                x.Scope switch
+                {
+                    CommandScope.Admin or CommandScope.Router => CmdBase.CommandParams.DatabaseConnectionType.Admin,
+                    CommandScope.Member => CmdBase.CommandParams.DatabaseConnectionType.Shard,
+                    _ => CmdBase.CommandParams.DatabaseConnectionType.Cluster
+                },
+                x.ChangesState)).ToList();
+
+            var existing = groups.FindIndex(x => x.Group == group.Key);
+            if (existing < 0)
+                groups.Add((group.Key, descriptors));
+            else
+                groups[existing].Commands.AddRange(descriptors);
+        }
+
+        return groups
+            .OrderBy(x => Array.IndexOf(DefaultGroupOrder, x.Group) is var order && order >= 0 ? order : int.MaxValue)
+            .ThenBy(x => x.Group, StringComparer.OrdinalIgnoreCase)
+            .Select(x => (x.Group, (IReadOnlyList<CommandDescriptor>)x.Commands))
+            .ToList();
+    }
+
+    internal static CmdBase.CommandParams CreateCommandParams(
+        CommandDescriptor descriptor,
+        Action<CmdBase.CommandParams> onChanged,
+        string? initialCommandJson = null,
+        Dictionary<string, string>? initialValues = null) =>
+        new(descriptor.Name, descriptor.CommandType, onChanged)
+        {
+            Guided = descriptor.Guided,
+            RequiresCollection = descriptor.RequiresCollection,
+            RequiredConnectionType = descriptor.RequiredConnectionType,
+            NeedConfirmation = descriptor.NeedConfirmation,
+            InitialCommandJson = initialCommandJson,
+            InitialValues = initialValues
+        };
+
+    internal static DetectedCommand? TryDetectCommand(string? json, IEnumerable<CommandDescriptor> availableCommands)
+    {
+        if (IsEmptyStageText(json) || !BsonDocument.TryParse(json, out var doc) || doc.ElementCount == 0)
+            return null;
+
+        var commandName = doc.GetElement(0).Name;
+        var candidates = availableCommands
+            .Where(x => string.Equals(x.MongoCommandName, commandName, StringComparison.Ordinal))
+            .ToList();
+
+        foreach (var candidate in candidates)
+        {
+            if (candidate.Guided != null)
+            {
+                if (candidate.Guided.TryExtract(doc, out var collection, out var values))
+                    return new DetectedCommand(candidate, collection, null, values);
+                continue;
+            }
+
+            if (TryExtractComponentCommand(candidate, doc, out var compCollection, out var templateJson))
+                return new DetectedCommand(candidate, compCollection, templateJson, null);
+        }
+
+        return null;
+    }
+
+    private static bool TryExtractComponentCommand(
+        CommandDescriptor descriptor,
+        BsonDocument doc,
+        out string collection,
+        out string initialCommandJson)
+    {
+        collection = "";
+        initialCommandJson = "";
+
+        var commandName = doc.GetElement(0).Name;
+        var firstValue = doc.GetElement(0).Value;
+        var isNamespace = commandName is "shardCollection" or "unshardCollection";
+
+        if (isNamespace)
+        {
+            if (!firstValue.IsString)
+                return false;
+            var ns = firstValue.AsString;
+            var dot = ns.IndexOf('.');
+            if (dot <= 0 || dot >= ns.Length - 1)
+                return false;
+            collection = ns[(dot + 1)..];
+        }
+        else if (descriptor.RequiresCollection)
+        {
+            if (!firstValue.IsString || string.IsNullOrWhiteSpace(firstValue.AsString))
+                return false;
+            collection = firstValue.AsString;
+        }
+        else if (!(firstValue.IsNumeric && firstValue.ToInt64() == 1 || firstValue.IsBoolean && firstValue.AsBoolean))
+        {
+            return false;
+        }
+
+        var normalized = (BsonDocument)doc.DeepClone();
+
+        switch (commandName)
+        {
+            case "insert":
+                if (!HasSingleDocumentArray(normalized, "documents") || HasExtraKeys(normalized, "insert", "documents", "ordered"))
+                    return false;
+                if (!normalized.Contains("ordered"))
+                    normalized["ordered"] = false;
+                break;
+
+            case "update":
+                if (!HasSingleDocumentArray(normalized, "updates") || HasExtraKeys(normalized, "update", "updates", "ordered", "bypassDocumentValidation"))
+                    return false;
+                var updateEntry = normalized["updates"][0].AsBsonDocument;
+                if (HasExtraKeys(updateEntry, "q", "u", "upsert", "multi"))
+                    return false;
+                if (!updateEntry.Contains("q")) updateEntry["q"] = new BsonDocument();
+                if (!updateEntry.Contains("u")) updateEntry["u"] = new BsonDocument();
+                if (!updateEntry.Contains("upsert")) updateEntry["upsert"] = false;
+                if (!updateEntry.Contains("multi")) updateEntry["multi"] = false;
+                if (!normalized.Contains("ordered")) normalized["ordered"] = false;
+                if (!normalized.Contains("bypassDocumentValidation")) normalized["bypassDocumentValidation"] = false;
+                break;
+
+            case "delete":
+                if (!HasSingleDocumentArray(normalized, "deletes") || HasExtraKeys(normalized, "delete", "deletes"))
+                    return false;
+                var deleteEntry = normalized["deletes"][0].AsBsonDocument;
+                if (HasExtraKeys(deleteEntry, "q", "limit"))
+                    return false;
+                if (!deleteEntry.Contains("q")) deleteEntry["q"] = new BsonDocument();
+                if (!deleteEntry.Contains("limit")) deleteEntry["limit"] = 1;
+                break;
+
+            case "createIndexes":
+                if (!HasSingleDocumentArray(normalized, "indexes") || HasExtraKeys(normalized, "createIndexes", "indexes"))
+                    return false;
+                var indexEntry = normalized["indexes"][0].AsBsonDocument;
+                if (!indexEntry.Contains("key") || !indexEntry["key"].IsBsonDocument
+                    || HasExtraKeys(indexEntry, "key", "name", "unique", "sparse", "expireAfterSeconds"))
+                    return false;
+                break;
+
+            case "dropIndexes":
+                if (!normalized.TryGetValue("index", out var idxVal) || !idxVal.IsString || HasExtraKeys(normalized, "dropIndexes", "index"))
+                    return false;
+                break;
+
+            case "cloneCollectionAsCapped":
+                if (HasExtraKeys(normalized, "cloneCollectionAsCapped", "toCollection", "size"))
+                    return false;
+                if (!normalized.Contains("toCollection")) normalized["toCollection"] = "";
+                if (!normalized.Contains("size")) normalized["size"] = 0;
+                break;
+
+            case "compact":
+                if (HasExtraKeys(normalized, "compact", "force"))
+                    return false;
+                if (!normalized.Contains("force")) normalized["force"] = false;
+                break;
+
+            case "shardCollection":
+                if (!normalized.TryGetValue("key", out var shardKey) || !shardKey.IsBsonDocument
+                    || HasExtraKeys(normalized, "shardCollection", "key", "unique", "presplitHashedZones", "numInitialChunks"))
+                    return false;
+                if (!normalized.Contains("unique")) normalized["unique"] = false;
+                if (!normalized.Contains("presplitHashedZones")) normalized["presplitHashedZones"] = false;
+                if (!normalized.Contains("numInitialChunks")) normalized["numInitialChunks"] = 8182;
+                break;
+
+            case "unshardCollection":
+                if (HasExtraKeys(normalized, "unshardCollection", "toShard"))
+                    return false;
+                if (!normalized.Contains("toShard")) normalized["toShard"] = "";
+                break;
+
+            case "collStats":
+                if (HasExtraKeys(normalized, "collStats", "scale"))
+                    return false;
+                break;
+
+            default:
+                if (normalized.ElementCount > 1)
+                    return false;
+                break;
+        }
+
+        if (isNamespace)
+            normalized[commandName] = "[DATABASE].[COLLECTION]";
+        else if (descriptor.RequiresCollection)
+            normalized[commandName] = "[COLLECTION]";
+
+        initialCommandJson = normalized.ToJson(new() { Indent = true });
+        return true;
+    }
+
+    private static bool HasSingleDocumentArray(BsonDocument doc, string field) =>
+        doc.TryGetValue(field, out var val) && val.IsBsonArray && val.AsBsonArray.Count == 1 && val.AsBsonArray[0].IsBsonDocument;
+
+    private static bool HasExtraKeys(BsonDocument doc, params string[] allowedKeys)
+    {
+        foreach (var elem in doc.Elements)
+        {
+            if (!allowedKeys.Contains(elem.Name, StringComparer.Ordinal))
+                return true;
+        }
+        return false;
+    }
+
+    internal static bool IsCrudCommandName(string? commandName) =>
+        !string.IsNullOrWhiteSpace(commandName)
+        && (CrudCommands.Contains(commandName) || MongoDbCommandHelper.IsReadOnlyCommand(commandName));
+
+    internal static bool IsEmptyStageText(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return true;
+        return BsonDocument.TryParse(text, out var doc) && doc.ElementCount == 0;
+    }
 
     internal static string Link(string page, string database, string instance, string collection = "", string? command = null)
     {

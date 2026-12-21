@@ -67,8 +67,10 @@
         {
             if (field == value)
                 return;
+            var hadPrevious = !string.IsNullOrEmpty(field);
             field = value;
-            ParseJson("{}");
+            if (hadPrevious)
+                ParseJson("{}");
         }
     } = "";
 

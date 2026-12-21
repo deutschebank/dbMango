@@ -1,0 +1,299 @@
+@using Rms.Risk.Mango.Components.Commands
+@using Rms.Risk.Mango.Services
+
+@*
+ *                                dbMango
+ *
+ * Copyright 2025 Deutsche Bank AG
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *@
+
+<div class="patch-stage-editor mb-3">
+    <div class="patch-stage-selectors">
+        <div class="form-group patch-stage-command-select">
+            <div class="flex-stack-horizontal form-mw">
+                <label for="@_selectId" class="input-group-text w-100">Command</label>
+            </div>
+            <div class="input-group mr-sm-2">
+                <div class="input-group-prepend">
+                    <div class="input-group-text">
+                        <span class="ui-icon-font ui-icon-sm icon-terminal-sm"></span>
+                    </div>
+                </div>
+                <select @key="OnlyCrudCommands" id="@_selectId" class="form-control" @bind="SelectedCommand" disabled="@(!Enabled)">
+                    <option value="">-- Select a command --</option>
+                    @foreach (var (group, commands) in VisibleGroups)
+                    {
+                        <optgroup @key="group" label="@group">
+                            @foreach (var command in commands)
+                            {
+                                <option @key="command.Name" value="@command.Name">@FormatCommandOption(command)</option>
+                            }
+                        </optgroup>
+                    }
+                    <optgroup @key="CommandCatalog.RawJsonCommandKey" label="Custom">
+                        <option value="@CommandCatalog.RawJsonCommandKey">Raw JSON (enter manually)</option>
+                    </optgroup>
+                </select>
+            </div>
+        </div>
+
+        @if (SelectedDescriptor is { RequiresCollection: true })
+        {
+            <FormItemSelect Enabled="@Enabled"
+                            Name="Collection"
+                            @bind-Value="SelectedCollection"
+                            Values="@Collections"
+                            Editable="true"
+                            Icon="icon-folder-outline-sm" />
+        }
+    </div>
+
+    @if (SelectedCommand == CommandCatalog.RawJsonCommandKey)
+    {
+        <div class="js-field">
+            <FormCodeEditor @ref="_rawEditor" @bind-Text="Stage.Text" MediaType="application/x-json" Class="" />
+        </div>
+    }
+    else if (SelectedDescriptor is { } descriptor && _commandParams != null)
+    {
+        <div class="patch-stage-body">
+            @if (!string.IsNullOrWhiteSpace(descriptor.Guided?.Description))
+            {
+                <p class="text-muted mb-2">@descriptor.Guided.Description</p>
+            }
+            <fieldset class="patch-stage-command-ui" disabled="@(!Enabled)">
+                <DynamicComponent @key="_componentKey" @ref="_dynamicComponent" Type="@descriptor.ControlType" Parameters="@_componentParameters" />
+            </fieldset>
+            <div class="patch-stage-result mt-2">
+                <div class="patch-stage-result-header">
+                    <span>Resulting command</span>
+                    @if (!string.IsNullOrWhiteSpace(descriptor.MongoCommandName))
+                    {
+                        <code>@descriptor.MongoCommandName</code>
+                    }
+                </div>
+                @if (!string.IsNullOrWhiteSpace(Stage.Text))
+                {
+                    <FormJson Value="@Stage.Text" />
+                }
+                else
+                {
+                    <p class="text-muted mb-0">Fill in the required fields above to generate the command JSON.</p>
+                }
+            </div>
+        </div>
+    }
+    else
+    {
+        <p class="text-muted patch-stage-placeholder mb-0">
+            Select a command from the list above to configure it using its UI, or choose <strong>Raw JSON</strong> as a last resort.
+        </p>
+    }
+</div>
+
+@code {
+    private static readonly IReadOnlyList<(string Group, IReadOnlyList<CommandDescriptor> Commands)> AllGroups =
+        CommandCatalog.GetAvailableCommands(includeDocuments: true);
+
+    private static readonly IReadOnlyList<CommandDescriptor> AllCommands =
+        AllGroups
+            .SelectMany(x => x.Commands)
+            .ToList();
+
+    private static readonly IReadOnlyDictionary<string, CommandDescriptor> AllCommandsByName =
+        AllCommands.ToDictionary(x => x.Name, StringComparer.Ordinal);
+
+    [Parameter, EditorRequired] public StageRec Stage { get; set; } = null!;
+    [Parameter] public IReadOnlyCollection<string> Collections { get; set; } = [];
+    [Parameter] public bool OnlyCrudCommands { get; set; }
+    [Parameter] public bool Enabled { get; set; } = true;
+    [Parameter] public EventCallback StageChanged { get; set; }
+
+    private readonly string _selectId = $"cmd{Random.Shared.Next():X8}";
+    private StageRec? _initializedStage;
+    private string _selectedCommand = "";
+    private string _selectedCollection = "";
+    private long _componentKey;
+    private CmdBase.CommandParams? _commandParams;
+    private Dictionary<string, object> _componentParameters = [];
+    private DynamicComponent? _dynamicComponent;
+    private FormCodeEditor? _rawEditor;
+
+    private CommandDescriptor? SelectedDescriptor =>
+        AllCommandsByName.GetValueOrDefault(_selectedCommand);
+
+    private IEnumerable<(string Group, IReadOnlyList<CommandDescriptor> Commands)> VisibleGroups
+    {
+        get
+        {
+            if (!OnlyCrudCommands)
+                return AllGroups;
+
+            return AllGroups
+                .Select(g => (
+                    g.Group,
+                    Commands: (IReadOnlyList<CommandDescriptor>)g.Commands
+                        .Where(c => CommandCatalog.IsCrudCommandName(c.MongoCommandName) || c.Name == _selectedCommand)
+                        .ToList()))
+                .Where(g => g.Commands.Count > 0);
+        }
+    }
+
+    private string SelectedCommand
+    {
+        get => _selectedCommand;
+        set
+        {
+            var next = value ?? "";
+            if (_selectedCommand == next)
+                return;
+
+            _selectedCommand = next;
+            ActivateSelectedCommand();
+        }
+    }
+
+    private string SelectedCollection
+    {
+        get => _selectedCollection;
+        set
+        {
+            var next = value ?? "";
+            if (_selectedCollection == next)
+                return;
+
+            _selectedCollection = next;
+            RebuildComponentParameters();
+        }
+    }
+
+    private bool _hydrating;
+
+    protected override void OnParametersSet()
+    {
+        if (!ReferenceEquals(_initializedStage, Stage))
+        {
+            _initializedStage = Stage;
+            _selectedCollection = Collections.FirstOrDefault() ?? "";
+            _commandParams = null;
+            _componentParameters = [];
+            _hydrating = false;
+
+            if (CommandCatalog.IsEmptyStageText(Stage.Text))
+            {
+                _selectedCommand = "";
+            }
+            else if (CommandCatalog.TryDetectCommand(Stage.Text, AllCommands) is { } detected)
+            {
+                _selectedCommand = detected.Descriptor.Name;
+                if (!string.IsNullOrWhiteSpace(detected.Collection))
+                    _selectedCollection = detected.Collection;
+                _hydrating = true;
+                _componentKey++;
+                _commandParams = CommandCatalog.CreateCommandParams(
+                    detected.Descriptor,
+                    OnCommandParamsChanged,
+                    detected.InitialCommandJson,
+                    detected.InitialValues);
+                RebuildComponentParameters();
+            }
+            else
+            {
+                _selectedCommand = CommandCatalog.RawJsonCommandKey;
+            }
+        }
+        else if (string.IsNullOrWhiteSpace(_selectedCollection) && Collections.Count > 0)
+        {
+            _selectedCollection = Collections.First();
+            if (_commandParams != null)
+                RebuildComponentParameters();
+        }
+    }
+
+    public async Task FlushAsync()
+    {
+        if (_dynamicComponent?.Instance is CmdGuided guided)
+        {
+            await guided.Flush();
+        }
+        else if (_selectedCommand == CommandCatalog.RawJsonCommandKey && _rawEditor != null)
+        {
+            Stage.Text = await _rawEditor.GetText();
+        }
+    }
+
+    private void ActivateSelectedCommand()
+    {
+        _hydrating = false;
+        if (SelectedDescriptor is not { } descriptor)
+        {
+            _commandParams = null;
+            _componentParameters = [];
+            if (string.IsNullOrEmpty(_selectedCommand))
+                Stage.Text = "{\n}";
+            return;
+        }
+
+        if (descriptor.RequiresCollection && string.IsNullOrWhiteSpace(_selectedCollection))
+            _selectedCollection = Collections.FirstOrDefault() ?? "";
+
+        _componentKey++;
+        _commandParams = CommandCatalog.CreateCommandParams(descriptor, OnCommandParamsChanged);
+        RebuildComponentParameters();
+    }
+
+    private void RebuildComponentParameters()
+    {
+        if (_commandParams == null)
+        {
+            _componentParameters = [];
+            return;
+        }
+
+        _componentParameters = new Dictionary<string, object>
+        {
+            ["Collection"] = _selectedCollection,
+            ["Parameters"] = _commandParams,
+            ["HideInlinePreview"] = true
+        };
+    }
+
+    private void OnCommandParamsChanged(CmdBase.CommandParams parameters)
+    {
+        if (!ReferenceEquals(parameters, _commandParams))
+            return;
+
+        if (_hydrating && !parameters.CanExecute)
+            return;
+
+        _hydrating = false;
+        Stage.Text = parameters.CanExecute && !string.IsNullOrWhiteSpace(parameters.CommandJson)
+            ? parameters.CommandJson
+            : "";
+
+        _ = InvokeAsync(async () =>
+        {
+            if (StageChanged.HasDelegate)
+                await StageChanged.InvokeAsync();
+            StateHasChanged();
+        });
+    }
+
+    private static string FormatCommandOption(CommandDescriptor command) =>
+        string.IsNullOrWhiteSpace(command.MongoCommandName)
+            ? command.Name
+            : $"{command.Name} ({command.MongoCommandName})";
+}

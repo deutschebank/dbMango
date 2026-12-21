@@ -76,8 +76,37 @@
 
     }
 
+    private CommandParams? _hydratedParams;
+    private string? _hydratedCollection;
+
+    protected override void OnParametersSet()
+    {
+        base.OnParametersSet();
+        if (Parameters != null && !ReferenceEquals(_hydratedParams, Parameters))
+        {
+            _hydratedParams = Parameters;
+            _hydratedCollection = Collection;
+            if (!string.IsNullOrWhiteSpace(Parameters.InitialCommandJson)
+                && BsonDocument.TryParse(Parameters.InitialCommandJson, out var doc)
+                && doc.TryGetValue("indexes", out var indexesVal)
+                && indexesVal.IsBsonArray
+                && indexesVal.AsBsonArray.Count == 1
+                && indexesVal.AsBsonArray[0].IsBsonDocument)
+            {
+                IndexJson = indexesVal.AsBsonArray[0].AsBsonDocument.ToJson(new() { Indent = true });
+                IsValid = true;
+            }
+        }
+    }
+
     protected override Task OnCollectionChanged()
     {
+        if (_hydratedParams != null && _hydratedCollection == Collection)
+        {
+            UpdateCommand();
+            return Task.CompletedTask;
+        }
+        _hydratedCollection = Collection;
         IndexJson = "{}";
         UpdateCommand();
         return Task.CompletedTask;

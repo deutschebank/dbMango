@@ -27,7 +27,7 @@
     <div class="@Class">
         <div class="flex-stack-horizontal">
             <div class="form-row mr-3">
-                <JFormCommand CommandTemplate="@CommandTemplate" Template="@_template" CommandChanged="@OnCommandChanged"/>
+                <JFormCommand CommandTemplate="@EffectiveCommandTemplate" Template="@_template" CommandChanged="@OnCommandChanged"/>
             </div>
             <div class="form-row">
                 <IndexEditComponent @bind-Json="IndexJson" @bind-IsValid="@IsValid" Collection="@Collection" HideIndexParams="true"/>
@@ -78,6 +78,25 @@
                 return;
             field = value;
             Validate();
+        }
+    }
+
+    private CommandParams? _hydratedParams;
+
+    protected override void OnParametersSet()
+    {
+        base.OnParametersSet();
+        if (Parameters != null && !ReferenceEquals(_hydratedParams, Parameters))
+        {
+            _hydratedParams = Parameters;
+            if (!string.IsNullOrWhiteSpace(Parameters.InitialCommandJson)
+                && BsonDocument.TryParse(Parameters.InitialCommandJson, out var doc)
+                && doc.TryGetValue("key", out var keyVal)
+                && keyVal.IsBsonDocument)
+            {
+                IndexJson = new BsonDocument("key", keyVal.AsBsonDocument).ToJson(new() { Indent = true });
+                IsValid = true;
+            }
         }
     }
 

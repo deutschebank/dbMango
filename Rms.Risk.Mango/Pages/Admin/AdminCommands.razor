@@ -3,6 +3,7 @@
 @page "/admin/commands/{DatabaseStr}/{DatabaseInstanceStr}/{CollectionStr}"
 @attribute [Authorize]
 @implements IDisposable
+@implements IAsyncDisposable
 
 @using System.Reflection
 @using Rms.Risk.Mango.Components.Commands
@@ -38,7 +39,7 @@
  *@
 
 <AuthorizedOnly Policy="ReadAccess" Resource="@UserSession.Database">
-    <div class="command-workspace">
+    <div class="command-workspace" @ref="_workspace">
         <h3 class="mt-3">Commands</h3>
         <div class="command-context mb-3">
             <span class="text-muted">@Database / @DatabaseInstance</span>
@@ -168,6 +169,9 @@
     private readonly HashSet<string> _visited = ["Statistics"];
     private readonly Dictionary<string, DynamicComponent> _components = new(StringComparer.Ordinal);
     private readonly CancellationTokenSource _lifetime = new();
+    private ElementReference _workspace;
+    private IJSObjectReference? _viewportModule, _viewport;
+    private bool _viewportPending;
     private string? _loadedContext;
     private string ContextIdentity => Database + "\0" + DatabaseInstance;
     private static readonly (string Title, string Page)[] ExistingDestinations =
@@ -395,6 +399,7 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        await EnsureViewportFit();
         if (!firstRender)
             return;
 
@@ -557,6 +562,49 @@
         AuthProvider.AuthenticationStateChanged -= AuthenticationStateChanged;
         UserSession.DatabaseChanged -= SessionContextChanged;
         Interlocked.Increment(ref _authorizationVersion);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Dispose();
+
+        if (_viewport != null)
+        {
+            try { await _viewport.InvokeVoidAsync("dispose"); }
+            catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or ObjectDisposedException) { }
+            try { await _viewport.DisposeAsync(); }
+            catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or ObjectDisposedException) { }
+            _viewport = null;
+        }
+
+        if (_viewportModule != null)
+        {
+            try { await _viewportModule.DisposeAsync(); }
+            catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or ObjectDisposedException) { }
+            _viewportModule = null;
+        }
+    }
+
+    private async Task EnsureViewportFit()
+    {
+        if (_disposed || _viewport != null || _viewportPending || string.IsNullOrEmpty(_workspace.Id))
+            return;
+
+        _viewportPending = true;
+        try
+        {
+            _viewportModule = await JsRuntime.InvokeAsync<IJSObjectReference>("import", "./scripts/schemaStudio.js");
+            if (_disposed) return;
+            _viewport = await _viewportModule.InvokeAsync<IJSObjectReference>("fitViewport", _workspace);
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or ObjectDisposedException)
+        {
+            Logger.LogDebug(ex, "Unable to fit command workspace to the viewport");
+        }
+        finally
+        {
+            _viewportPending = false;
+        }
     }
 
     private async Task LoadCollections()
