@@ -254,6 +254,12 @@ public sealed class HealthSnapshot
     public BsonDocument? DatabaseStats { get; set; }
     /// <summary>Gets or sets the raw server status response.</summary>
     public BsonDocument? ServerStatus { get; set; }
+    /// <summary>Gets or sets the minimum observed server uptime in seconds across probed nodes.</summary>
+    public long? MinUptimeSeconds { get; set; }
+    /// <summary>Gets or sets the maximum observed server uptime in seconds across probed nodes.</summary>
+    public long? MaxUptimeSeconds { get; set; }
+    /// <summary>Gets or sets the number of nodes that reported uptime.</summary>
+    public int UptimeNodeCount { get; set; }
     /// <summary>Gets or sets whether the topology endpoint responded successfully.</summary>
     public bool RouterResponding { get; set; }
     /// <summary>Gets whether at least one monitored endpoint responded.</summary>
@@ -299,6 +305,7 @@ public sealed class HealthProbe(IUserSession session, IAuthorizationService auth
         try
         {
             snapshot.ServerStatus = await ExecuteAsync(admin, new BsonDocument("serverStatus", 1), token);
+            await CheckServerUptimesAsync(session, snapshot, token);
         }
         catch (Exception e) when (IsProbeFailure(e, token))
         {
@@ -474,6 +481,94 @@ public sealed class HealthProbe(IUserSession session, IAuthorizationService auth
         var detail = primaryCount == 1 ? $"Primary available; {members.Count(x => x.State == HealthState.Healthy)} of {members.Count} members healthy."
             : "A healthy primary is not available.";
         return new HealthReplica(name, state, members, detail);
+    }
+
+    private static async Task CheckServerUptimesAsync(IUserSession session, HealthSnapshot snapshot, CancellationToken token)
+    {
+        var servers = GetConfiguredServers(session.DatabaseConfig?.MongoDbUrl);
+        if (servers.Count > 1)
+        {
+            var results = await Task.WhenAll(servers.Select(server => ProbeUptimeAsync(session, server.Host, server.Port, token)));
+            var uptimes = results.Where(x => x.HasValue).Select(x => x!.Value).ToList();
+            if (uptimes.Count > 0)
+            {
+                snapshot.MinUptimeSeconds = uptimes.Min();
+                snapshot.MaxUptimeSeconds = uptimes.Max();
+                snapshot.UptimeNodeCount = uptimes.Count;
+                return;
+            }
+        }
+
+        if (snapshot.ServerStatus is not null && TryGetUptimeSeconds(snapshot.ServerStatus, out var uptime))
+        {
+            snapshot.MinUptimeSeconds = uptime;
+            snapshot.MaxUptimeSeconds = uptime;
+            snapshot.UptimeNodeCount = 1;
+        }
+    }
+
+    private static async Task<long?> ProbeUptimeAsync(IUserSession session, string host, int port, CancellationToken token)
+    {
+        try
+        {
+            var connection = session.GetShardConnection(host, port, "admin");
+            var status = await ExecuteAsync(connection, new BsonDocument("serverStatus", 1), token);
+            return TryGetUptimeSeconds(status, out var uptime) ? uptime : null;
+        }
+        catch (Exception e) when (IsProbeFailure(e, token))
+        {
+            return null;
+        }
+    }
+
+    private static IReadOnlyList<(string Host, int Port)> GetConfiguredServers(string? mongoDbUrl)
+    {
+        if (string.IsNullOrWhiteSpace(mongoDbUrl) || mongoDbUrl.StartsWith("<<", StringComparison.Ordinal))
+            return [];
+
+        try
+        {
+            var url = new MongoUrl(mongoDbUrl);
+            var servers = url.Scheme == MongoDB.Driver.Core.Configuration.ConnectionStringScheme.MongoDBPlusSrv
+                ? MongoClientSettings.FromUrl(url).Servers
+                : url.Servers;
+
+            var unique = new HashSet<(string Host, int Port)>(ServerAddressComparer.Instance);
+            var result = new List<(string Host, int Port)>();
+            foreach (var server in servers)
+            {
+                var entry = (server.Host, server.Port);
+                if (unique.Add(entry))
+                    result.Add(entry);
+            }
+            return result;
+        }
+        catch (Exception)
+        {
+            return [];
+        }
+    }
+
+    private static bool TryGetUptimeSeconds(BsonDocument doc, out long uptimeSeconds)
+    {
+        if (doc.TryGetValue("uptime", out var value) &&
+            value.BsonType is BsonType.Int32 or BsonType.Int64 or BsonType.Double)
+        {
+            uptimeSeconds = value.ToInt64();
+            return true;
+        }
+
+        uptimeSeconds = 0;
+        return false;
+    }
+
+    private sealed class ServerAddressComparer : IEqualityComparer<(string Host, int Port)>
+    {
+        public static ServerAddressComparer Instance { get; } = new();
+        public bool Equals((string Host, int Port) x, (string Host, int Port) y) =>
+            x.Port == y.Port && string.Equals(x.Host, y.Host, StringComparison.OrdinalIgnoreCase);
+        public int GetHashCode((string Host, int Port) obj) =>
+            HashCode.Combine(StringComparer.OrdinalIgnoreCase.GetHashCode(obj.Host), obj.Port);
     }
 
     private static async Task<BsonDocument> ExecuteAsync(IMongoDbDatabaseAdminService admin, BsonDocument command, CancellationToken token)

@@ -148,7 +148,18 @@
                         <div role="listitem"><span>Feature compatibility</span><strong>@(snapshot.FeatureCompatibilityVersion ?? "Unavailable")</strong></div>
                         @if (snapshot.InstanceMetrics is { } instance)
                         {
-                            <div role="listitem"><span>Uptime</span><strong>@TimeSpan.FromSeconds(instance.UptimeSeconds).ToString(@"d\:hh\:mm\:ss")</strong></div>
+                            <div role="listitem">
+                                <span>@(snapshot.UptimeNodeCount > 1 ? $"Uptime ({snapshot.UptimeNodeCount} nodes)" : "Uptime")</span>
+                                @if (snapshot.MinUptimeSeconds is { } minUptime && snapshot.MaxUptimeSeconds is { } maxUptime && snapshot.UptimeNodeCount > 1)
+                                {
+                                    <strong class="d-block">Min @FormatUptime(minUptime)</strong>
+                                    <strong class="d-block">Max @FormatUptime(maxUptime)</strong>
+                                }
+                                else
+                                {
+                                    <strong>@FormatUptime(instance.UptimeSeconds)</strong>
+                                }
+                            </div>
                             <div role="listitem"><span>Open connections</span><strong>@instance.Connections.ToString("N0")</strong></div>
                             <div role="listitem"><span>Available connections</span><strong>@instance.AvailableConnections.ToString("N0")</strong></div>
                             @if (instance.TotalConnections is { } totalConnections)
@@ -350,6 +361,9 @@
         : bytes < 1048576 ? $"{bytes / 1024:N1} KiB"
         : bytes < 1073741824 ? $"{bytes / 1048576:N1} MiB"
         : $"{bytes / 1073741824:N1} GiB";
+
+    private static string FormatUptime(long uptimeSeconds) =>
+        TimeSpan.FromSeconds(Math.Max(0, uptimeSeconds)).ToString(@"d\:hh\:mm\:ss");
 
     protected override void OnInitialized() => UserSession.DatabaseChanged += OnDatabaseChanged;
 
