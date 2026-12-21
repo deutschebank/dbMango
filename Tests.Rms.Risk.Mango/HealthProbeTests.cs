@@ -50,6 +50,43 @@ internal class HealthProbeTests
     }
 
     [Test]
+    public void WhenShardedStatsHavePerShardIndexesThenPerShardMinMaxAndTotalAreAvailable()
+    {
+        var stats = HealthDatabaseMetrics.FromBson(BsonDocument.Parse(
+            "{ collections: 121, indexes: 581, raw: { 'shard0/h1:27017': { collections: 41, indexes: 59 }, 'shard1/h2:27017': { collections: 40, indexes: 58 }, 'shard2/h3:27017': { collections: 40, indexes: 58 } } }"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(stats.Collections, Is.EqualTo(121));
+            Assert.That(stats.CollectionShardCount, Is.EqualTo(3));
+            Assert.That(stats.MinShardCollections, Is.EqualTo(40));
+            Assert.That(stats.MaxShardCollections, Is.EqualTo(41));
+            Assert.That(stats.Indexes, Is.EqualTo(581));
+            Assert.That(stats.IndexShardCount, Is.EqualTo(3));
+            Assert.That(stats.MinShardIndexes, Is.EqualTo(58));
+            Assert.That(stats.MaxShardIndexes, Is.EqualTo(59));
+        });
+    }
+
+    [Test]
+    public void WhenUnshardedStatsHaveIndexesThenPerShardRangeIsNotSet()
+    {
+        var stats = HealthDatabaseMetrics.FromBson(BsonDocument.Parse("{ collections: 40, indexes: 58 }"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(stats.Collections, Is.EqualTo(40));
+            Assert.That(stats.CollectionShardCount, Is.EqualTo(0));
+            Assert.That(stats.MinShardCollections, Is.Null);
+            Assert.That(stats.MaxShardCollections, Is.Null);
+            Assert.That(stats.Indexes, Is.EqualTo(58));
+            Assert.That(stats.IndexShardCount, Is.EqualTo(0));
+            Assert.That(stats.MinShardIndexes, Is.Null);
+            Assert.That(stats.MaxShardIndexes, Is.Null);
+        });
+    }
+
+    [Test]
     public void WhenStorageFreeSpaceIsReportedThenItIsAvailable()
     {
         var stats = HealthDatabaseMetrics.FromBson(BsonDocument.Parse("{ freeStorageSize: 1024, storageSize: 4096 }"));

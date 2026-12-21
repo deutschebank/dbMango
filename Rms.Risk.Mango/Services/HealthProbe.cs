@@ -102,6 +102,18 @@ public sealed record HealthDatabaseMetrics(long Collections, long Objects, long 
     public double? FileSystemTotalBytes { get; init; }
     /// <summary>Gets whether collection counts were aggregated from shard results.</summary>
     public bool CountsFromShards { get; init; }
+    /// <summary>Gets the number of shards that reported collection counts, when sharded.</summary>
+    public int CollectionShardCount { get; init; }
+    /// <summary>Gets the minimum per-shard (single-replica) collection count across shards, if available.</summary>
+    public long? MinShardCollections { get; init; }
+    /// <summary>Gets the maximum per-shard (single-replica) collection count across shards, if available.</summary>
+    public long? MaxShardCollections { get; init; }
+    /// <summary>Gets the number of shards that reported index counts, when sharded.</summary>
+    public int IndexShardCount { get; init; }
+    /// <summary>Gets the minimum per-shard (single-replica) index count across shards, if available.</summary>
+    public long? MinShardIndexes { get; init; }
+    /// <summary>Gets the maximum per-shard (single-replica) index count across shards, if available.</summary>
+    public long? MaxShardIndexes { get; init; }
 
     /// <summary>Extracts database metrics from a MongoDB database statistics response.</summary>
     public static HealthDatabaseMetrics FromBson(BsonDocument result)
@@ -111,6 +123,10 @@ public sealed record HealthDatabaseMetrics(long Collections, long Objects, long 
             : [];
 
         double Total(string key) => Number(result, key) ?? shards.Sum(x => Number(x, key) ?? 0);
+        List<long> ShardValues(string key) => shards.Select(x => Number(x, key)).Where(x => x.HasValue).Select(x => (long)x!.Value).ToList();
+
+        var shardCollections = ShardValues("collections");
+        var shardIndexes = ShardValues("indexes");
 
         var objects = (long)Total("objects");
         var dataBytes = Total("dataSize");
@@ -128,7 +144,13 @@ public sealed record HealthDatabaseMetrics(long Collections, long Objects, long 
             FileBytes = Number(result, "fileSize"),
             FileSystemUsedBytes = Number(result, "fsUsedSize"),
             FileSystemTotalBytes = Number(result, "fsTotalSize"),
-            CountsFromShards = shards.Count > 0 && Number(result, "collections") is null
+            CountsFromShards = shards.Count > 0 && Number(result, "collections") is null,
+            CollectionShardCount = shardCollections.Count,
+            MinShardCollections = shardCollections.Count > 1 ? shardCollections.Min() : null,
+            MaxShardCollections = shardCollections.Count > 1 ? shardCollections.Max() : null,
+            IndexShardCount = shardIndexes.Count,
+            MinShardIndexes = shardIndexes.Count > 1 ? shardIndexes.Min() : null,
+            MaxShardIndexes = shardIndexes.Count > 1 ? shardIndexes.Max() : null
         };
     }
 
