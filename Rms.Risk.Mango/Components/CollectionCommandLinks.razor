@@ -16,12 +16,15 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  *@
-<details class="collection-command-links">
-    <summary>Collection actions</summary>
+<details class="collection-command-links mr-1">
+    <summary class="btn btn-secondary dropdown-toggle">
+        <span class="ui-icon-font icon-cog-outline-sm" />
+        <span class="p-1">Collection actions</span>
+    </summary>
     <div class="collection-command-menu">
         @foreach (var (title, command) in Actions)
         {
-            <a href="@CommandCatalog.Link("admin/commands", UserSession.Database, UserSession.DatabaseInstance, Collection, command)">@title</a>
+            <a href="@CommandCatalog.Link("admin/commands", UserSession.Database, UserSession.DatabaseInstance, Collection, command)" target="_blank" rel="noopener noreferrer">@title</a>
         }
     </div>
 </details>

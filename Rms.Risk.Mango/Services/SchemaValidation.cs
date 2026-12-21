@@ -29,7 +29,7 @@ public static class SchemaValidation
     {
         var errors = SchemaKeywords.CheckNative(schema);
         if (errors.Count != 0) throw new FormatException(string.Join(Environment.NewLine, errors));
-        var pipeline = MongoDB.Bson.Serialization.BsonSerializer.Deserialize<BsonArray>(SchemaDiscovery.Pipeline(scope, sampleSize));
+        var pipeline = BsonJsonHelper.ParseDocumentArray(SchemaDiscovery.Pipeline(scope, sampleSize));
         pipeline.Add(new BsonDocument("$facet", new BsonDocument
         {
             ["tested"] = new BsonArray { new BsonDocument("$count", "count") },

@@ -4,10 +4,8 @@
 @using Rms.Risk.Mango.Pivot.Core.MongoDb
 @using Rms.Risk.Mango.Services.Context
 @attribute [Authorize]
+@inherits MangoPageBase
 
-@inject NavigationManager      NavigationManager
-@inject IUserSession            UserSession
-@inject IJSRuntime             JsRuntime
 @inject IMongoDbServiceFactory MongoDbServiceFactory;
 
 @*
@@ -111,35 +109,7 @@
 </AuthorizedOnly>
 
 @code {
-    [CascadingParameter] public IModalService Modal { get; set; } = null!;
-
-    [Parameter] public string? DatabaseStr         { get; set; }
-    [Parameter] public string? DatabaseInstanceStr { get; set; }
-
-    private string Database
-    {
-        get => UserSession.Database;
-        set
-        {
-            if (UserSession.Database == value)
-                return;
-            UserSession.Database = value;
-            SyncUrl();
-        }
-    }
-
-    private string DatabaseInstance
-    {
-        get => UserSession.DatabaseInstance;
-        set
-        {
-            if (UserSession.DatabaseInstance == value)
-                return;
-            UserSession.DatabaseInstance = value;
-            SyncUrl();
-        }
-    }
-
+    protected override string PageRoutePrefix => "admin/users";
 
     private Exception?     Error   { get; set; }
     private bool           IsReady { get; set; }
@@ -196,23 +166,14 @@
         if (!firstRender)
             return;
 
-        if (string.IsNullOrWhiteSpace(DatabaseStr))
-            DatabaseStr = Database;
-        else
-            Database = DatabaseStr;
-
-        if (string.IsNullOrWhiteSpace(DatabaseInstanceStr))
-            DatabaseInstanceStr = DatabaseInstance;
-        else
-            DatabaseInstance = DatabaseInstanceStr;
-
+        ApplyRouteParametersToSession();
         SyncUrl();
         StateHasChanged();
         Task.Run(LoadUsers);
     }
 
     private Task<string?> CanExecuteCommand()
-        => Shell.CanExecuteCommand(UserSession, InvokeAsync, Modal);
+        => RequestElevatedTicketAsync();
 
     private async Task Run(Func<string, CancellationToken,Task> body)
     {
@@ -342,26 +303,6 @@
         AddUser();
 
         return InvokeAsync(StateHasChanged);
-    }
-
-    private void SyncUrl()
-    {
-        var url = NavigationManager.BaseUri + $"admin/users/{Database}"; 
-        if (!string.IsNullOrWhiteSpace(DatabaseInstance))
-            url += $"/{DatabaseInstance}";
-        _ = ChangeUrlAsync();
-
-        async Task ChangeUrlAsync()
-        {
-            try
-            {
-                await JsRuntime.InvokeVoidAsync("DashboardUtils.ChangeUrl", url);
-            }
-            catch (Exception)
-            {
-                // URL synchronization is best effort.
-            }
-        }
     }
 
     private static string GetUserClass(UserInfoModel r) => r.IsBuiltin ? "builtin" : "";

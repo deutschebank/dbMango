@@ -8,8 +8,8 @@
 @inject NavigationManager NavigationManager
 @inject IUserSession       UserSession
 @inject IJSRuntime        JsRuntime
-@inject IMigrationEngine  MigrationEngine
-@inject ITempFileStorage  Storage
+@inject IMigrationEngine      MigrationEngine
+@inject IUploadArchiveService UploadArchiveService
 
 @*
  *                                dbMango
@@ -46,8 +46,7 @@
                 <div class="ml-1 mr-1">
                     <div class="form-row">
                         <FormFileUploadButton Name="Select..." OnFileUploaded="@OnFileUploaded" Icon="icon-upload-sm" Class="mr-2"/>
-                        <FormButton Name="Select all"  OnClick="OnSelectAll"  Icon="icon-view-sm"     Class=""/>
-                        <FormButton Name="Select none" OnClick="OnSelectNone" Icon="icon-hide-sm"     Class=""/>
+                        <SelectionToolbar ButtonClass="" OnSelectAll="OnSelectAll" OnSelectNone="OnSelectNone" />
                     </div>
                     <div class="mt-3">
                         <TreeComponent TItem="IndexTreeItem" RootNodes="@_currentNodes" ReadOnly="true">
@@ -316,33 +315,28 @@
         return InvokeAsync(StateHasChanged);
     }
 
-    private async Task OnFileUploaded(InputFileChangeEventArgs args)  
-    {  
-        var fileName = Storage.GetTempFileName("Uploaded");
+    private async Task OnFileUploaded(InputFileChangeEventArgs args)
+    {
+        if (args.FileCount == 0)
+            return;
 
-        // Save the uploaded file to the temporary storage  
-        {
-            // brackets to close the file
-            await using var fileStream = File.OpenWrite(fileName);
-            await args.File.OpenReadStream(1 * 1024 * 1024 * 1024L).CopyToAsync(fileStream);
-        }
+        await using var stream = args.File.OpenReadStream(1 * 1024 * 1024 * 1024L);
+        var fileName = await UploadArchiveService.SaveUploadedStreamAsync(stream, "Uploaded");
 
         await PrepareCollectionNames(fileName);
     }
 
     private async Task PrepareCollectionNames(string fileName)
     {
-        // Treat the file as a zip archive and read its contents  
-        var dir = GetZipDirectory(fileName);
+        var dir = UploadArchiveService.GetZipCollectionDirectories(fileName);
 
-        // Add collections to the root node
         var collectionNodes = dir
-           .OrderBy(x => x)
-           .Select(coll => new TreeNode<IndexTreeItem>
+            .Select(coll => new TreeNode<IndexTreeItem>
             {
                 Label = coll,
-                Data = new () { IsSelected = true },
-            }).ToList();
+                Data  = new() { IsSelected = true },
+            })
+            .ToList();
 
         var root = new TreeNode<IndexTreeItem>
         {
@@ -356,21 +350,6 @@
         _uploadedFileName = fileName;
 
         await InvokeAsync(StateHasChanged);
-    }
-
-    private static HashSet<string> GetZipDirectory(string fileName)
-    {
-        using var zipArchive = new System.IO.Compression.ZipArchive(File.OpenRead(fileName), System.IO.Compression.ZipArchiveMode.Read);
-
-        var dir = new HashSet<string>();
-
-        foreach (var entry in zipArchive.Entries)
-        {
-            var folder        = Path.GetDirectoryName(entry.FullName) ?? string.Empty;
-            dir.Add(folder);
-        }
-
-        return dir;
     }
 
     private async Task OnDoUpload()

@@ -127,10 +127,11 @@
                 InvokeAsync(OnParametersSetInternal);
         }
     } = null!;
-    [Parameter] public string Class             { get; set; } = "";
-    [Parameter] public bool   HideInlinePreview { get; set; }
+    [Parameter] public string Class                 { get; set; } = "";
+    [Parameter] public bool   HideInlinePreview     { get; set; }
+    [Parameter] public bool   HideDocumentationLink { get; set; }
 
-    protected string Result => Parameters?.Result.FirstOrDefault()?.ToJson(new() { Indent = true }) ?? "";
+    protected string Result => BsonJsonHelper.ToIndentedJson(Parameters?.Result.FirstOrDefault());
 
     protected virtual string CommandTemplate { get; }      = "{}";
     protected string EffectiveCommandTemplate => !string.IsNullOrWhiteSpace(Parameters?.InitialCommandJson)
@@ -183,9 +184,9 @@
 
     protected virtual void Validate()
     {
-        if (Parameters != null )
+        if (Parameters != null)
             Parameters.CanExecute = (!Parameters.RequiresCollection || !string.IsNullOrWhiteSpace(Collection))
-                && BsonDocument.TryParse(Parameters.CommandJson, out _);
+                && BsonJsonHelper.TryParseDocument(Parameters.CommandJson, out _);
     }
 
     protected virtual async Task OnCollectionChanged()

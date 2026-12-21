@@ -182,7 +182,8 @@ internal class DocumentationBookTests
             Directory.SetCurrentDirectory(Path.GetFullPath(Path.Combine(Docs, "..", "..")));
             var services = new ServiceCollection()
                 .AddLogging()
-                .AddSingleton(Mock.Of<IJSRuntime>());
+                .AddSingleton(Mock.Of<IJSRuntime>())
+                .AddSingleton<IMarkdownRenderer, MarkdownRenderer>();
             await using var provider = services.BuildServiceProvider();
             await using var renderer = new HtmlRenderer(provider,
                 provider.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>());

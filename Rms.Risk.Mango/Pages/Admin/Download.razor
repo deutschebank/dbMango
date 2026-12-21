@@ -41,17 +41,64 @@
         margin-top: 5px;
     }
 
-    .panel{
+    .panel {
         height: calc(100vh - 100px);
     }
 
-    .panel .form-control {
-        height: 100%;
+    .download-left-panel {
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
     }
 
-    .panel .list-body {
-        height: calc(100vh - 135px - 34px);
-        max-height: calc(100vh - 135px - 34px);
+    .download-left-toolbar {
+        flex: 0 0 auto;
+    }
+
+    .download-collections-container {
+        flex: 1 1 auto;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .download-collections-container > div {
+        flex: 1 1 auto;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .download-collections-container > div > div:first-of-type {
+        flex: 0 0 auto;
+    }
+
+    .download-collections-container > div > div:last-of-type {
+        flex: 1 1 auto;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .download-collections-container .input-group {
+        flex: 1 1 auto;
+        min-height: 0;
+        flex-wrap: nowrap;
+        width: auto;
+        margin-right: 0 !important;
+    }
+
+    .download-collections-container .input-group > .form-control {
+        height: 100%;
+        min-height: 0;
+        overflow: hidden;
+    }
+
+    .download-collections-container .list-body {
+        flex: 1 1 auto;
+        min-height: 0;
+        height: auto;
+        max-height: none;
         overflow-y: auto;
     }
 
@@ -61,18 +108,17 @@
     <div class="row mt-3">
         <SplitPanel Orientation="horizontal" InitialSplit="0.2">
             <First>
-                <div class="panel ml-1 mr-1">
-                    <div class="form-row">
-                        <FormButton Name="" Hint="Select meta" OnClick="OnSelectAllMeta"     Icon="icon-context-info-outline-sm" Class="mr-1"/>
-                        <FormButton Name="" Hint="Select all"  OnClick="OnSelectAllCurrent"  Icon="icon-view-sm"                 Class="mr-1" />
-                        <FormButton Name="" Hint="Select none" OnClick="OnSelectNoneCurrent" Icon="icon-hide-sm"                 Class="mr-1" />
+                <div class="panel download-left-panel ml-1 mr-1">
+                    <div class="form-row mx-0 download-left-toolbar">
+                        <FormButton Name="" Hint="Select meta" OnClick="OnSelectAllMeta" Icon="icon-context-info-outline-sm" Class="mr-1"/>
+                        <SelectionToolbar IconOnly="true" OnSelectAll="OnSelectAllCurrent" OnSelectNone="OnSelectNoneCurrent" />
                         <FormToggleButton Class="mr-1"
                                           Arg="@_prettyPrint"
                                           GetIcon="@((_) => _prettyPrint ? "icon-document-code" : "icon-document-sm")"
                                           GetHint="@((_) => _prettyPrint ? "Formated Json" : "Condensed Json")"
                                           OnClick="@OnPrettyPrintClicked" />
                     </div>
-                    <div class="mt-3">
+                    <div class="download-collections-container mt-3">
                         <CollectionsList @ref="_collectionsListRef" @bind-Selection="SelectedCollections" Class="mr-2" Multiselect="true"/>
                     </div>
                 </div>

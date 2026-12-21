@@ -65,4 +65,23 @@ internal class FileUtilsTests
 
         Assert.That(value, Does.Not.Contain('/'));
     }
+
+    [Test]
+    public void CombineSafePath_ResolvesInsideBaseDirectoryAndSanitizesTraversal()
+    {
+        Directory.CreateDirectory(_root);
+        var fullRoot = Path.GetFullPath(_root) + Path.DirectorySeparatorChar;
+
+        var valid = FileUtils.CombineSafePath(_root, "abc-123", ".json");
+        Assert.IsTrue(valid.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase));
+        Assert.IsTrue(valid.EndsWith("abc-123.json", StringComparison.OrdinalIgnoreCase));
+
+        var sanitized = FileUtils.CombineSafePath(_root, @"..\..\etc\passwd", ".json");
+        Assert.IsTrue(sanitized.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase));
+        Assert.IsFalse(sanitized.Contains(".."));
+
+        Assert.Throws<ArgumentException>(() => FileUtils.CombineSafePath("", "abc"));
+        Assert.Throws<ArgumentException>(() => FileUtils.CombineSafePath(_root, "   "));
+        Assert.Throws<ArgumentException>(() => FileUtils.CombineSafePath(_root, ".."));
+    }
 }

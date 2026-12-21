@@ -24,7 +24,10 @@
     {
         <p class="text-warning" role="alert">@_validationError</p>
     }
-    <div class="mb-2">Documentation: <a href="@DocUri" target="_blank">@DocUri</a></div>
+    @if (!HideDocumentationLink)
+    {
+        <div class="mb-2">Documentation: <a href="@DocUri" target="_blank">@DocUri</a></div>
+    }
     <div class="flex-stack-horizontal">
         <div class="flex-stack-horizontal">
             @InnerContents
@@ -39,8 +42,9 @@
     [Parameter] public string                             CommandTemplate { get; set; } = @"{}";
     [Parameter] public EventCallback<string>              CommandChanged  { get; set; }
     [Parameter] public EventCallback<string>              ValueChanged    { get; set; }
-    [Parameter] public string                             Class           { get; set; } = "";
-    [Parameter] public Func<TemplateRec.ParamRec,object?> GetArguments    { get; set; } = _ => null;
+    [Parameter] public string                             Class                 { get; set; } = "";
+    [Parameter] public bool                               HideDocumentationLink { get; set; }
+    [Parameter] public Func<TemplateRec.ParamRec,object?> GetArguments          { get; set; } = _ => null;
 
     protected override void OnAfterRender(bool firstRender)
     {
