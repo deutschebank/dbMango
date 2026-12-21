@@ -20,7 +20,14 @@
  *@
 
 <div class="@Class">
-    <div class="mb-2">Documentation: <a href="@DocUri" target="_blank">@DocUri</a></div>
+    @if (_validationError != null)
+    {
+        <p class="text-warning" role="alert">@_validationError</p>
+    }
+    @if (!HideDocumentationLink)
+    {
+        <div class="mb-2">Documentation: <a href="@DocUri" target="_blank">@DocUri</a></div>
+    }
     <div class="flex-stack-horizontal">
         <div class="flex-stack-horizontal">
             @InnerContents
@@ -29,13 +36,15 @@
 </div>
 
 @code {
+    private string? _validationError;
 
     [Parameter] public TemplateRec                        Template        { get; set; } = new();
     [Parameter] public string                             CommandTemplate { get; set; } = @"{}";
     [Parameter] public EventCallback<string>              CommandChanged  { get; set; }
     [Parameter] public EventCallback<string>              ValueChanged    { get; set; }
-    [Parameter] public string                             Class           { get; set; } = "";
-    [Parameter] public Func<TemplateRec.ParamRec,object?> GetArguments    { get; set; } = _ => null;
+    [Parameter] public string                             Class                 { get; set; } = "";
+    [Parameter] public bool                               HideDocumentationLink { get; set; }
+    [Parameter] public Func<TemplateRec.ParamRec,object?> GetArguments          { get; set; } = _ => null;
 
     protected override void OnAfterRender(bool firstRender)
     {
@@ -172,10 +181,20 @@
     {
         builder.AddAttribute(0, "Text", p.Text);
         builder.AddAttribute(1, "TextChanged", 
-            EventCallback.Factory.Create<string>(this, value => 
+            EventCallback.Factory.Create<string>(this, async value =>
             {
                 p.Text = value;
-                CommandChanged.InvokeAsync(Template.UpdateCommand(CommandTemplate));
+                try
+                {
+                    var command = Template.UpdateCommand(CommandTemplate);
+                    _validationError = null;
+                    await CommandChanged.InvokeAsync(command);
+                }
+                catch (Exception ex) when (ex is FormatException or InvalidOperationException)
+                {
+                    _validationError = $"{p.Name}: {ex.Message}";
+                    await CommandChanged.InvokeAsync("");
+                }
             }));
         builder.AddAttribute(2, "Name",         p.Name);
         builder.AddAttribute(3, "Icon",         p.Icon);

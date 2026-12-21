@@ -50,6 +50,43 @@ internal class HealthProbeTests
     }
 
     [Test]
+    public void WhenShardedStatsHavePerShardIndexesThenPerShardMinMaxAndTotalAreAvailable()
+    {
+        var stats = HealthDatabaseMetrics.FromBson(BsonDocument.Parse(
+            "{ collections: 121, indexes: 581, raw: { 'shard0/h1:27017': { collections: 41, indexes: 59 }, 'shard1/h2:27017': { collections: 40, indexes: 58 }, 'shard2/h3:27017': { collections: 40, indexes: 58 } } }"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(stats.Collections, Is.EqualTo(121));
+            Assert.That(stats.CollectionShardCount, Is.EqualTo(3));
+            Assert.That(stats.MinShardCollections, Is.EqualTo(40));
+            Assert.That(stats.MaxShardCollections, Is.EqualTo(41));
+            Assert.That(stats.Indexes, Is.EqualTo(581));
+            Assert.That(stats.IndexShardCount, Is.EqualTo(3));
+            Assert.That(stats.MinShardIndexes, Is.EqualTo(58));
+            Assert.That(stats.MaxShardIndexes, Is.EqualTo(59));
+        });
+    }
+
+    [Test]
+    public void WhenUnshardedStatsHaveIndexesThenPerShardRangeIsNotSet()
+    {
+        var stats = HealthDatabaseMetrics.FromBson(BsonDocument.Parse("{ collections: 40, indexes: 58 }"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(stats.Collections, Is.EqualTo(40));
+            Assert.That(stats.CollectionShardCount, Is.EqualTo(0));
+            Assert.That(stats.MinShardCollections, Is.Null);
+            Assert.That(stats.MaxShardCollections, Is.Null);
+            Assert.That(stats.Indexes, Is.EqualTo(58));
+            Assert.That(stats.IndexShardCount, Is.EqualTo(0));
+            Assert.That(stats.MinShardIndexes, Is.Null);
+            Assert.That(stats.MaxShardIndexes, Is.Null);
+        });
+    }
+
+    [Test]
     public void WhenStorageFreeSpaceIsReportedThenItIsAvailable()
     {
         var stats = HealthDatabaseMetrics.FromBson(BsonDocument.Parse("{ freeStorageSize: 1024, storageSize: 4096 }"));
@@ -299,6 +336,87 @@ internal class HealthProbeTests
         Assert.That(result.TopologyState, Is.EqualTo(HealthState.Critical));
     }
 
+    [Test]
+    public async Task WhenMultipleRoutersAreConfiguredThenMinAndMaxUptimesAreCollected()
+    {
+        var (probe, _, session) = CreateProbe(false, false, "mongodb://router1:27017,router2:27018/app");
+        var router1 = new Mock<IMongoDbDatabaseAdminService>();
+        router1.Setup(x => x.RunCommand(It.Is<BsonDocument>(d => d.Contains("serverStatus")), null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BsonDocument.Parse("{ uptime: 24920 }"));
+        var router2 = new Mock<IMongoDbDatabaseAdminService>();
+        router2.Setup(x => x.RunCommand(It.Is<BsonDocument>(d => d.Contains("serverStatus")), null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BsonDocument.Parse("{ uptime: 1170179 }"));
+        session.Setup(x => x.GetShardConnection("router1", 27017, "admin")).Returns(router1.Object);
+        session.Setup(x => x.GetShardConnection("router2", 27018, "admin")).Returns(router2.Object);
+
+        var result = await probe.CheckAsync("app", "app", CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.UptimeNodeCount, Is.EqualTo(2));
+            Assert.That(result.MinUptimeSeconds, Is.EqualTo(24920));
+            Assert.That(result.MaxUptimeSeconds, Is.EqualTo(1170179));
+        });
+    }
+
+    [Test]
+    public async Task WhenOneConfiguredRouterFailsUptimeProbeThenRemainingRoutersAreReported()
+    {
+        var (probe, _, session) = CreateProbe(false, false, "mongodb://router1:27017,router2:27017,router3:27017/app");
+        var router1 = new Mock<IMongoDbDatabaseAdminService>();
+        router1.Setup(x => x.RunCommand(It.Is<BsonDocument>(d => d.Contains("serverStatus")), null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BsonDocument.Parse("{ uptime: 300 }"));
+        var router3 = new Mock<IMongoDbDatabaseAdminService>();
+        router3.Setup(x => x.RunCommand(It.Is<BsonDocument>(d => d.Contains("serverStatus")), null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BsonDocument.Parse("{ uptime: 900 }"));
+        session.Setup(x => x.GetShardConnection("router1", 27017, "admin")).Returns(router1.Object);
+        session.Setup(x => x.GetShardConnection("router2", 27017, "admin")).Throws(new TimeoutException());
+        session.Setup(x => x.GetShardConnection("router3", 27017, "admin")).Returns(router3.Object);
+
+        var result = await probe.CheckAsync("app", "app", CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.InstanceError, Is.Null);
+            Assert.That(result.UptimeNodeCount, Is.EqualTo(2));
+            Assert.That(result.MinUptimeSeconds, Is.EqualTo(300));
+            Assert.That(result.MaxUptimeSeconds, Is.EqualTo(900));
+        });
+    }
+
+    [Test]
+    public async Task WhenAllDirectRouterUptimeProbesFailThenPrimaryServerStatusUptimeIsUsed()
+    {
+        var (probe, _, session) = CreateProbe(false, false, "mongodb://router1:27017,router2:27017/app");
+        session.Setup(x => x.GetShardConnection(It.IsAny<string>(), It.IsAny<int>(), "admin")).Throws(new TimeoutException());
+
+        var result = await probe.CheckAsync("app", "app", CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.InstanceError, Is.Null);
+            Assert.That(result.UptimeNodeCount, Is.EqualTo(1));
+            Assert.That(result.MinUptimeSeconds, Is.EqualTo(100));
+            Assert.That(result.MaxUptimeSeconds, Is.EqualTo(100));
+        });
+    }
+
+    [Test]
+    public async Task WhenSingleServerIsConfiguredThenDirectUptimeProbeIsNotUsed()
+    {
+        var (probe, _, session) = CreateProbe(false, false, "mongodb://router1:27017/app");
+
+        var result = await probe.CheckAsync("app", "app", CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.UptimeNodeCount, Is.EqualTo(1));
+            Assert.That(result.MinUptimeSeconds, Is.EqualTo(100));
+            Assert.That(result.MaxUptimeSeconds, Is.EqualTo(100));
+        });
+        session.Verify(x => x.GetShardConnection(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<string>()), Times.Never);
+    }
+
     private static void SetupShardedRouter(Mock<IMongoDbDatabaseAdminService> admin, int state)
     {
         admin.Setup(x => x.RunCommand(It.Is<BsonDocument>(d => d.Contains("hello")), null, It.IsAny<CancellationToken>()))
@@ -310,7 +428,8 @@ internal class HealthProbeTests
             }));
     }
 
-    private static (HealthProbe Probe, Mock<IMongoDbDatabaseAdminService> Admin, Mock<IUserSession> Session) CreateProbe(bool isAdmin, bool directConnection = true)
+    private static (HealthProbe Probe, Mock<IMongoDbDatabaseAdminService> Admin, Mock<IUserSession> Session) CreateProbe(
+        bool isAdmin, bool directConnection = true, string mongoDbUrl = "<<NOT SET>>")
     {
         var admin = new Mock<IMongoDbDatabaseAdminService>();
         admin.Setup(x => x.RunCommand(It.Is<BsonDocument>(d => d.Contains("dbStats")), null, It.IsAny<CancellationToken>()))
@@ -323,7 +442,7 @@ internal class HealthProbeTests
             .ReturnsAsync(new BsonDocument());
         var session = new Mock<IUserSession>();
         session.Setup(x => x.GetCustomAdmin("app", It.IsAny<string>())).Returns(admin.Object);
-        session.SetupGet(x => x.DatabaseConfig).Returns(new MongoDbConfigRecord { DirectConnection = directConnection });
+        session.SetupGet(x => x.DatabaseConfig).Returns(new MongoDbConfigRecord { DirectConnection = directConnection, MongoDbUrl = mongoDbUrl });
         session.Setup(x => x.CanAccess(It.IsAny<IAuthorizationService>(), It.IsAny<string>(), "app"))
             .ReturnsAsync((IAuthorizationService _, string policy, string _) => policy == DatabaseAccessPolicyExtensions.ReadAccessPolicy || isAdmin);
         var authorization = new Mock<IAuthorizationService>();

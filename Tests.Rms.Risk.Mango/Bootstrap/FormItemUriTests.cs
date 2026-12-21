@@ -51,7 +51,7 @@ internal class FormItemUriTests
             {
                 ["ValueChanged"] = callback
             }));
-            var component = (FormItemUri)activator.Component!;
+            var component = activator.FormItemUri!;
 
             await component.SetParametersAsync(ParameterView.FromDictionary(new Dictionary<string, object?>
             {
@@ -75,9 +75,14 @@ internal class FormItemUriTests
 
     private sealed class CapturingActivator : IComponentActivator
     {
-        public IComponent? Component { get; private set; }
+        public FormItemUri? FormItemUri { get; private set; }
 
-        public IComponent CreateInstance(Type componentType) =>
-            Component = (IComponent)Activator.CreateInstance(componentType)!;
+        public IComponent CreateInstance(Type componentType)
+        {
+            var instance = (IComponent)Activator.CreateInstance(componentType)!;
+            if (instance is FormItemUri formItemUri)
+                FormItemUri = formItemUri;
+            return instance;
+        }
     }
 }

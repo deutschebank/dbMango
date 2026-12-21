@@ -25,13 +25,7 @@
 {
     <div class="@Class">
         <div class="form-row">
-            <JFormCommand CommandTemplate="@CommandTemplate" Template="@_template" CommandChanged="@OnCommandChanged"/>
-        </div>
-        <div class="form-row">
-            <FormJson Value="@(Parameters?.CommandJson)" Class="cmd-json" />
-        </div>
-        <div class="form-row">
-            <FormJson Value="@Result" Class="res-json"/>
+            <JFormCommand CommandTemplate="@EffectiveCommandTemplate" Template="@_template" CommandChanged="@OnCommandChanged"/>
         </div>
     </div>
 }
@@ -42,17 +36,13 @@
     {
         Parameters =
         [
-            new() { Type = "bool", Name = "Dry run",                Path = "$.dryRun",            Icon ="icon-wrench-outline-sm" },
             new() { Type = "bool", Name = "Force",                  Path = "$.force",             Icon ="icon-wrench-outline-sm" },
-            new() { Type = "int",  Name = "Free space target (MB)", Path = "$.freeSpaceTargetMB", Icon ="icon-alarm-clock-sm"},
         ]
     };
 
     protected override string CommandTemplate => @"{
     ""compact"" : ""[COLLECTION]"",
-    ""dryRun"" : ""True"",
-    ""force"" : ""False"",
-    ""freeSpaceTargetMB"" : ""20""
+    ""force"" : false
 }";
 
     protected override void OnAfterRender(bool firstRender)

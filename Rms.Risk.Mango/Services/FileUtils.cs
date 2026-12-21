@@ -126,6 +126,36 @@ public static class FileUtils
         //remove any illegal filename chars (:,/,\,<,> etc) and replace with a replacement string
         string.Join(replace, key.Split(Path.GetInvalidFileNameChars(), StringSplitOptions.RemoveEmptyEntries));
 
+    /// <summary>
+    /// Combines <paramref name="baseDirectory"/> with a sanitized <paramref name="untrustedFileName"/> and verifies
+    /// the resulting path stays strictly inside <paramref name="baseDirectory"/>.
+    /// </summary>
+    public static string CombineSafePath(string baseDirectory, string untrustedFileName, string extension = "")
+    {
+        if (string.IsNullOrWhiteSpace(baseDirectory))
+            throw new ArgumentException("Base directory must be provided.", nameof(baseDirectory));
+
+        if (string.IsNullOrWhiteSpace(untrustedFileName))
+            throw new ArgumentException("File name must be provided.", nameof(untrustedFileName));
+
+        var safeName = Shield(untrustedFileName);
+        while (safeName.Contains(".."))
+            safeName = safeName.Replace("..", ".");
+
+        if (string.IsNullOrWhiteSpace(safeName) || safeName == ".")
+            throw new ArgumentException("File name contains no valid characters.", nameof(untrustedFileName));
+
+        var fullBase = Path.GetFullPath(baseDirectory)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            + Path.DirectorySeparatorChar;
+        var combined = Path.GetFullPath(Path.Combine(fullBase, safeName + extension));
+
+        if (!combined.StartsWith(fullBase, StringComparison.OrdinalIgnoreCase))
+            throw new UnauthorizedAccessException("Resolved path escapes base directory.");
+
+        return combined;
+    }
+
 
     /// <summary>
     /// Copy file with .tmp renaming

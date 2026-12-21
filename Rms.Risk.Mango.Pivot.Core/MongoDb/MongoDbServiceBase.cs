@@ -83,6 +83,27 @@ public abstract class MongoDbServiceBase<T> : IMongoDbService<T> where T : class
     /// <returns></returns>
     protected abstract int ProcessDuplicates(HashSet<string> duplicateIds, List<T> duplicateItems);
 
+    /// <summary>Replaces all items whose extracted identifier is in <paramref name="duplicateIds"/>.</summary>
+    protected int ReplaceDuplicates(
+        HashSet<string> duplicateIds,
+        List<T> dataList,
+        Func<T, string> getId,
+        Func<T, string, FilterDefinition<T>> createFilter)
+    {
+        var replaced = 0;
+        foreach (var item in dataList)
+        {
+            var id = getId(item);
+            if (!duplicateIds.Contains(id))
+                continue;
+
+            Collection.ReplaceOne(createFilter(item, id), item);
+            replaced += 1;
+        }
+
+        return replaced;
+    }
+
     /// <inheritdoc />
     public IEnumerable<string> FindKeys(FilterDefinition<T> filter, CancellationToken token = default)
         => RetryHelper.DoWithRetries(() => FindKeysInternal(filter), 3, TimeSpan.FromSeconds(5), logFunc: LogMethod);
@@ -112,6 +133,31 @@ public abstract class MongoDbServiceBase<T> : IMongoDbService<T> where T : class
     {
         options.Validate();
         return AggregateInternalAsync(jsonPipeline, options.DocumentLimit, token, options);
+    }
+
+    /// <inheritdoc />
+    public IAsyncEnumerable<BsonDocument> ScanAsync(string jsonPipeline, CollectionScanOptions options, CancellationToken token = default)
+    {
+        options.Validate();
+        var pipeline = BsonSerializer.Deserialize<BsonArray>(jsonPipeline);
+        ValidateScan(pipeline);
+        return AggregateInternalAsync(jsonPipeline, -1, token, scanOptions: options);
+    }
+
+    private static void ValidateScan(BsonArray pipeline)
+    {
+        foreach (var value in pipeline)
+        {
+            if (value is not BsonDocument stage || stage.ElementCount != 1)
+                throw new ArgumentException("Scan stages must contain exactly one operator.");
+            var element = stage.GetElement(0);
+            if (element.Name == "$facet")
+            {
+                foreach (var branch in element.Value.AsBsonDocument) ValidateScan(branch.Value.AsBsonArray);
+            }
+            else if (element.Name is not ("$match" or "$sample" or "$count" or "$limit" or "$project"))
+                throw new ArgumentException($"Stage {element.Name} is not permitted in collection scans.");
+        }
     }
 
     /// <inheritdoc />
@@ -566,15 +612,16 @@ public abstract class MongoDbServiceBase<T> : IMongoDbService<T> where T : class
         string jsonPipeline, 
         int maxFetchSize,
         [EnumeratorCancellation] CancellationToken token = default,
-        AggregationReadOptions? readOptions = null
+        AggregationReadOptions? readOptions = null,
+        CollectionScanOptions? scanOptions = null
         )
     {
         var options = new AggregateOptions
         {
             BypassDocumentValidation = true,
             AllowDiskUse             = true,
-            MaxTime                  = readOptions?.MaxTime,
-            BatchSize                = readOptions?.DocumentLimit,
+            MaxTime                  = scanOptions?.MaxTime ?? readOptions?.MaxTime,
+            BatchSize                = scanOptions?.BatchSize ?? readOptions?.DocumentLimit,
         };
 
         var pipeline = BsonSerializer.Deserialize<BsonArray>(jsonPipeline).Select(p => p.AsBsonDocument).ToList();

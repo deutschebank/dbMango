@@ -29,6 +29,7 @@ using Microsoft.JSInterop;
 using Moq;
 using Rms.Risk.Mango.Interfaces;
 using Rms.Risk.Mango.Pages.Admin;
+using Rms.Risk.Mango.Services;
 
 namespace Tests.Rms.Risk.Mango.Bootstrap;
 
@@ -46,10 +47,12 @@ internal class AdminCommandsAuthorizationTests
         var activator = new CapturingActivator();
         var js = new FailingJavaScript();
         await using var provider = new ServiceCollection()
+            .AddOptions()
             .AddLogging()
             .AddSingleton<IComponentActivator>(activator)
             .AddSingleton<AuthenticationStateProvider>(auth)
             .AddSingleton(Mock.Of<IAuthorizationService>())
+            .AddSingleton(Mock.Of<ICommandListService>())
             .AddSingleton(session.Object)
             .AddSingleton<IJSRuntime>(js)
             .AddSingleton<NavigationManager, TestNavigation>()
@@ -61,7 +64,7 @@ internal class AdminCommandsAuthorizationTests
             await renderer.RenderComponentAsync<TestAdminCommands>();
             var sync = typeof(AdminCommands).GetMethod("SyncUrl", BindingFlags.Instance | BindingFlags.NonPublic)!;
             sync.Invoke(activator.Component, null);
-            Assert.That(js.Url, Is.EqualTo("http://localhost/admin/commands/db/instance/collection"));
+            Assert.That(js.Url, Is.EqualTo("http://localhost/admin/commands/db/instance/collection?command=Statistics"));
             js.Result.SetException(new JSException("URL update failed"));
             await Task.Yield();
             Assert.That(js.Result.Task.IsFaulted, Is.True);
@@ -84,10 +87,12 @@ internal class AdminCommandsAuthorizationTests
         session.SetupGet(x => x.Database).Returns("db");
         var activator = new CapturingActivator();
         var services = new ServiceCollection()
+            .AddOptions()
             .AddLogging()
             .AddSingleton<IComponentActivator>(activator)
             .AddSingleton<AuthenticationStateProvider>(auth)
             .AddSingleton(authorization.Object)
+            .AddSingleton(Mock.Of<ICommandListService>())
             .AddSingleton(session.Object)
             .AddSingleton(Mock.Of<IJSRuntime>())
             .AddSingleton<NavigationManager, TestNavigation>();

@@ -68,12 +68,12 @@ internal class ClipboardDialogTests
         modal.Setup(x => x.Show<MessageBoxExceptionComponent>(It.IsAny<string>(), It.IsAny<ModalParameters>(), It.IsAny<ModalOptions>()))
             .Returns(reference.Object);
         var js = new TestJavaScript(fail);
-        var component = new MessageBoxTextComponent { Modal = modal.Object };
-        ParameterView.FromDictionary(new Dictionary<string, object?> { ["Text"] = "text" }).SetParameterProperties(component);
-        typeof(MessageBoxTextComponent).GetProperty("JsRuntime", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!
+        var component = new ModalDialogFooter { Modal = modal.Object };
+        ParameterView.FromDictionary(new Dictionary<string, object?> { ["ShowCopy"] = true, ["CopyText"] = "text" }).SetParameterProperties(component);
+        typeof(ModalDialogFooter).GetProperty("JsRuntime", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!
             .SetValue(component, js);
 
-        var task = (Task)typeof(MessageBoxTextComponent).GetMethod("OnCopy", BindingFlags.Instance | BindingFlags.NonPublic)!
+        var task = (Task)typeof(ModalDialogFooter).GetMethod("OnCopyAsync", BindingFlags.Instance | BindingFlags.NonPublic)!
             .Invoke(component, null)!;
         await task;
 

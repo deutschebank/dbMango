@@ -45,6 +45,7 @@
         border-left: 1px solid @Night.Border;
         border-right: 1px solid @Night.Border;
         z-index: 1;
+        user-select: none;
     }
 
     .split-panel.horizontal .split-panel-splitter {
@@ -61,13 +62,13 @@
 <div class="split-panel @Orientation"
 id="@_id"
 @onmousemove="OnMouseMove"
-@onmouseup="OnMouseUp"
-@onmouseleave="OnMouseUp">
+@onmouseup="OnMouseUp">
     <div class="split-panel-pane first" style="@FirstPaneStyle">
         @First
     </div>
     <div class="split-panel-splitter"
     @onmousedown="OnMouseDown"
+    @onmousedown:preventDefault="true"
     style="@SplitterStyle"></div>
     <div class="split-panel-pane second" style="@SecondPaneStyle">
         @Second
@@ -88,6 +89,7 @@ id="@_id"
     private double _panelSize = 0;
     private double _startPos = 0;
     private double _startSplit = 0;
+    private long _dragRequest;
 
     protected override void OnInitialized()
     {
@@ -109,28 +111,40 @@ id="@_id"
 
     private async Task OnMouseDown(MouseEventArgs e)
     {
+        if (e.Button != 0) return;
+        var orientation = Orientation;
+        var request = ++_dragRequest;
         _isDragging = true;
         _startSplit = _split;
-        if (Orientation == "vertical")
+        _startPos = orientation == "vertical" ? e.ClientY : e.ClientX;
+        _panelSize = 0;
+        var size = await GetPanelSizeAsync(orientation == "vertical" ? "clientHeight" : "clientWidth");
+        if (request != _dragRequest) return;
+        if (orientation != Orientation)
         {
-            _panelSize = await GetPanelSizeAsync("clientHeight");
-            _startPos = e.ClientY;
+            _isDragging = false;
+            return;
         }
-        else
+        if (size <= 0)
         {
-            _panelSize = await GetPanelSizeAsync("clientWidth");
-            _startPos = e.ClientX;
+            _isDragging = false;
+            var error = new InvalidOperationException("The split panel must have a positive size before resizing.");
+            Logger.LogError(error, "Unable to resize the split panel");
+            throw error;
         }
+        _panelSize = size;
     }
 
     private void OnMouseMove(MouseEventArgs e)
     {
         if (!_isDragging) return;
+        if ((e.Buttons & 1) == 0) { _isDragging = false; return; }
+        if (_panelSize == 0) return;
         double delta = 0;
         if (Orientation == "vertical")
-            delta = (e.ClientY - _startPos) / (_panelSize == 0 ? 1 : _panelSize);
+            delta = (e.ClientY - _startPos) / _panelSize;
         else
-            delta = (e.ClientX - _startPos) / (_panelSize == 0 ? 1 : _panelSize);
+            delta = (e.ClientX - _startPos) / _panelSize;
 
         _split = Math.Clamp(_startSplit + delta, 0.01, 0.99);
     }

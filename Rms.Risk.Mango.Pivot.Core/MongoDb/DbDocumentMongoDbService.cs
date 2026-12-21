@@ -47,20 +47,12 @@ public class DbDocumentMongoDbService<T> : MongoDbServiceBase<T> where T: class,
         => new DbDocumentMongoDbService<T>(config, settings, collectionName, databaseInstance);
 
     /// <inheritdoc />
-    protected override int ProcessDuplicates(HashSet<string> duplicateIds, List<T> dataList)
-    {
-        //upset the duplicate bson items
-        var replaced = 0;
-
-        //extract all the items in the datalist with the duplicate ids
-        foreach (var item in dataList.Where(x => duplicateIds.Contains(x.Id)))
-        {
-            Collection.ReplaceOne(x => x.Id == item.Id, item); //TODO figure out how to call the base impl
-            replaced += 1;
-        }
-
-        return replaced;
-    }
+    protected override int ProcessDuplicates(HashSet<string> duplicateIds, List<T> dataList) =>
+        ReplaceDuplicates(
+            duplicateIds,
+            dataList,
+            x => x.Id,
+            (_, id) => Builders<T>.Filter.Eq(x => x.Id, id));
 }
 
 /// <summary>Dependency injection registration for typed document services.</summary>

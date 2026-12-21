@@ -1,0 +1,11 @@
+.schema-studio-dialog-content { max-height: calc(100vh - 200px); overflow-y: auto; min-width: 0; }
+.schema-studio-dialog-content ::deep .schema-page-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 9px; margin: 12px 0; }
+.schema-studio-dialog-content ::deep .schema-page-toolbar label { margin: 0; }
+.schema-studio-dialog-content ::deep .schema-page-toolbar .form-group { margin-bottom: 0; }
+.schema-studio-dialog-content ::deep .schema-page-toolbar input[type=number] { width: 140px; }
+.schema-studio-dialog-content ::deep .schema-discovery-settings,
+.schema-studio-dialog-content ::deep .schema-evidence,
+.schema-studio-dialog-content ::deep .schema-deployment { padding: 14px; margin: 12px 0; border: 1px solid #536078; border-radius: 5px; }
+.schema-studio-dialog-content ::deep .schema-discovery-settings summary,
+.schema-studio-dialog-content ::deep .schema-evidence summary { cursor: pointer; margin-bottom: 10px; }
+.schema-studio-dialog-content ::deep .schema-deployment { border-color: #da9a61; }

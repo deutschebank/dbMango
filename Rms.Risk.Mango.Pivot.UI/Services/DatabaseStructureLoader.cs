@@ -19,6 +19,7 @@
 ﻿using MongoDB.Bson;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
+using Rms.Risk.Mango.Pivot.Core;
 using Rms.Risk.Mango.Pivot.Core.MongoDb;
 
 namespace Rms.Risk.Mango.Pivot.UI.Services;

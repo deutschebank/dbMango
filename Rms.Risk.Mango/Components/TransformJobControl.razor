@@ -74,10 +74,11 @@
         </div>
         <div class="text-wrap mt-3 mb-3 w-100">@JobDescription</div>
     </div>
-    <div class="form-row modal-footer w-100 p-0">
-        <button class="btn btn-secondary" @onclick="@(()=>ModalInstance.CancelAsync())">Cancel</button>
-        <button class="btn btn-primary" @onclick="OnOK" disabled="@(!IsReadyToRun)">Run job</button>
-    </div>
+    <ModalFooter CancelText="Cancel"
+                 PrimaryText="Run job"
+                 PrimaryEnabled="@IsReadyToRun"
+                 OnCancel="@(() => ModalInstance.CancelAsync())"
+                 OnPrimary="OnOK" />
 
 </EditForm>
 

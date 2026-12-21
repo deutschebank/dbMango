@@ -51,63 +51,37 @@
     }
 </style>
 
-<div class="@ChartClass">
-    <div class="chart-canvas ml-3">
-        <ChartComponent ChartJsConfig="@ChartConfig"/>
-    </div>
-</div>
-
-@if (_pivotRefreshing)
-{
-    <div class="d-flex">
-        <ProgressSpinner>Loading...</ProgressSpinner>
-    </div>
-}
-else if (_pivotData is { Count: > 0 } 
- && (ShowIfEmpty || (!_pivotData.Get(0, 0)?.ToString()?.Equals("No results") ?? false)))
-{
-    @if (!string.IsNullOrEmpty(Title))
-    {
-        <h2>@Title</h2>
-    }
-    @if (_pivotData.Count == PivotMaxReturnedRows )
-    {
-        <div class="alert alert-danger w-75" role="alert">
-            Pivot results are limited to returning a maximum of @PivotMaxReturnedRows rows
-        </div>
-    }
-    <TableControl @key="_tableVersion" Class="table table-hover table-striped table-forge fit-content" 
-                  Grouping="@BoundGrouping"
-                  Items="@_pivotData" 
-                  PageSize="@Rows" 
-                  @bind-FilteredRowIndices="FilteredRows"
-                  CellStyle="GetCellStyle"
-                  GetCellClassCallback="GetCellClassCallback"
-                  Totals="@VisibleTotals"
-                  @bind-SortMode="SortMode"
-                  @bind-CurrentSortColumn="SortColumn"
-                  >
-        @foreach (var field in _pivotData.Headers)
-        {
-
-            var headerStyle = HeaderStyles.GetValueOrDefault(field, "");
-
-            <TableColumnControl Name="@field" Field="@field" Format="@GetFormat(field)" ShowTotals="@ShouldShowTotals(field)" Class="@ColumnClass" HeaderStyle="@headerStyle">
-                <Template>
-                    <span @onclick="@(() => OnCellClick(context.Row, field))">
-                        @TableControl.ConvertToString(TableControl.GetValue(context.Data, field, context.Row), GetFormat(field))
-                    </span>
-                </Template>
-            </TableColumnControl>
-        }
-    </TableControl>
-}
+<PivotDataTable TableKey="_tableVersion"
+                ChartClass="@ChartClass"
+                ChartConfig="@ChartConfig"
+                IsRefreshing="@_pivotRefreshing"
+                Data="@_pivotData"
+                ShowIfEmpty="@ShowIfEmpty"
+                Title="@Title"
+                MaxReturnedRows="@PivotMaxReturnedRows"
+                Grouping="@BoundGrouping"
+                Rows="@Rows"
+                @bind-FilteredRows="FilteredRows"
+                CellStyle="GetCellStyle"
+                GetCellClassCallback="GetCellClassCallback"
+                Totals="@VisibleTotals"
+                @bind-SortMode="SortMode"
+                @bind-SortColumn="SortColumn"
+                HeaderStyles="@HeaderStyles"
+                ColumnClass="@ColumnClass"
+                GetFormat="GetFormat"
+                ShouldShowTotals="ShouldShowTotals"
+                OnCellClick="@(async (row, field) => await OnCellClick(row, field))" />
 
 @code{
     [Parameter] public ITableGroupingAdapter? Grouping { get; set; }
     private ITableGroupingAdapter? BoundGrouping { get; set; }
     private readonly PivotDefinitionGrouping _definitionGrouping = new();
-    public void Dispose() => _definitionGrouping.Dispose();
+    public void Dispose()
+    {
+        _delayedUpdate.Dispose();
+        _definitionGrouping.Dispose();
+    }
     internal void CaptureGroupingSettings() => _definitionGrouping.CaptureSettings();
     private static readonly ILog _log = LogManager.GetLogger(MethodBase.GetCurrentMethod()!.DeclaringType!);
 
@@ -449,22 +423,12 @@ else if (_pivotData is { Count: > 0 }
         if (destCollection != SelectedCollectionNode.CollectionNameWithPrefix)
             throw new NotImplementedException("destCollection != Collection");
 
-        try
-        {
-            _pivotRefreshing = true;
-            await InvokeAsync(StateHasChanged);
-
-            await RunPivot(destPivot, Filter);
-        }
-        catch (Exception e)
-        {
-            await ModalDialogUtils.ShowExceptionDialog(Modal, "Error fetching pivot data", e);
-        }
-        finally
-        {
-            _pivotRefreshing = false;
-            await InvokeAsync(StateHasChanged);
-        }
+        await AsyncUiOperationRunner.RunAsync(
+            busy => _pivotRefreshing = busy,
+            () => InvokeAsync(StateHasChanged),
+            () => RunPivot(destPivot, Filter),
+            Modal,
+            "Error fetching pivot data");
         return true;
     }
 
@@ -569,27 +533,17 @@ else if (_pivotData is { Count: > 0 }
         }
     }
 
-    public async Task RunPivot(PivotDefinition pivotDef, FilterExpressionTree.ExpressionGroup? userFilter, bool addToNavigation = true, bool transpose = false)
+    public Task RunPivot(PivotDefinition pivotDef, FilterExpressionTree.ExpressionGroup? userFilter, bool addToNavigation = true, bool transpose = false)
     {
         if (IsReadOnly)
-            return;
+            return Task.CompletedTask;
 
-        try
-        {
-            _pivotRefreshing = true;
-            await InvokeAsync(StateHasChanged);
-
-            await RunPivotInternal(pivotDef, userFilter, addToNavigation, transpose);
-        }
-        catch (Exception e)
-        {
-            await ModalDialogUtils.ShowExceptionDialog(Modal, "Error fetching pivot data", e);
-        }
-        finally
-        {
-            _pivotRefreshing = false;
-            await InvokeAsync(StateHasChanged);
-        }
+        return AsyncUiOperationRunner.RunAsync(
+            busy => _pivotRefreshing = busy,
+            () => InvokeAsync(StateHasChanged),
+            () => RunPivotInternal(pivotDef, userFilter, addToNavigation, transpose),
+            Modal,
+            "Error fetching pivot data");
     }
 
     /*
@@ -969,57 +923,15 @@ else if (_pivotData is { Count: > 0 }
         return res;
     }
 
-    private async Task CopyCsvInternal()
-    {
-        if (CurrentPivot == null || _pivotData is not { Count: > 0 })
-            return;
+    private Task CopyCsvInternal() =>
+        CurrentPivot == null
+            ? Task.CompletedTask
+            : PivotExportHelper.CopyCsvAsync(_pivotData, Js, Modal);
 
-        try
-        {
-            var csv = _pivotData.CopyToCsv();
-            await Js.InvokeVoidAsync("DashboardUtils.CopyToClipboard", csv);
-        }
-        catch (Exception e)
-        {
-            await ModalDialogUtils.ShowExceptionDialog(Modal, "Error copying pivot data", e);
-        }
-    }
-
-    private async Task ExportCsvInternal(string destFileName)
-    {
-        if (CurrentPivot == null || _pivotData is not { Count: > 0 })
-            return;
-
-        try
-        {
-            await using var writer = new StringWriter();
-            _pivotData.WriteToCsv(writer);
-            var data = writer.ToString();
-
-            var url = await PivotSharingService.ExportToCsv(
-                destFileName,
-                data
-            );
-
-            @* var url = await DownloadController.GetDownloadLink( *@
-            @*     _storage, *@
-            @*     _passwordManager, *@
-            @*     _singleUseTokenService, *@
-            @*     fileName => *@
-            @*     { *@
-            @*         _pivotRows![0].PivotData.WriteToCsv(fileName); *@
-            @*         return Task.CompletedTask; *@
-            @*     }, *@
-            @*     destFileName *@
-            @*     ); *@
-
-            await Js.InvokeVoidAsync("open", $"{NavigationManager.BaseUri}{url}", "_blank");
-        }
-        catch (Exception e)
-        {
-            await ModalDialogUtils.ShowExceptionDialog(Modal, "Error exporting pivot data", e);
-        }
-    }
+    private Task ExportCsvInternal(string destFileName) =>
+        CurrentPivot == null
+            ? Task.CompletedTask
+            : PivotExportHelper.ExportCsvAsync(_pivotData, destFileName, Js, PivotSharingService, NavigationManager, Modal);
 
 	// ReSharper disable once UnusedMember.Local
 	private List<int>? FilteredRows

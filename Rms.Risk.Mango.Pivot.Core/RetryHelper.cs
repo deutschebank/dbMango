@@ -29,33 +29,13 @@ internal static class RetryHelper
 {
     private static readonly ILog _log = LogManager.GetLogger(MethodBase.GetCurrentMethod()!.DeclaringType!);
 
-    public static void DoWithRetries( Action doWhat, int retries, TimeSpan delay, Action<int, int, Exception>? logFunc = null)
+    public static void DoWithRetries(Action doWhat, int retries, TimeSpan delay, Action<int, int, Exception>? logFunc = null)
     {
-        logFunc ??= DefaultLogFunc;
-
-        Exception? firstException = null;
-
-        for ( var i = 0; i < retries; i++ )
+        DoWithRetries(() =>
         {
-            try
-            {
-                doWhat();
-                return;
-            }
-            catch ( Exception e )
-            {
-                logFunc(i, retries, e);
-
-                firstException ??= e;
-            }
-
-            if ( i == retries - 1 )
-                break; // If this is the last iteration, don't wait
-
-            Thread.Sleep( delay );
-        }
-
-        throw new ApplicationException($"{firstException?.Message} (after {retries} retries)", firstException);
+            doWhat();
+            return 0;
+        }, retries, delay, resetFunc: null, logFunc: logFunc);
     }
 
     public static T DoWithRetries<T>(Func<T> doWhat, int retries, TimeSpan delay, Action? resetFunc = null, Action<int, int, Exception>? logFunc = null)
@@ -63,7 +43,7 @@ internal static class RetryHelper
         logFunc ??= DefaultLogFunc;
 
         Exception? firstException = null;
-            
+
         for (var i = 0; i < retries; i++)
         {
             try
@@ -73,14 +53,13 @@ internal static class RetryHelper
             catch (Exception e)
             {
                 logFunc(i, retries, e);
-
                 firstException ??= e;
             }
 
             resetFunc?.Invoke();
 
-            if ( i == retries - 1 )
-                break; // If this is the last iteration, don't wait
+            if (i == retries - 1)
+                break;
 
             Thread.Sleep(delay);
         }
@@ -88,13 +67,46 @@ internal static class RetryHelper
         throw new ApplicationException($"{firstException?.Message} (after {retries} retries)", firstException);
     }
 
-    public static async Task<T> DoWithRetriesAsync<T>(
+    public static Task<T> DoWithRetriesAsync<T>(
         Func<Task<T>>                doAsyncWhat,
         int                          retries,
         TimeSpan                     delay,
         Action?                      resetFunc = null,
         Action<int, int, Exception>? logFunc   = null,
-        CancellationToken            token = default)
+        CancellationToken            token = default) =>
+        DoWithRetriesAsyncCore(doAsyncWhat, retries, delay, resetFunc, logFunc, exceptionSubstring: null, throwWhenExhaustedWithoutException: true, token);
+
+    public static Task DoWithRetriesAsync(
+        Func<Task>                   doAsyncWhat,
+        int                          retries,
+        TimeSpan                     delay,
+        Action?                      resetFunc          = null,
+        Action<int, int, Exception>? logFunc            = null,
+        string?                      exceptionSubstring = null,
+        CancellationToken            token = default) =>
+        DoWithRetriesAsyncCore(
+            async () =>
+            {
+                await doAsyncWhat();
+                return 0;
+            },
+            retries,
+            delay,
+            resetFunc,
+            logFunc,
+            exceptionSubstring,
+            throwWhenExhaustedWithoutException: false,
+            token);
+
+    private static async Task<T> DoWithRetriesAsyncCore<T>(
+        Func<Task<T>>                doAsyncWhat,
+        int                          retries,
+        TimeSpan                     delay,
+        Action?                      resetFunc,
+        Action<int, int, Exception>? logFunc,
+        string?                      exceptionSubstring,
+        bool                         throwWhenExhaustedWithoutException,
+        CancellationToken            token)
     {
         logFunc ??= DefaultLogFunc;
 
@@ -108,60 +120,29 @@ internal static class RetryHelper
             }
             catch (Exception e)
             {
-                logFunc(i, retries, e);
-
-                firstException ??= e;
-            }
-            
-            resetFunc?.Invoke();
-            await Task.Delay(delay, token);
-        }
-
-        if (firstException != null)
-            throw firstException;
-        throw new ApplicationException("Retries exhausted");
-    }
-
-    public static async Task DoWithRetriesAsync(
-        Func<Task>                   doAsyncWhat,
-        int                          retries,
-        TimeSpan                     delay,
-        Action?                      resetFunc          = null,
-        Action<int, int, Exception>? logFunc            = null,
-        string?                      exceptionSubstring = null,
-        CancellationToken            token = default)
-
-    {
-        logFunc ??= DefaultLogFunc;
-
-        Exception? firstException = null;
-
-        for (var i = 0; i < retries; i++)
-        {
-            try
-            {
-                await doAsyncWhat();
-                return;
-            }
-            catch (Exception e)
-            {
-                if ( exceptionSubstring != null && !e.Message.Contains(exceptionSubstring, StringComparison.OrdinalIgnoreCase) )
+                if (exceptionSubstring != null && !e.Message.Contains(exceptionSubstring, StringComparison.OrdinalIgnoreCase))
                 {
                     _log.Warn($"Exception does not contain substring {exceptionSubstring} Not retrying. {e.Message}");
                     throw;
                 }
 
                 logFunc(i, retries, e);
-
                 firstException ??= e;
             }
 
             resetFunc?.Invoke();
+
+            if (i == retries - 1)
+                break;
+
             await Task.Delay(delay, token);
         }
 
         if (firstException != null)
             throw firstException;
+        if (throwWhenExhaustedWithoutException)
+            throw new ApplicationException("Retries exhausted");
+        return default!;
     }
 
     /// <summary>

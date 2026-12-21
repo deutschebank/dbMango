@@ -60,7 +60,7 @@ public class CellClickHelper(
 
             var id = TableControl.GetValue(data, "_id", row);
             var r = id == null ? null : resultBson.FirstOrDefault(x => x["_id"].ToString() == id.ToString());
-            var title = ToBsonValue(id).ToString() ?? "Document";
+            var title = BsonJsonHelper.ToBsonValue(id).ToString() ?? "Document";
 
             if (r == null)
             {
@@ -122,50 +122,15 @@ public class CellClickHelper(
         foreach (var (header, col) in data.Headers.Select((h, i) => (h, i)))
         {
             var value = data.Get(col, row);
-            bson[header] = ToBsonValue(value);
+            bson[header] = BsonJsonHelper.ToBsonValue(value);
         }
 
         return bson;
     }
 
-    private static BsonValue ToBsonValue(object? value)
-    {
-        if (value == null)
-            return BsonNull.Value;
-
-        if (value is BsonValue bsonValue)
-            return bsonValue;
-
-        if (value is IDictionary dictionary)
-        {
-            var doc = new BsonDocument();
-            foreach (DictionaryEntry entry in dictionary)
-            {
-                var key = entry.Key.ToString();
-                if (string.IsNullOrWhiteSpace(key))
-                    continue;
-
-                doc[key] = ToBsonValue(entry.Value);
-            }
-            return doc;
-        }
-
-        if (value is IEnumerable enumerable and not string)
-        {
-            var arr = new BsonArray();
-            foreach (var item in enumerable)
-            {
-                arr.Add(ToBsonValue(item));
-            }
-            return arr;
-        }
-
-        return BsonValue.Create(value);
-    }
-
     private async Task OnDelete(string collection, BsonValue id)
     {
-        var ticket = await Shell.CanExecuteCommand(userSession, invokeAsync, modal);
+        var ticket = await ElevatedExecutionService.CanExecuteCommandAsync(userSession, invokeAsync, modal);
         if (string.IsNullOrWhiteSpace(ticket))
             return;
 
@@ -207,7 +172,7 @@ public class CellClickHelper(
 
     private async Task OnUpdate(string collection, BsonValue id, BsonDocument newBson)
     {
-        var ticket = await Shell.CanExecuteCommand(userSession, invokeAsync, modal);
+        var ticket = await ElevatedExecutionService.CanExecuteCommandAsync(userSession, invokeAsync, modal);
         if (string.IsNullOrWhiteSpace(ticket))
             return;
 

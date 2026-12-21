@@ -22,7 +22,7 @@
 
 <div>
     <FormButton Name="@Name" Class="@Class" OnClick="OnLoad" Icon="@Icon" IsPrimary="@IsPrimary" Enabled="@Enabled"/>
-    <InputFile class="d-none" id="@_id" OnChange="@OnFileUploaded"/>
+    <InputFile class="d-none" id="@_id" OnChange="OnInputFileChange"/>
 </div>
 
 @code {
@@ -34,6 +34,9 @@
     [Parameter] public EventCallback<InputFileChangeEventArgs> OnFileUploaded { get; set; }
 
     private readonly string _id = $"h{Random.Shared.Next():X8}";
+
+    private Task OnInputFileChange(InputFileChangeEventArgs args)
+        => args.FileCount == 0 ? Task.CompletedTask : OnFileUploaded.InvokeAsync(args);
 
     private async Task OnLoad()
     {

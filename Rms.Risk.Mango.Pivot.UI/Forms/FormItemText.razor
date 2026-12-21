@@ -16,40 +16,30 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  *@
-﻿<div class="form-group @Class">
-    <div class="flex-stack-horizontal form-mw">
-        <label for="@_id" class="input-group-text w-100">@Name</label>
-    </div>
-    <div class="input-group mr-sm-2">
-        @if (Icon != null)
+@inherits FormFieldBase
+
+<FormFieldLayout FieldId="@FieldId" Name="@Name" Icon="@Icon" Class="@Class">
+    @if (Multiline)
+    {
+        <textarea id="@FieldId" disabled="@(!Enabled)" type="@InputType" class="form-control" rows="@Rows" cols="@Cols" placeholder="@Placeholder" @bind="Value">
+        </textarea>
+    }
+    else
+    {
+        @if (ImmediateChanges)
         {
-            <div class="input-group-prepend">
-                <div class="input-group-text">
-                    <div class="">
-                        <span class="ui-icon-font ui-icon-sm @Icon"></span>
-                    </div>
-                </div>
-            </div>
-        }
-        @if (Multiline)
-        {
-            <textarea id="@_id" disabled="@(!Enabled)" type="@InputType" class="form-control" rows="@Rows" cols="@Cols" placeholder="@Placeholder" @bind="Value" >
-            </textarea>
+            <input id="@FieldId" disabled="@(!Enabled)" type="@InputType" class="form-control" placeholder="@Placeholder"
+                   min="@Min" max="@Max" @bind="Value" @bind:event="oninput" />
         }
         else
         {
-            <input id="@_id" disabled="@(!Enabled)" type="@InputType" class="form-control" placeholder="@Placeholder" @bind="Value" />
+            <input id="@FieldId" disabled="@(!Enabled)" type="@InputType" class="form-control" placeholder="@Placeholder"
+                   min="@Min" max="@Max" @bind="Value" />
         }
-    </div>
-</div>
-
-
+    }
+</FormFieldLayout>
 
 @code {
-    private string _id    = $"h{Random.Shared.Next():X8}";
-
-    [Parameter] public string Name { get; set; } = "";
-
     [Parameter]
     public string Value
     {
@@ -64,12 +54,12 @@
     } = "";
 
     [Parameter] public EventCallback<string> ValueChanged { get; set; }
-    [Parameter] public string?               Placeholder  { get; set; } = "";
-    [Parameter] public string?               Icon         { get; set; }
     [Parameter] public bool                  Multiline    { get; set; }
     [Parameter] public int                   Rows         { get; set; } = 5;
     [Parameter] public int                   Cols         { get; set; } = 80;
-    [Parameter] public bool                  Enabled      { get; set; } = true;
     [Parameter] public string                InputType    { get; set; } = "text";
-    [Parameter] public string                Class        { get; set; } = "";
+    [Parameter] public string?               Min          { get; set; }
+    [Parameter] public string?               Max          { get; set; }
+    /// <summary>Reports single-line edits on input rather than waiting for focus to leave the field.</summary>
+    [Parameter] public bool ImmediateChanges { get; set; }
 }

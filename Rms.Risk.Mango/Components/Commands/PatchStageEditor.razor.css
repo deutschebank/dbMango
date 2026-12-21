@@ -1,0 +1,67 @@
+.patch-stage-editor {
+    border: 1px solid #415369;
+    border-radius: 4px;
+    padding: 12px;
+    background-color: #182332;
+}
+
+.patch-stage-selectors {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: flex-end;
+    margin-bottom: 10px;
+}
+
+.patch-stage-command-select {
+    min-width: 300px;
+    flex: 1 1 320px;
+    max-width: 520px;
+}
+
+.patch-stage-body {
+    min-width: 0;
+}
+
+.patch-stage-command-ui {
+    border: 0;
+    padding: 0;
+    margin: 0;
+    min-width: 0;
+}
+
+.patch-stage-result {
+    border-top: 1px solid #415369;
+    padding-top: 10px;
+}
+
+.patch-stage-result-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #f3b768;
+}
+
+.patch-stage-placeholder {
+    font-size: 13px;
+}
+
+.patch-stage-editor ::deep .form-json {
+    max-width: 100%;
+    overflow: auto;
+    max-height: 360px;
+}
+
+.patch-stage-editor ::deep .form-json pre {
+    padding: 10px;
+    margin-bottom: 0;
+}
+
+.patch-stage-editor ::deep .flex-stack-horizontal {
+    flex-wrap: wrap;
+    min-width: 0;
+}

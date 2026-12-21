@@ -16,37 +16,24 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  *@
- @if (string.IsNullOrWhiteSpace(Name))
+@inherits FormFieldBase
+
+@if (string.IsNullOrWhiteSpace(Name))
 {
-    <input id="@_id" class="form-control @Class" type="search" disabled="@(!Enabled)" placeholder="@Placeholder" @bind-value="Value" @bind-value:event="oninput" />
+    <input id="@FieldId" class="form-control @Class" type="search" disabled="@(!Enabled)" placeholder="@Placeholder" @bind-value="Value" @bind-value:event="oninput" />
 }
 else
 {
-﻿<div class="form-group @Class">
-    <div class="flex-stack-horizontal form-mw">
-        <label for="@_id" class="input-group-text w-100">@Name</label>
-    </div>
-    <div class="input-group mr-sm-2">
-        @if (Icon != null)
-        {
-            <div class="input-group-prepend">
-                <div class="input-group-text">
-                    <div class="">
-                        <span class="ui-icon-font ui-icon-sm @Icon"></span>
-                    </div>
-                </div>
-            </div>
-        }
-        <input id="@_id" class="form-control" type="search" disabled="@(!Enabled)" placeholder="@Placeholder" @bind-value="Value" @bind-value:event="oninput" />
-    </div>
-</div>
+    <FormFieldLayout FieldId="@FieldId" Name="@Name" Icon="@Icon" Class="@Class">
+        <input id="@FieldId" class="form-control" type="search" disabled="@(!Enabled)" placeholder="@Placeholder" @bind-value="Value" @bind-value:event="oninput" />
+    </FormFieldLayout>
 }
 
-
 @code {
-    private readonly string _id = $"h{Random.Shared.Next():X8}";
-
-    [Parameter] public string Name { get; set; } = "";
+    public FormItemSearch()
+    {
+        Placeholder = "Search...";
+    }
 
     [Parameter]
     public string Value
@@ -62,8 +49,4 @@ else
     } = "";
 
     [Parameter] public EventCallback<string> ValueChanged { get; set; }
-    [Parameter] public string?               Placeholder  { get; set; } = "Search...";
-    [Parameter] public string?               Icon         { get; set; }
-    [Parameter] public bool                  Enabled      { get; set; } = true;
-    [Parameter] public string                Class        { get; set; } = "";
 }

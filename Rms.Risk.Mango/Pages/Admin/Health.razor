@@ -74,10 +74,32 @@
                 <div class="card health-panel health-group-database mb-3">
                     <div class="card-body">
                         <div class="health-stats" role="list" aria-label="Database metrics">
-                            <div role="listitem"><span>Collections</span><strong>@database.Collections.ToString("N0")</strong></div>
+                            <div role="listitem">
+                                <span>@(database.CollectionShardCount > 1 && database.MinShardCollections is not null ? $"Collections ({database.CollectionShardCount} shards)" : "Collections")</span>
+                                @if (database.MinShardCollections is { } minCol && database.MaxShardCollections is { } maxCol && database.CollectionShardCount > 1)
+                                {
+                                    <strong class="d-block">Per shard @(minCol == maxCol ? minCol.ToString("N0") : $"{minCol:N0}–{maxCol:N0}")</strong>
+                                    <strong class="d-block">Total @database.Collections.ToString("N0")</strong>
+                                }
+                                else
+                                {
+                                    <strong>@database.Collections.ToString("N0")</strong>
+                                }
+                            </div>
                             <div role="listitem"><span>Views</span><strong>@database.Views.ToString("N0")</strong></div>
                             <div role="listitem"><span>Documents</span><strong>@database.Objects.ToString("N0")</strong></div>
-                            <div role="listitem"><span>Indexes</span><strong>@database.Indexes.ToString("N0")</strong></div>
+                            <div role="listitem">
+                                <span>@(database.IndexShardCount > 1 && database.MinShardIndexes is not null ? $"Indexes ({database.IndexShardCount} shards)" : "Indexes")</span>
+                                @if (database.MinShardIndexes is { } minIdx && database.MaxShardIndexes is { } maxIdx && database.IndexShardCount > 1)
+                                {
+                                    <strong class="d-block">Per shard @(minIdx == maxIdx ? minIdx.ToString("N0") : $"{minIdx:N0}–{maxIdx:N0}")</strong>
+                                    <strong class="d-block">Total @database.Indexes.ToString("N0")</strong>
+                                }
+                                else
+                                {
+                                    <strong>@database.Indexes.ToString("N0")</strong>
+                                }
+                            </div>
                             <div role="listitem"><span>Average document</span><strong>@Size(database.AverageObjectBytes)</strong></div>
                         </div>
                         @if (database.CountsFromShards)
@@ -148,7 +170,18 @@
                         <div role="listitem"><span>Feature compatibility</span><strong>@(snapshot.FeatureCompatibilityVersion ?? "Unavailable")</strong></div>
                         @if (snapshot.InstanceMetrics is { } instance)
                         {
-                            <div role="listitem"><span>Uptime</span><strong>@TimeSpan.FromSeconds(instance.UptimeSeconds).ToString(@"d\:hh\:mm\:ss")</strong></div>
+                            <div role="listitem">
+                                <span>@(snapshot.UptimeNodeCount > 1 ? $"Uptime ({snapshot.UptimeNodeCount} nodes)" : "Uptime")</span>
+                                @if (snapshot.MinUptimeSeconds is { } minUptime && snapshot.MaxUptimeSeconds is { } maxUptime && snapshot.UptimeNodeCount > 1)
+                                {
+                                    <strong class="d-block">Min @FormatUptime(minUptime)</strong>
+                                    <strong class="d-block">Max @FormatUptime(maxUptime)</strong>
+                                }
+                                else
+                                {
+                                    <strong>@FormatUptime(instance.UptimeSeconds)</strong>
+                                }
+                            </div>
                             <div role="listitem"><span>Open connections</span><strong>@instance.Connections.ToString("N0")</strong></div>
                             <div role="listitem"><span>Available connections</span><strong>@instance.AvailableConnections.ToString("N0")</strong></div>
                             @if (instance.TotalConnections is { } totalConnections)
@@ -350,6 +383,9 @@
         : bytes < 1048576 ? $"{bytes / 1024:N1} KiB"
         : bytes < 1073741824 ? $"{bytes / 1048576:N1} MiB"
         : $"{bytes / 1073741824:N1} GiB";
+
+    private static string FormatUptime(long uptimeSeconds) =>
+        TimeSpan.FromSeconds(Math.Max(0, uptimeSeconds)).ToString(@"d\:hh\:mm\:ss");
 
     protected override void OnInitialized() => UserSession.DatabaseChanged += OnDatabaseChanged;
 

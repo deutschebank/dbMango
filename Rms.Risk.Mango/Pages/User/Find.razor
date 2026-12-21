@@ -72,6 +72,9 @@
                     <div class="form-group">
                         <FormButton Enabled="@IsReady" Name="Format" Icon="icon-pencil-sm" OnClick="Format" IsPrimary="false" />
                     </div>
+                    <div class="form-group">
+                        <CollectionCommandLinks Collection="@SelectedCollection" />
+                    </div>
                 </div>
                 <a href="https://www.mongodb.com/docs/manual/reference/command/find/" target="_blank">See documentation...</a>
             </div>
@@ -542,15 +545,13 @@
 	    string header,
 	    BsonDocument bson,
 	    BsonDocument? schema = null,
-	    bool enableWrite     = false,
-	    bool showSchemaForm  = false
+	    bool enableWrite     = false
     )
     {
 		var parameters = new ModalParameters
         {
             { "Text",           bson.ToJson(new() { Indent = true }) },
             { "EnableWrite",    enableWrite },
-            { "ShowSchemaForm", showSchemaForm },
             { "Schema",         schema}
         };
 

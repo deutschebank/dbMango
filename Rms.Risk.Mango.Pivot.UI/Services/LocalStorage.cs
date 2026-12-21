@@ -17,6 +17,7 @@
  * limitations under the License.
  */
 ﻿using Microsoft.JSInterop;
+using Rms.Risk.Mango.Pivot.Core;
 
 namespace Rms.Risk.Mango.Pivot.UI.Services;
 

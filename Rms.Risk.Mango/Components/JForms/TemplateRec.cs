@@ -17,6 +17,7 @@
  * limitations under the License.
  */
 ﻿using Newtonsoft.Json.Linq;
+using Rms.Risk.Mango.Pivot.Core;
 using Rms.Risk.Mango.Pivot.UI.Services;
 
 namespace Rms.Risk.Mango.Components.JForms;
@@ -140,11 +141,11 @@ public class TemplateRec
     private static void SetObject(JToken root, string value, string path)
     {
         if (!JsonUtils.IsValidJson(value))
-            return;
+            throw new FormatException("Enter a valid JSON object or array.");
 
         var obj = JsonUtils.FromJson<JToken>(value.Replace("\r", ""));
         if (obj == null)
-            return;
+            throw new FormatException("Enter a valid JSON object or array.");
 
         root.ReplacePath(path, obj);
     }

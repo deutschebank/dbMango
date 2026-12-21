@@ -17,6 +17,7 @@
  * limitations under the License.
  */
 ﻿using MongoDB.Bson;
+using Rms.Risk.Mango.Pivot.Core.MongoDb;
 
 namespace Rms.Risk.Mango.Services.Models;
 
@@ -30,18 +31,14 @@ public class DatabaseStatsModel
     public static DatabaseStatsModel FromBson(BsonDocument res)
     {
         var model = new DatabaseStatsModel();
-
-        // Check if "raw" exists and is a document
-        if (res.Contains("raw") && res["raw"].IsBsonDocument)
+        var rawDoc = res.GetDocument("raw");
+        if (rawDoc != null)
         {
-            var rawDoc = res["raw"].AsBsonDocument;
             foreach (var element in rawDoc.Elements)
             {
-                // Each element's value is a BsonDocument representing DatabaseStatsRaw
                 if (element.Value.IsBsonDocument)
                 {
-                    var statsRaw = DatabaseStatsRaw.FromBson(element.Value.AsBsonDocument);
-                    model.Raw[element.Name] = statsRaw;
+                    model.Raw[element.Name] = DatabaseStatsRaw.FromBson(element.Value.AsBsonDocument);
                 }
             }
         }
@@ -57,23 +54,23 @@ public class DatabaseStatsRaw
     public static DatabaseStatsRaw FromBson(BsonDocument doc) =>
         new()
         {
-            Db                   = doc.GetValue("db",                   "").AsString,
-            Collections          = doc.GetValue("collections",          0).ToInt32(),
-            Views                = doc.GetValue("views",                0).ToInt32(),
-            Objects              = doc.GetValue("objects",              0L).ToInt64(),
-            AvgObjSize           = doc.GetValue("avgObjSize",           0.0).ToDouble(),
-            DataSize             = doc.GetValue("dataSize",             0.0).ToDouble(),
-            StorageSize          = doc.GetValue("storageSize",          0.0).ToDouble(),
-            FreeStorageSize      = doc.GetValue("freeStorageSize",      0.0).ToDouble(),
-            Indexes              = doc.GetValue("indexes",              0).ToInt32(),
-            IndexSize            = doc.GetValue("indexSize",            0.0).ToDouble(),
-            IndexFreeStorageSize = doc.GetValue("indexFreeStorageSize", 0.0).ToDouble(),
-            TotalSize            = doc.GetValue("totalSize",            0.0).ToDouble(),
-            TotalFreeStorageSize = doc.GetValue("totalFreeStorageSize", 0.0).ToDouble(),
-            ScaleFactor          = doc.GetValue("scaleFactor",          0).ToInt32(),
-            FsUsedSize           = doc.GetValue("fsUsedSize",           0.0).ToDouble(),
-            FsTotalSize          = doc.GetValue("fsTotalSize",          0.0).ToDouble(),
-            Ok                   = doc.GetValue("ok",                   0.0).ToDouble()
+            Db                   = doc.GetString("db"),
+            Collections          = doc.GetInt32("collections"),
+            Views                = doc.GetInt32("views"),
+            Objects              = doc.GetInt64("objects"),
+            AvgObjSize           = doc.GetDouble("avgObjSize"),
+            DataSize             = doc.GetDouble("dataSize"),
+            StorageSize          = doc.GetDouble("storageSize"),
+            FreeStorageSize      = doc.GetDouble("freeStorageSize"),
+            Indexes              = doc.GetInt32("indexes"),
+            IndexSize            = doc.GetDouble("indexSize"),
+            IndexFreeStorageSize = doc.GetDouble("indexFreeStorageSize"),
+            TotalSize            = doc.GetDouble("totalSize"),
+            TotalFreeStorageSize = doc.GetDouble("totalFreeStorageSize"),
+            ScaleFactor          = doc.GetInt32("scaleFactor"),
+            FsUsedSize           = doc.GetDouble("fsUsedSize"),
+            FsTotalSize          = doc.GetDouble("fsTotalSize"),
+            Ok                   = doc.GetDouble("ok")
         };
 
     /// <summary>Gets or sets the database name.</summary>

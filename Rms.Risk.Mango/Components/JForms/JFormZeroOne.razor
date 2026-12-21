@@ -18,33 +18,10 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  *@
-<FormItemCheckBox Name="@Name" Icon="@Icon" Class="@Class" @bind-Value="BoolValue" />
-
-@code
-{
-    private bool BoolValue
-    {
-        get;
-        set
-        {
-            if (field == value)
-                return;
-            field = value;
-            Text  = value ? "1" : "0";
-        }
-    }
-
-    private EventCallback<bool> BoolValueChanged { get; set; }
-
-    protected override void OnTextChanged()
-    {
-        BoolValue = Text.ToLower() switch
-        {
-            "1"    => true,
-            "true" => true,
-            "yes"  => true,
-            "on"   => true,
-            _      => false
-        };
-    }
-}
+<JFormBool Name="@Name"
+           Icon="@Icon"
+           Class="@Class"
+           Text="@Text"
+           TextChanged="@TextChanged"
+           TrueValue="1"
+           FalseValue="0" />

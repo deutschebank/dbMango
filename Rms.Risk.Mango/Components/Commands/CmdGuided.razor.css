@@ -1,0 +1,8 @@
+.guided-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 18px; }
+.guided-field { min-width: 0; }
+.guided-field-wide { grid-column: 1 / -1; }
+.guided-field ::deep .form-group { margin-bottom: 0; }
+.guided-field ::deep .form-mw { min-width: 0; }
+.guided-field ::deep .input-group > div:not(.input-group-prepend) { flex: 1; min-width: 0; }
+.guided-field small { display: block; margin-top: 6px; }
+.guided-field ::deep input, .guided-field ::deep select { min-height: 44px; }

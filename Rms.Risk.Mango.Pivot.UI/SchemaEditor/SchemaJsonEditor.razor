@@ -1,0 +1,105 @@
+﻿@namespace Rms.Risk.Mango.Pivot.UI.SchemaEditor
+@using Microsoft.AspNetCore.Components.Web
+
+@*
+ *                                dbMango
+ *
+ * Copyright 2025 Deutsche Bank AG
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *@
+<section class="schema-json @(_fullscreen ? "schema-json-fullscreen" : "")" aria-label="Schema JSON editor" tabindex="-1" @ref="_element" @onkeydown="KeyDown">
+    <div class="schema-json-toolbar">
+        <h4>Schema JSON</h4>
+        <button type="button" class="btn btn-primary btn-sm" disabled="@ReadOnly" title="Validate typed JSON and adopt it as the working draft. Does not publish or change MongoDB validation." @onclick="ApplyText">Validate</button>
+        <button type="button" class="btn btn-secondary btn-sm" disabled="@(ReadOnly || !Session.CanUndo || Session.HasPendingText)" @onclick="() => Run(Session.Undo)">Undo</button>
+        <button type="button" class="btn btn-secondary btn-sm" disabled="@(ReadOnly || !Session.CanRedo || Session.HasPendingText)" @onclick="() => Run(Session.Redo)">Redo</button>
+        <button type="button" class="btn btn-secondary btn-sm" @onclick="ToggleFullscreen">@(_fullscreen ? "Exit fullscreen" : "Fullscreen")</button>
+    </div>
+    @if (_error != null) { <div role="alert" class="alert alert-danger">@_error</div> }
+    @if (Session.HasPendingText) { <p role="status">JSON has unvalidated edits. Validate them or undo them in the editor before changing schema nodes.</p> }
+    @if (Session.InputErrors.Count > 0) { <p role="alert">Repair or discard invalid inputs in Node details before applying JSON.</p> }
+    <div class="schema-json-code">
+        <FormCodeEditor @key="Session" @ref="_codeEditor" Text="@Session.Text" TextChanged="SourceChanged" MediaType="application/json" ImmediateChanges="true"
+            Readonly="@ReadOnly" RevealRange="@_revealRange" FocusOnReveal="@_focusOnReveal" />
+    </div>
+    @if (_diagnostics.Count > 0)
+    {
+        <details><summary>Schema compatibility (@_diagnostics.Count)</summary>
+            @foreach (var message in _diagnostics) { <p>@message</p> }
+        </details>
+    }
+</section>
+
+@code {
+    /// <summary>The draft shared with discovery and the node details panel.</summary>
+    [Parameter, EditorRequired] public SchemaEditorSession Session { get; set; } = null!;
+    /// <summary>Notifies the page of pending or committed changes.</summary>
+    [Parameter] public EventCallback Changed { get; set; }
+    /// <summary>Reports JSON validation errors, or null on success, to the shared message pane.</summary>
+    [Parameter] public EventCallback<string?> Validated { get; set; }
+    /// <summary>Prevents mutations during collection operations.</summary>
+    [Parameter] public bool ReadOnly { get; set; }
+    private FormCodeEditor? _codeEditor;
+    private ElementReference _element;
+    private bool _fullscreen;
+    private string? _error;
+    private SchemaEditorSession? _owner;
+    private long _revision = -1;
+    private IReadOnlyList<string> _diagnostics = [];
+    private (int Start, int Length, long Request)? _revealRange;
+    private long _revealRequest;
+    private bool _focusOnReveal;
+    protected override void OnParametersSet()
+    {
+        if (ReferenceEquals(_owner, Session) && _revision == Session.Revision) return;
+        if (!ReferenceEquals(_owner, Session)) _revealRange = null;
+        _owner = Session; _revision = Session.Revision;
+        _diagnostics = SchemaKeywords.CheckNative(Session.Snapshot);
+        _error = null;
+    }
+    /// <summary>Highlights a node; explicit navigation can also focus JSON without changing the schema.</summary>
+    public Task RevealNode(string pointer, bool focus = false)
+    {
+        var range = Session.SourceRange(pointer);
+        _revealRange = (range.Start, range.Length, ++_revealRequest);
+        _focusOnReveal = focus;
+        return InvokeAsync(StateHasChanged);
+    }
+    private async Task SourceChanged(string source)
+    { Session.Text = source; _error = null; await Changed.InvokeAsync(); }
+    private async Task ApplyText()
+    {
+        if (ReadOnly) return;
+        string? error = null;
+        try
+        {
+            if (_codeEditor != null) Session.Text = await _codeEditor.GetText();
+            Session.ApplyText();
+        }
+        catch (Exception ex) when (ex is FormatException or InvalidOperationException or ArgumentException or System.Text.Json.JsonException)
+        { error = ex.Message; }
+        _error = Validated.HasDelegate ? null : error;
+        if (error == null) await Changed.InvokeAsync();
+        await Validated.InvokeAsync(error);
+    }
+    private async Task Run(Action action)
+    {
+        if (ReadOnly) return;
+        try { action(); _error = null; await Changed.InvokeAsync(); }
+        catch (Exception ex) when (ex is FormatException or InvalidOperationException or ArgumentException or System.Text.Json.JsonException) { _error = ex.Message; }
+    }
+    private async Task ToggleFullscreen() { _fullscreen = !_fullscreen; await _element.FocusAsync(); }
+    private void KeyDown(KeyboardEventArgs args) { if (args.Key == "Escape") _fullscreen = false; }
+}

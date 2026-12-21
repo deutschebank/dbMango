@@ -59,17 +59,15 @@
     }
 </div>
 
-<div class="form-row modal-footer w-100 p-0">
-    @if (ShowCancel)
-    {
-        <button class="btn btn-secondary" @onclick="@(() => BlazoredModal.CancelAsync())">@CancelButtonName</button>
-    }
-    @if (!string.IsNullOrEmpty(CopyText))
-    {
-        <button class="btn btn-secondary" @onclick="@OnCopy">@(_copied ? "Copied!" : CopyButtonName)</button>
-    }
-    <button class="btn btn-primary" @onclick="@OnOK">@OkButtonName</button>
-</div>
+<ModalDialogFooter ShowCopy="@(!string.IsNullOrEmpty(CopyText))"
+                   CopyText="@CopyText"
+                   CopyButtonName="@CopyButtonName"
+                   CopyIcon="@null"
+                   ShowCopyDialog="false"
+                   ShowCancel="@ShowCancel"
+                   CancelButtonName="@CancelButtonName"
+                   OkButtonName="@OkButtonName"
+                   OnOk="@OnOK" />
 
 @code
 {
@@ -105,8 +103,6 @@
 
     [Parameter] public string? CopyText             { get; set; }
     [Parameter] public string  CopyButtonName       { get; set; } = "Copy URL";
-
-    private bool _copied;
 
     [Parameter]
     public string InputText
@@ -148,35 +144,11 @@
             return BlazoredModal.CloseAsync(ModalResult.Ok(true));
     }
 
-    private static string Truncate(string? value, int maxLength, string truncationSuffix = "…") =>
-        value?.Length > maxLength
-            ? value[..(maxLength - truncationSuffix.Length)] + truncationSuffix
-            : value!;
-
-
     private async Task OnCommentsFocusOut()
     {
         if (!ShowInputText)
             return;
 
-        await InvokeAsync(StateHasChanged);
-    }
-
-    private async Task OnCopy()
-    {
-        if (string.IsNullOrEmpty(CopyText))
-            return;
-
-        try
-        {
-            await JsRuntime.InvokeVoidAsync("DashboardUtils.CopyToClipboard", CopyText);
-        }
-        catch (JSException ex)
-        {
-            await ModalDialogUtils.ShowExceptionDialog(Modal, "Error copying to clipboard", ex);
-            return;
-        }
-        _copied = true;
         await InvokeAsync(StateHasChanged);
     }
 }

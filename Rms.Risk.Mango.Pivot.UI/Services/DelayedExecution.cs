@@ -24,7 +24,7 @@ namespace Rms.Risk.Mango.Pivot.UI.Services;
 /// <summary>
 /// Execute action only after a delay. Any subsequent calls will cancel the previous action and restart the timer.
 /// </summary>
-public class DelayedExecution
+public class DelayedExecution : IDisposable
 {
     private static readonly ILog _log = LogManager.GetLogger(MethodBase.GetCurrentMethod()!.DeclaringType!);
 
@@ -37,6 +37,7 @@ public class DelayedExecution
     private readonly TimeSpan                 _delay;
     private readonly Lock                     _syncObject = new();
     private          CancellationTokenSource? _tokenSource;
+    private          bool                     _disposed;
 
     /// <summary>
     /// Constructor
@@ -52,38 +53,12 @@ public class DelayedExecution
     /// <summary>
     /// Execute action only after a delay. Any subsequent calls will cancel the previous action and restart the timer.
     /// </summary>
-    public void Run( Action<CancellationToken> action, string description, CancellationToken token = default )
-    {
-        lock ( _syncObject )
+    public void Run( Action<CancellationToken> action, string description, CancellationToken token = default ) =>
+        Run(ct =>
         {
-            if ( _tokenSource != null )
-            {
-                _tokenSource.Cancel();
-                _tokenSource = null;
-            }
-
-            _tokenSource = CancellationTokenSource.CreateLinkedTokenSource(token);
-            var newToken = _tokenSource.Token;
-            Task.Run( async () =>
-            {
-                try
-                {
-                    await Task.Delay( _delay, newToken );
-                    if ( newToken.IsCancellationRequested )
-                        return;
-                    action(newToken);
-                }
-                catch (TaskCanceledException)
-                {
-                    // ignore
-                }
-                catch (Exception ex)
-                {
-                    _log.Error($"Delayed execution Task=\"{description}\" failed with: {ex.Message}", ex);
-                }
-            }, newToken );
-        }
-    }
+            action(ct);
+            return Task.CompletedTask;
+        }, description, token);
 
     /// <summary>
     /// Execute action only after a delay. Any subsequent calls will cancel the previous action and restart the timer.
@@ -92,14 +67,14 @@ public class DelayedExecution
     {
         lock ( _syncObject )
         {
-            if ( _tokenSource != null )
-            {
-                _tokenSource.Cancel();
-                _tokenSource = null;
-            }
+            if (_disposed)
+                return;
 
-            _tokenSource = CancellationTokenSource.CreateLinkedTokenSource(token);
-            var newToken = _tokenSource.Token;
+            CancelCurrentLocked();
+
+            var cts = CancellationTokenSource.CreateLinkedTokenSource(token);
+            _tokenSource = cts;
+            var newToken = cts.Token;
             Task.Run( async () =>
             {
                 try
@@ -109,7 +84,7 @@ public class DelayedExecution
                         return;
                     await action(newToken);
                 }
-                catch (TaskCanceledException)
+                catch (OperationCanceledException)
                 {
                     // ignore
                 }
@@ -117,8 +92,51 @@ public class DelayedExecution
                 {
                     _log.Error($"Delayed execution Task=\"{description}\" failed with: {ex.Message}", ex);
                 }
+                finally
+                {
+                    lock (_syncObject)
+                    {
+                        if (ReferenceEquals(_tokenSource, cts))
+                            _tokenSource = null;
+                    }
+                    cts.Dispose();
+                }
             }, newToken );
         }
+    }
+
+    /// <summary>Cancels any pending scheduled execution.</summary>
+    public void Cancel()
+    {
+        lock (_syncObject)
+        {
+            CancelCurrentLocked();
+        }
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        lock (_syncObject)
+        {
+            _disposed = true;
+            CancelCurrentLocked();
+        }
+    }
+
+    private void CancelCurrentLocked()
+    {
+        if (_tokenSource == null)
+            return;
+
+        try
+        {
+            _tokenSource.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+        _tokenSource = null;
     }
 
 }

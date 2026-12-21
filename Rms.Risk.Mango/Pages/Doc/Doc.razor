@@ -7,6 +7,7 @@
 
 @inject IJSRuntime        JsRuntime
 @inject ILogger<Doc>      Logger
+@inject IMarkdownRenderer MarkdownRenderer
 
 @*
  *                                dbMango
@@ -168,30 +169,15 @@
             return;
         }
 
-        var pipeline = new MarkdownPipelineBuilder()
-            .UseAdvancedExtensions()
-            .UseDiagrams()
-            .UseLocalUrlHandler()
-            .UseColorCode()
-            .Build()
-            ;
-
         var markdown = await File.ReadAllTextAsync(filePath);
-        MarkdownContent = Markdown.ToHtml(
-            markdown, 
-            pipeline
-        );
+        MarkdownContent = MarkdownRenderer.ToHtml(markdown);
 
         if (_loadedIndexFileName != IndexFileName)
         {
             filePath = Path.Combine("wwwroot", "docs", IndexFileName + ".md");
             markdown = await File.ReadAllTextAsync(filePath);
-            MarkdownIndex = Markdown.ToHtml(
-                markdown, 
-                pipeline
-            );
+            MarkdownIndex = MarkdownRenderer.ToHtml(markdown);
             _loadedIndexFileName = IndexFileName;
-
         }
 
     }

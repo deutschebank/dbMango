@@ -103,7 +103,7 @@ public static class AggregationEditorHost
                 if (unresolved.Length > 0) throw new InvalidOperationException("No values are available for placeholders: " + string.Join(", ", unresolved));
                 json = new BsonArray(working.Stages.Where(s => s.Enabled).Select(s => AggregationDocument.Json(s, working.Collection))).ToJson();
             }
-            var pipeline = BsonSerializer.Deserialize<BsonArray>(json);
+            var pipeline = BsonJsonHelper.ParseDocumentArray(json);
             var ast = LanguageParser.ParseAggregationJsonToAST(parsed.Name, pipeline.ToJson(new() { OutputMode = MongoDB.Bson.IO.JsonOutputMode.RelaxedExtendedJson }));
             ast.ValidateForExecution();
             pipeline.Add(new BsonDocument("$limit", limit + 1));

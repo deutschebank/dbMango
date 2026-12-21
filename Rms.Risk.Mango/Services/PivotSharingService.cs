@@ -67,8 +67,19 @@ public class PivotSharingService(
     /// <inheritdoc />
     public async Task<SharedPivotDef?> GetSharedPivot(string guid)
     {
+        if (string.IsNullOrWhiteSpace(guid))
+            return null;
 
-        var fileName = Path.Combine(tempFileStorage.TempFolder, FileUtils.Shield(guid).Replace("..", ".") + ".json");
+        string fileName;
+        try
+        {
+            fileName = FileUtils.CombineSafePath(tempFileStorage.TempFolder, guid, ".json");
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+
         if (!File.Exists(fileName))
             return null;
 

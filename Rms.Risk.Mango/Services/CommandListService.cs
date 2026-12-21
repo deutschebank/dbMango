@@ -16,7 +16,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-﻿using Microsoft.AspNetCore.Components;
+using System.Net;
+using Microsoft.AspNetCore.Components;
 using MongoDB.Bson;
 using Rms.Risk.Mango.Pivot.Core.MongoDb;
 
@@ -24,45 +25,57 @@ namespace Rms.Risk.Mango.Services;
 
 /// <summary>A MongoDB command and its server-provided description.</summary>
 /// <param name="Name">Command name.</param>
-/// <param name="Description">HTML-formatted description.</param>
-/// <param name="AdminOnly">Whether the command requires an admin database.</param>
+/// <param name="Description">HTML-encoded server help with formatted line breaks; empty when help is absent.</param>
+/// <param name="AdminOnly">Whether the command requires an admin database; conservatively true when unspecified.</param>
 public record CommandDef(string Name, MarkupString Description, bool AdminOnly);
 
 /// <summary>Provides the server's MongoDB command list.</summary>
 public interface ICommandListService
 {
-    /// <summary>Gets the available commands using an administration service.</summary>
+    /// <summary>Fetches a new read-only command snapshot from the supplied administration service on every call.</summary>
+    /// <exception cref="InvalidOperationException">The server response contains malformed command metadata.</exception>
     Task<IReadOnlyCollection<CommandDef>> GetCommands(IMongoDbDatabaseAdminService admin, CancellationToken token);
 }
 
 internal class CommandListService : ICommandListService
 {
-    private static readonly List<CommandDef> _commands = [];
-    private static readonly Lock _commandsLock = new();
-
     public async Task<IReadOnlyCollection<CommandDef>> GetCommands(IMongoDbDatabaseAdminService admin, CancellationToken token)
     {
-        lock (_commandsLock)
-        {
-            if (_commands.Count > 0 )
-                return _commands;
-        }
+        ArgumentNullException.ThrowIfNull(admin);
+        token.ThrowIfCancellationRequested();
+        var doc = await admin.RunCommand(new BsonDocument("listCommands", 1), null, token);
+        token.ThrowIfCancellationRequested();
+        if (doc is null || !doc.TryGetValue("commands", out var commands) || !commands.IsBsonDocument)
+            throw new InvalidOperationException("MongoDB listCommands response must contain a 'commands' document.");
 
-        var listCommands = BsonDocument.Parse("{ listCommands: 1}");
-        var doc       = await admin.RunCommand(listCommands, token);
-
-        lock (_commands)
+        var result = new List<CommandDef>();
+        foreach (var command in commands.AsBsonDocument.Elements)
         {
-            _commands.Clear();
-            foreach (var cmd in doc["commands"]?.AsBsonDocument.Elements ?? [])
+            token.ThrowIfCancellationRequested();
+            if (string.IsNullOrWhiteSpace(command.Name) || !command.Value.IsBsonDocument)
+                throw new InvalidOperationException($"MongoDB listCommands entry 'commands.{command.Name}' must have a non-empty name and a metadata document.");
+
+            var metadata = command.Value.AsBsonDocument;
+            var help = string.Empty;
+            if (metadata.TryGetValue("help", out var helpValue))
             {
-                var name    = cmd.Name;
-                var help    = cmd.Value["help"].AsString.Replace("\n", "<br/>");
-                var isAdmin = cmd.Value["adminOnly"].AsBoolean;
-
-                _commands.Add(new(name, new (help), isAdmin));
+                if (!helpValue.IsString)
+                    throw new InvalidOperationException($"MongoDB listCommands field 'commands.{command.Name}.help' must be a string when present.");
+                help = helpValue.AsString;
             }
-            return _commands;
+
+            var adminOnly = true;
+            if (metadata.TryGetValue("adminOnly", out var adminOnlyValue))
+            {
+                if (!adminOnlyValue.IsBoolean)
+                    throw new InvalidOperationException($"MongoDB listCommands field 'commands.{command.Name}.adminOnly' must be a boolean when present.");
+                adminOnly = adminOnlyValue.AsBoolean;
+            }
+
+            var encodedHelp = WebUtility.HtmlEncode(help).Replace("\r\n", "\n").Replace('\r', '\n').Replace("\n", "<br/>");
+            result.Add(new(command.Name, new MarkupString(encodedHelp), adminOnly));
         }
+
+        return result.AsReadOnly();
     }
 }

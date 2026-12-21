@@ -1,5 +1,4 @@
-﻿@using Newtonsoft.Json.Linq
-@using Rms.Risk.Mango.Components.JForms
+﻿@using Rms.Risk.Mango.Components.JForms
 @inherits CmdBase
 @attribute [MongoCommand(CmdType.Read, "List databases", "Informational")]
 
@@ -28,17 +27,6 @@
         <div class="form-row">
             <JFormCommand CommandTemplate="@CommandTemplate" Template="@_template" CommandChanged="@OnCommandChanged"/>
         </div>
-        <div class="form-row">
-            <FormJson Value="@(Parameters?.CommandJson)" Class="cmd-json" />
-        </div>
-        <div class="form-row">
-            <TableControl Items="@_parsedResultPivotData" PageSize="35">
-                <TableColumnControl Field="Name" Name="Database Name" />
-                <TableColumnControl Field="Size" Name="Size on disk" Format="N0" />
-                <TableColumnControl Field="IsEmpty" Name="Empty" />
-            </TableControl>
-            <FormJson Value="@Result" Class="res-json"/>
-        </div>
     </div>
 }
 
@@ -55,16 +43,6 @@
     ""listDatabases"" : 1
 }";
 
-    private class ResultItem
-    {
-        public string Name { get; set; } = string.Empty;
-        public long Size { get; set; }
-        public bool IsEmpty { get; set; }
-    }
-
-    private IReadOnlyCollection<ResultItem> _parsedResult = [];
-    private IPivotedData _parsedResultPivotData = new List<ResultItem>().ToPivotData();
-
     protected override void OnAfterRender(bool firstRender)
     {
         if (!firstRender)
@@ -74,44 +52,6 @@
             Parameters.RequiredConnectionType = CommandParams.DatabaseConnectionType.Admin;
             Parameters.NeedConfirmation = false;
         }
-    }
-
-    protected override void OnResultReceived()
-    {
-        _parsedResult = GetParsedResult();
-        _parsedResultPivotData = _parsedResult.ToPivotData();
-        InvokeAsync(StateHasChanged);
-    }
-
-    private IReadOnlyCollection<ResultItem> GetParsedResult()
-    {
-        var list = new List<ResultItem>();
-        if (Result == null)
-            return list;
-
-        var res = JsonUtils.FromJson<JToken>(Result);
-        if (res == null)
-            return list;
-
-        var databases = res["databases"]?.Value<JArray>();
-        if (databases == null) 
-            return list;
-
-        foreach (var doc in databases)
-        {
-            var name    = doc["name"]?.Value<string>() ?? "???";
-            var size    = doc["sizeOnDisk"]?.Value<long>() ?? 0L;
-            var isEmpty = doc["empty"]?.Value<bool>() ?? true;
-
-            list.Add(new()
-            {
-                Name    = name,
-                Size    = size,
-                IsEmpty = isEmpty
-            });
-        }
-
-        return list;
     }
 
 }

@@ -34,7 +34,7 @@
                                 data-toggle="tab"
                                 role="tab"
                                 aria-controls="nav-home"
-                                aria-selected="@IsSelected(tabPage)" @onclick=@(() => ActivatePage(tabPage))>
+                                aria-selected="@(IsSelected(tabPage) ? "true" : "false")" @onclick=@(() => ActivatePage(tabPage))>
                                     @tabPage.Text
                                 </a>
                             </li>

@@ -1,0 +1,52 @@
+@inherits SchemaStudioDialogBase
+@using Rms.Risk.Mango.Pivot.UI.SchemaEditor
+
+@*
+ *                                dbMango
+ *
+ * Copyright 2025 Deutsche Bank AG
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *@
+<SchemaStudioDialog Error="@Error" Message="@Message" CloseEnabled="@(!Busy)" CloseRequested="Close">
+    @if (Command != null)
+    {
+        <section class="schema-deployment">
+            <h4>Explicit server validator change</h4>
+            <p>This changes write validation, not existing documents. Inspect the complete command before proceeding.</p>
+            <div class="schema-page-toolbar">
+                <FormItemSelect T="string" Name="Validation level" Enabled="@(!Busy)" Value="@ValidationLevel"
+                    ValueChanged="ValidationLevelChanged" Values="@(new[] { "strict", "moderate", "off" })" />
+                <FormItemSelect T="string" Name="Validation action" Enabled="@(!Busy)" Value="@ValidationAction"
+                    ValueChanged="ValidationActionChanged" Values="@(new[] { "error", "warn" })" />
+            </div>
+            <details>
+                <summary>Existing collection options</summary>
+                <FormJson Value="@SchemaEditorSession.Format(OriginalOptions!)" />
+            </details>
+            <FormJson Value="@SchemaEditorSession.Format(Command)" />
+            <FormButton Name="Confirm audited server change..." Class="btn-outline-danger" Enabled="@(!Busy)" OnClick="DeployRequested" />
+        </section>
+    }
+</SchemaStudioDialog>
+
+@code {
+    [Parameter] public BsonDocument? Command { get; set; }
+    [Parameter] public BsonDocument? OriginalOptions { get; set; }
+    [Parameter] public string ValidationLevel { get; set; } = "strict";
+    [Parameter] public EventCallback<string> ValidationLevelChanged { get; set; }
+    [Parameter] public string ValidationAction { get; set; } = "error";
+    [Parameter] public EventCallback<string> ValidationActionChanged { get; set; }
+    [Parameter] public EventCallback DeployRequested { get; set; }
+}

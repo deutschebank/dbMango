@@ -46,7 +46,8 @@ internal class CodeEditorInteropTests
         {
             await renderer.RenderComponentAsync(editorType);
             var editor = (ComponentBase)activator.Component!;
-            var onAfterRender = editorType.GetMethod("OnAfterRenderAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var editorRuntimeType = editor.GetType();
+            var onAfterRender = editorRuntimeType.GetMethod("OnAfterRenderAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
             await (Task)onAfterRender.Invoke(editor, [true])!;
             await (Task)onAfterRender.Invoke(editor, [false])!;
             await editor.SetParametersAsync(ParameterView.FromDictionary(new Dictionary<string, object?>
@@ -56,9 +57,39 @@ internal class CodeEditorInteropTests
             }));
             await (Task)onAfterRender.Invoke(editor, [false])!;
 
-            Assert.That(js.Calls, Does.Contain(editorType == typeof(FormCodeEditor) ? "create" : "DashboardUtils.LoadCodeEditor"));
+            Assert.That(js.Calls, Does.Contain("create"));
             Assert.That(js.Calls.Count(x => x == "DashboardUtils.CodeEditor_SetValue"), Is.GreaterThanOrEqualTo(2));
             Assert.That(js.Calls, Does.Contain("DashboardUtils.CodeEditor_SetParam"));
+        });
+    }
+
+    [Test]
+    public async Task FormEditorRevealsAfterUpdatingTextAndOnlyForNewRequests()
+    {
+        var js = new TestJavaScript();
+        var activator = new CapturingActivator();
+        await using var provider = new ServiceCollection().AddLogging().AddSingleton<IJSRuntime>(js)
+            .AddSingleton<IComponentActivator>(activator).BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            await renderer.RenderComponentAsync<FormCodeEditor>();
+            var editor = (FormCodeEditor)activator.Component!;
+            var afterRender = typeof(FormCodeEditor).GetMethod("OnAfterRenderAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            await (Task)afterRender.Invoke(editor, [true])!;
+            await (Task)afterRender.Invoke(editor, [false])!;
+            js.Calls.Clear();
+            await editor.SetParametersAsync(ParameterView.FromDictionary(new Dictionary<string, object?>
+            { ["Text"] = "new text", ["RevealRange"] = (0, 3, 1L) }));
+            await (Task)afterRender.Invoke(editor, [false])!;
+            Assert.That(js.Calls, Is.EqualTo(new[] { "DashboardUtils.CodeEditor_SetValue", "reveal" }));
+            Assert.That(js.RevealArguments, Is.EqualTo(new object[] { 0, 3, false }));
+            await (Task)afterRender.Invoke(editor, [false])!;
+            Assert.That(js.Calls.Count(x => x == "reveal"), Is.EqualTo(1));
+            await editor.SetParametersAsync(ParameterView.FromDictionary(new Dictionary<string, object?> { ["RevealRange"] = (0, 3, 2L), ["FocusOnReveal"] = true }));
+            await (Task)afterRender.Invoke(editor, [false])!;
+            Assert.That(js.Calls.Count(x => x == "reveal"), Is.EqualTo(2));
+            Assert.That(js.RevealArguments, Is.EqualTo(new object[] { 0, 3, true }));
         });
     }
 
@@ -145,12 +176,14 @@ internal class CodeEditorInteropTests
             await renderer.RenderComponentAsync(editorType, ParameterView.FromDictionary(
                 new Dictionary<string, object?> { ["TextChanged"] = callback }));
             var editor = (ComponentBase)activator.Component!;
-            var afterRender = editorType.GetMethod("OnAfterRenderAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var editorRuntimeType = editor.GetType();
+            var afterRender = editorRuntimeType.GetMethod("OnAfterRenderAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
             await (Task)afterRender.Invoke(editor, [true])!;
             await (Task)afterRender.Invoke(editor, [false])!;
             var writes = js.Calls.Count(x => x == "DashboardUtils.CodeEditor_SetValue");
 
-            await (Task)editorType.GetMethod(callbackMethod)!.Invoke(editor, ["user text"])!;
+            var method = editorRuntimeType.GetMethod(callbackMethod) ?? editorRuntimeType.GetMethod("UpdateScriptField")!;
+            await (Task)method.Invoke(editor, ["user text"])!;
             await (Task)afterRender.Invoke(editor, [false])!;
             Assert.That(changed, Is.EqualTo("user text"));
             Assert.That(js.Calls.Count(x => x == "DashboardUtils.CodeEditor_SetValue"), Is.EqualTo(writes));
@@ -169,6 +202,7 @@ internal class CodeEditorInteropTests
         public List<string> Calls { get; } = [];
         public bool Fail { get; set; }
         public string? Mode { get; private set; }
+        public object?[]? RevealArguments { get; private set; }
 
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
         {
@@ -199,6 +233,7 @@ internal class CodeEditorInteropTests
             public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
             {
                 owner.Calls.Add(identifier);
+                if (identifier == "reveal") owner.RevealArguments = args;
                 if (owner.Fail) throw new JSException("editor failed");
                 if (identifier == "create" && typeof(TValue) == typeof(IJSObjectReference))
                     return new ValueTask<TValue>((TValue)(object)new TestReference(owner, false));
@@ -208,6 +243,7 @@ internal class CodeEditorInteropTests
             public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
             {
                 owner.Calls.Add(identifier);
+                if (identifier == "reveal") owner.RevealArguments = args;
                 if (owner.Fail) throw new JSException("editor failed");
                 return new ValueTask<TValue>(default(TValue)!);
             }

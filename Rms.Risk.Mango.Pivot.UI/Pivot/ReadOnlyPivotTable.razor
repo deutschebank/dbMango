@@ -49,45 +49,24 @@
     }
 </style>
 
-<div class="@ChartClass">
-    <div class="chart-canvas ml-3">
-        <ChartComponent ChartJsConfig="@ChartConfig"/>
-    </div>
-</div>
-
-@if (PivotData is { Count: > 0 } 
- && (ShowIfEmpty || (!PivotData.Get(0, 0)?.ToString()?.Equals("No results") ?? false)))
-{
-    @if (!string.IsNullOrEmpty(Title))
-    {
-        <h2>@Title</h2>
-    }
-    <TableControl Class="table table-hover table-striped table-forge fit-content" 
-                  Grouping="@BoundGrouping"
-                  Items="@PivotData" 
-                  PageSize="@Rows" 
-                  @bind-FilteredRowIndices="FilteredRows"
-                  CellStyle="GetCellStyle"
-                  GetCellClassCallback="GetCellClassCallback"
-                  Totals="@VisibleTotals"
-                  @bind-SortMode="SortMode"
-                  @bind-CurrentSortColumn="SortColumn"
-                  >
-        @foreach (var field in PivotData.Headers)
-        {
-
-            var headerStyle = HeaderStyles.GetValueOrDefault(field, "");
-
-            <TableColumnControl Name="@field" Field="@field" Format="@GetFormat(field)" ShowTotals="@ShouldShowTotals(field)" Class="@ColumnClass" HeaderStyle="@headerStyle">
-                <Template>
-                    <span @onclick="@(() => OnCellClick(context.Row, field))">
-                        @TableControl.ConvertToString(TableControl.GetValue(context.Data, field, context.Row), GetFormat(field))
-                    </span>
-                </Template>
-            </TableColumnControl>
-        }
-    </TableControl>
-}
+<PivotDataTable ChartClass="@ChartClass"
+                ChartConfig="@ChartConfig"
+                Data="@PivotData"
+                ShowIfEmpty="@ShowIfEmpty"
+                Title="@Title"
+                Grouping="@BoundGrouping"
+                Rows="@Rows"
+                @bind-FilteredRows="FilteredRows"
+                CellStyle="GetCellStyle"
+                GetCellClassCallback="GetCellClassCallback"
+                Totals="@VisibleTotals"
+                @bind-SortMode="SortMode"
+                @bind-SortColumn="SortColumn"
+                HeaderStyles="@HeaderStyles"
+                ColumnClass="@ColumnClass"
+                GetFormat="GetFormat"
+                ShouldShowTotals="ShouldShowTotals"
+                OnCellClick="@(async (row, field) => await OnCellClick(row, field))" />
 </div>
 
 @code{
@@ -282,57 +261,11 @@
         return desc;
     }
 
-    private async Task CopyCsvInternal()
-    {
-        if (PivotData is not { Count: > 0 })
-            return;
+    private Task CopyCsvInternal() =>
+        PivotExportHelper.CopyCsvAsync(PivotData, Js, Modal);
 
-        try
-        {
-            var csv = PivotData.CopyToCsv();
-            await Js.InvokeVoidAsync("DashboardUtils.CopyToClipboard", csv);
-        }
-        catch (Exception e)
-        {
-            await ModalDialogUtils.ShowExceptionDialog(Modal, "Error copying pivot data", e);
-        }
-    }
-
-    private async Task ExportCsvInternal(string destFileName)
-    {
-        if (PivotData is not { Count: > 0 })
-            return;
-
-        try
-        {
-            await using var writer = new StringWriter();
-            PivotData.WriteToCsv(writer);
-            var data = writer.ToString();
-
-            var url = await PivotSharingService.ExportToCsv(
-                destFileName,
-                data
-            );
-
-            @* var url = await DownloadController.GetDownloadLink( *@
-            @*     _storage, *@
-            @*     _passwordManager, *@
-            @*     _singleUseTokenService, *@
-            @*     fileName => *@
-            @*     { *@
-            @*         _pivotRows![0].PivotData.WriteToCsv(fileName); *@
-            @*         return Task.CompletedTask; *@
-            @*     }, *@
-            @*     destFileName *@
-            @*     ); *@
-
-            await Js.InvokeVoidAsync("open", $"{NavigationManager.BaseUri}{url}", "_blank");
-        }
-        catch (Exception e)
-        {
-            await ModalDialogUtils.ShowExceptionDialog(Modal, "Error exporting pivot data", e);
-        }
-    }
+    private Task ExportCsvInternal(string destFileName) =>
+        PivotExportHelper.ExportCsvAsync(PivotData, destFileName, Js, PivotSharingService, NavigationManager, Modal);
 
 	// ReSharper disable once UnusedMember.Local
 	private List<int>? FilteredRows

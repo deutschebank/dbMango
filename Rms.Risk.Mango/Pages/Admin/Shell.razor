@@ -15,6 +15,8 @@
 @inject NavigationManager         NavigationManager
 @inject IUserSession              UserSession
 @inject IJSRuntime                JsRuntime
+@inject IBrowserInteropService    BrowserInterop
+@inject IMarkdownRenderer         MarkdownRenderer
 @inject IDocumentationService     DocService
 @inject IOptions<DbMangoSettings> Settings
 @inject ICommandListService       CommandListService
@@ -224,12 +226,6 @@
     private EditContext  EditContext    => _editContext!;
     private bool         CanCopyUrl     => JsonUtils.IsValidJson(Text);
     private bool         CanCopyResults => !string.IsNullOrWhiteSpace(ResultStr) && !ShowDoc;
-
-    private readonly MarkdownPipeline _htmlPipeline = new MarkdownPipelineBuilder()
-           .UseAdvancedExtensions()
-           .UseColorCode()
-           .Build()
-        ;
 
     // ReSharper disable once NotAccessedPositionalProperty.Global
     public record ShardProperties(string ReplicaSet, string Host, int Port);
@@ -503,19 +499,8 @@
         await InvokeAsync(StateHasChanged);
     }
 
-    public static async Task<string?> CanExecuteCommand(IUserSession userSession, Func<Func<Task>, Task> invokeAsync, IModalService modal, bool checkExtraInfo = true)
-    {
-        string? ticket = null;
-        await invokeAsync(async () => ticket = await TaskNumberCheck.GetTicket(
-            userSession,
-            current => ModalDialogUtils.ShowConfirmationDialogWithInput(
-                modal, "Elevated execution",
-                "Please enter a valid task number number to continue. It needs to be in execution state and has an open time window.",
-                "Valid task number:", current),
-            error => ModalDialogUtils.ShowInfoDialog(modal, "Execution not allowed", error),
-            checkExtraInfo));
-        return ticket;
-    }
+    public static Task<string?> CanExecuteCommand(IUserSession userSession, Func<Func<Task>, Task> invokeAsync, IModalService modal, bool checkExtraInfo = true)
+        => ElevatedExecutionService.CanExecuteCommandAsync(userSession, invokeAsync, modal, checkExtraInfo);
 
     public static void UpdateComment(BsonDocument parsed, string ticket, string email)
     {
@@ -541,12 +526,10 @@
 
     private Task Display(IEnumerable<BsonDocument> res)
     {
-        var json = res.ToJson(new() { Indent = true });
+        var json = BsonJsonHelper.ToIndentedJson(res);
 
         ResultStr = json;
-
-        var md = $"```json\n{json}\n```";
-        Result = new(Markdown.ToHtml(md, _htmlPipeline));
+        Result    = MarkdownRenderer.CodeBlockToMarkup(json, "json");
 
         return InvokeAsync(StateHasChanged);
     }
@@ -568,20 +551,7 @@
     private void SyncUrl(string? json = null)
     {
         var url = GetUrl(json);
-
-        _ = ChangeUrlAsync();
-
-        async Task ChangeUrlAsync()
-        {
-            try
-            {
-                await JsRuntime.InvokeVoidAsync("DashboardUtils.ChangeUrl", url);
-            }
-            catch (Exception)
-            {
-                // URL synchronization is best effort.
-            }
-        }
+        _ = BrowserInterop.ChangeUrlAsync(url);
     }
 
     private string GetUrl(string? json)
@@ -604,11 +574,10 @@
 
     private async Task LoadDocumentation()
     {
-        var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        var hint = $"```javascript\n{await DocService.TryGetHint(CommandName!, cts.Token) ?? ""}\n```";
+        var cts  = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var hint = await DocService.TryGetHint(CommandName!, cts.Token) ?? "";
 
-
-        Doc = new(Markdown.ToHtml(hint, _htmlPipeline) );
+        Doc = MarkdownRenderer.CodeBlockToMarkup(hint, "javascript");
 
         await InvokeAsync(StateHasChanged);
 
@@ -619,8 +588,7 @@
             return;
         }
 
-        var html = Markdown.ToHtml(md, _htmlPipeline);
-        Description = new(html);
+        Description = MarkdownRenderer.ToMarkup(md);
 
         await InvokeAsync(StateHasChanged);
     }

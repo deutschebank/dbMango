@@ -69,7 +69,7 @@
     [Parameter] public bool                  Vertical                              { get; set; }
 
     /// <summary>Optional host callbacks for the MongoDB visual query editor.</summary>
-    [Parameter] public Func<string, PivotDefinition, FilterExpressionTree.ExpressionGroup?, Rms.Risk.Mango.Pivot.UI.AggregationEditor.AggregationEditorContext>? CreateAggregationEditorContext { get; set; }
+    [Parameter] public Func<string, PivotDefinition, FilterExpressionTree.ExpressionGroup?, AggregationEditorContext>? CreateAggregationEditorContext { get; set; }
 
     private string Filter
     {

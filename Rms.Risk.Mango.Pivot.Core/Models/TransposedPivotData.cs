@@ -92,18 +92,8 @@ public class TransposedPivotData : NotifyPropertyChangedBase, IPivotedData
     public int                         Count   => _transposedData?.Count ?? _data.Count;
 
     /// <inheritdoc />
-    public Dictionary<string, int> GetColumnPositions()
-    {
-        var dict = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-
-        // this is safer than calling ToDictionary as it handles duplicate headers
-        foreach ( var (key, pos) in Headers.Select((x, i) => (Key: x, Value: i)) )
-        {
-            dict.TryAdd(key, pos);
-        }
-
-        return dict;
-    }
+    public Dictionary<string, int> GetColumnPositions() =>
+        PivotColumnIndexBuilder.Build(Headers, ignoreCase: true);
 
     /// <inheritdoc />
     public object? Get( int col, int row )
