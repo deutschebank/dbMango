@@ -16,111 +16,18 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  *@
-﻿<link rel="stylesheet" href="codemirror/5.59.1/lib/codemirror.css" />
-<link rel="stylesheet" href="codemirror/5.59.1/addon/scroll/simplescrollbars.css" />
-<link rel="stylesheet" href="codemirror/5.59.1/addon/display/fullscreen.css" />
-<link rel="stylesheet" href="codemirror/5.59.1/addon/fold/foldgutter.css" />
-<link rel="stylesheet" href="codemirror/5.59.1/addon/hint/show-hint.css">
-<link rel="stylesheet" href="codemirror/5.59.1/theme/lucario.css" />
-<link rel="stylesheet" href="css/wf-converter.css" />
-
-<style>
-    .CodeMirror {
-        height: 100%;
-        min-height: 35px;
-    }
-</style>
-
-<div class="@Class @(_initialized ? "" : "d-none")">
-    <textarea id="TECCodeMirrorArea" class="wf-converter-codetextarea h-100 w-100" @bind-value="Text" @bind-value:event="oninput" rows="@Rows"></textarea>
+<div class="@Class">
+    <FormCodeEditor Text="@Text"
+                    TextChanged="@TextChanged"
+                    MediaType="@MimeType"
+                    Readonly="@Readonly" />
 </div>
-<div class="d-none" @ref="_scriptEditorReference"></div>
 
 @code {
-    [Parameter] public string Class { get; set; } = "";
-
-    [Parameter] public string Text { get; set; } = "";
+    [Parameter] public string                Class       { get; set; } = "";
+    [Parameter] public string                Text        { get; set; } = "";
     [Parameter] public EventCallback<string> TextChanged { get; set; }
-    [Parameter] public int    Rows                       { get; set; } = 50;
-    [Parameter] public string MimeType                   { get; set; } = "text/plain";
-
-    [Parameter] public bool Readonly { get; set; }
-
-    [Inject] public IJSRuntime? JsRuntime { get; set; }
-
-    private bool                                        _initialized     = false;
-    private bool                                        _refreshRequired = false;
-    private DotNetObjectReference<TextEditorComponent>? _objRef          = null;
-    private ElementReference                            _scriptEditorReference;
-    private string?                                     _appliedText;
-    private bool                                        _appliedReadonly;
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (firstRender)
-        {
-            _objRef = DotNetObjectReference.Create(this);
-
-            var initialReadonly = Readonly;
-            await InvokeEditorAsync("DashboardUtils.LoadCodeEditor", "TECCodeMirrorArea", MimeType, _scriptEditorReference, _objRef, "UpdateTextField", initialReadonly);
-            _appliedReadonly = initialReadonly;
-            _initialized = true;
-            _refreshRequired = true;
-
-            await InvokeAsync(StateHasChanged);
-            return;
-        }
-
-        if (!_initialized)
-            return;
-
-        if (_refreshRequired)
-        {
-            _refreshRequired = false;
-            await InvokeEditorAsync("DashboardUtils.CodeEditor_Refresh", _scriptEditorReference);
-            var text = Text;
-            await InvokeEditorAsync("DashboardUtils.CodeEditor_SetValue", _scriptEditorReference, text);
-            _appliedText = text;
-        }
-
-        if (_appliedText != Text)
-        {
-            var text = Text;
-            await InvokeEditorAsync("DashboardUtils.CodeEditor_SetValue", _scriptEditorReference, text);
-            _appliedText = text;
-        }
-
-        if (_appliedReadonly != Readonly)
-        {
-            var readOnly = Readonly;
-            await InvokeEditorAsync("DashboardUtils.CodeEditor_SetParam", _scriptEditorReference, "readOnly", readOnly);
-            _appliedReadonly = readOnly;
-        }
-    }
-
-    private async ValueTask InvokeEditorAsync(string identifier, params object?[] args)
-    {
-        try
-        {
-            await (JsRuntime ?? throw new InvalidOperationException("JS Runtime must be injected"))
-                .InvokeVoidAsync(identifier, args);
-        }
-        catch (JSException ex)
-        {
-            throw new InvalidOperationException($"Code editor operation '{identifier}' failed.", ex);
-        }
-    }
-
-    [JSInvokable("UpdateTextField")]
-    public async Task UpdateTextField(string codeValue)
-    {
-        if (Text == codeValue)
-            return;
-
-        Text = codeValue;
-        _appliedText = codeValue;
-        await TextChanged.InvokeAsync(codeValue);
-        await InvokeAsync(StateHasChanged);
-    }
-
+    [Parameter] public int                   Rows        { get; set; } = 50;
+    [Parameter] public string                MimeType    { get; set; } = "text/plain";
+    [Parameter] public bool                  Readonly    { get; set; }
 }

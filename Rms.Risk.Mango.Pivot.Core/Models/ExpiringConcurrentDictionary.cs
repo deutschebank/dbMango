@@ -127,17 +127,8 @@ public class ExpiringConcurrentDictionary<TKey, TValue> : IDisposable where TVal
     /// Removes expired elements from the dictionary.
     /// If elements implement <see cref="IDisposable"/>, they are disposed upon removal.
     /// </summary>
-    public void RemoveExpiredElements()
-    {
-        var now = DateTime.UtcNow;
-        foreach (var key in _dictionary.Keys)
-        {
-            if (_dictionary.TryGetValue(key, out var entry) && entry.Expiration <= now)
-            {
-                RemoveEntry(key, entry.Value);
-            }
-        }
-    }
+    public void RemoveExpiredElements() =>
+        ExpiringCacheCore.RemoveExpired(_dictionary, DisposeIfNecessary);
 
     /// <summary>
     /// Removes an element by key.

@@ -25,7 +25,11 @@
     <div class="w-100 pl-2 pr-2 mb-2">
         <input class="form-control z-auto" type="search" placeholder="Search..." @bind-value="SearchString" @bind-value:event="oninput" />
     </div>
-    <DragDropList TNode="ItemWithSelection" Class="" Value="FilteredSelectedItems" Dropped="OnSelectedDropped">
+    <DualListSelector TNode="ItemWithSelection"
+                      SelectedItems="FilteredSelectedItems"
+                      UnselectedItems="FilteredUnselectedItems"
+                      OnSelectedDropped="OnSelectedDropped"
+                      OnUnselectedDropped="OnUnselectedDropped">
         <ItemTemplate>
             <div class="flex-stack-horizontal">
                 <label class="input-group-text w-25 @LabelClass" style="min-width: 200px;">@context.Text</label>
@@ -35,18 +39,7 @@
                 </label>
             </div>
         </ItemTemplate>
-    </DragDropList>
-    <DragDropList TNode="ItemWithSelection" Class="mt-2" Value="FilteredUnselectedItems" Dropped="OnUnselectedDropped">
-        <ItemTemplate>
-            <div class="flex-stack-horizontal">
-                <label class="input-group-text w-25 @LabelClass" style="min-width: 200px;">@context.Text</label>
-                <label class="toggle-switch toggle-switch-xs input-group-text" style="display: inline-block">
-                    <input type="checkbox" @bind="context.IsSelected" @bind:after="(() => OnCheckboxChanged(context))" />
-                    <span class="slider" data-label-on="on" data-label-off="off"></span>
-                </label>
-            </div>
-        </ItemTemplate>
-    </DragDropList>
+    </DualListSelector>
 </div>
 
 @code {

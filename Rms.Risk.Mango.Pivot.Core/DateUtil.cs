@@ -16,9 +16,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-﻿using System.Diagnostics;
+using System.Diagnostics;
 
-namespace Rms.Risk.Mango.Pivot.UI.Services;
+namespace Rms.Risk.Mango.Pivot.Core;
 
 /// <summary>Utilities for date encodings, epoch offsets, and London time conversions.</summary>
 public class DateUtil

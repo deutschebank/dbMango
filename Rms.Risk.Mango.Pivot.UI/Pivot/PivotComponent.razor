@@ -180,7 +180,7 @@
 
     [Parameter] public IPivotTableDataSource PivotService   { get; set; } = null!;
     /// <summary>Optional authorized callbacks for the visual aggregation query dialog.</summary>
-    [Parameter] public Func<string, PivotDefinition, FilterExpressionTree.ExpressionGroup?, Rms.Risk.Mango.Pivot.UI.AggregationEditor.AggregationEditorContext>? CreateAggregationEditorContext { get; set; }
+    [Parameter] public Func<string, PivotDefinition, FilterExpressionTree.ExpressionGroup?, AggregationEditorContext>? CreateAggregationEditorContext { get; set; }
     [Parameter] public bool                  ShowCollection { get; set; } = true;
     [Parameter] public Func<string, Task<BsonDocument?>> GetSchema { get; set; } = (_) => Task.FromResult<BsonDocument?>(null);
     [Parameter] public string? Collection

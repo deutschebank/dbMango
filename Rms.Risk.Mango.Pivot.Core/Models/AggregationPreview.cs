@@ -1,4 +1,4 @@
-﻿/* 
+/* 
  *                                dbMango
  *
  * Copyright 2025 Deutsche Bank AG
@@ -20,7 +20,7 @@ using System.Text;
 using MongoDB.Bson;
 using Rms.Risk.Mango.Pivot.Core.Models;
 
-namespace Rms.Risk.Mango.Pivot.UI.AggregationEditor;
+namespace Rms.Risk.Mango.Pivot.Core.Models;
 
 /// <summary>Captured host callbacks; no application-specific services are required by the editor.</summary>
 public sealed class AggregationEditorContext

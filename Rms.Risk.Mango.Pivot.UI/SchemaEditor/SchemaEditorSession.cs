@@ -21,6 +21,7 @@ using System.Text;
 using System.Text.Json;
 using MongoDB.Bson;
 using MongoDB.Bson.IO;
+using Rms.Risk.Mango.Pivot.UI.Services;
 using JsonTokenType = System.Text.Json.JsonTokenType;
 
 namespace Rms.Risk.Mango.Pivot.UI.SchemaEditor;
@@ -28,8 +29,7 @@ namespace Rms.Risk.Mango.Pivot.UI.SchemaEditor;
 /// <summary>Owns atomic BSON-preserving edits, pending text and bounded undo history.</summary>
 public sealed class SchemaEditorSession
 {
-    private readonly List<(BsonDocument Document, long State)> _undo = [];
-    private readonly List<(BsonDocument Document, long State)> _redo = [];
+    private readonly UndoRedoHistory<(BsonDocument Document, long State)> _history = new(maxEntries: 40);
     private long _nextState;
     private BsonDocument _document = new();
     private string _committedText = "{}";
@@ -40,11 +40,11 @@ public sealed class SchemaEditorSession
     public bool HasPendingText => Text != _committedText &&
         Text.ReplaceLineEndings("\n") != _committedText.ReplaceLineEndings("\n");
     /// <summary>Whether an earlier edit is available.</summary>
-    public bool CanUndo => _undo.Count > 0;
+    public bool CanUndo => _history.CanUndo;
     /// <summary>Whether an undone edit is available.</summary>
-    public bool CanRedo => _redo.Count > 0;
+    public bool CanRedo => _history.CanRedo;
     /// <summary>Changes on every committed model transition, including Undo and Redo.</summary>
-    public long Revision { get; private set; }
+    public long Revision => _history.Revision;
     /// <summary>Identifies a document state and is restored by Undo/Redo for associated review progress.</summary>
     public long StateId { get; private set; }
     /// <summary>A detached snapshot; mutations must go through Edit or Replace.</summary>
@@ -127,11 +127,9 @@ public sealed class SchemaEditorSession
         EnsureNoPendingText();
         var detached = Parse(Format(schema));
         if (_document.Equals(detached)) return;
-        Remember(_undo, _document, StateId);
-        _redo.Clear();
+        _history.Push((_document.DeepClone().AsBsonDocument, StateId));
         _document = detached;
         StateId = ++_nextState;
-        Revision++;
         SynchronizeText();
     }
 
@@ -144,11 +142,9 @@ public sealed class SchemaEditorSession
         CheckSize(formatted);
         if (!_document.Equals(parsed))
         {
-            Remember(_undo, _document, StateId);
-            _redo.Clear();
+            _history.Push((_document.DeepClone().AsBsonDocument, StateId));
             _document = parsed;
             StateId = ++_nextState;
-            Revision++;
         }
         Text = _committedText = formatted;
     }
@@ -183,12 +179,9 @@ public sealed class SchemaEditorSession
     public void Undo()
     {
         EnsureNoPendingText();
-        if (!CanUndo) return;
+        if (!_history.TryUndo((_document.DeepClone().AsBsonDocument, StateId), out var restored)) return;
         InputErrors.Clear();
-        Remember(_redo, _document, StateId);
-        (_document, StateId) = _undo[^1];
-        _undo.RemoveAt(_undo.Count - 1);
-        Revision++;
+        (_document, StateId) = restored;
         SynchronizeText();
     }
 
@@ -196,12 +189,9 @@ public sealed class SchemaEditorSession
     public void Redo()
     {
         EnsureNoPendingText();
-        if (!CanRedo) return;
+        if (!_history.TryRedo((_document.DeepClone().AsBsonDocument, StateId), out var restored)) return;
         InputErrors.Clear();
-        Remember(_undo, _document, StateId);
-        (_document, StateId) = _redo[^1];
-        _redo.RemoveAt(_redo.Count - 1);
-        Revision++;
+        (_document, StateId) = restored;
         SynchronizeText();
     }
 
@@ -264,12 +254,6 @@ public sealed class SchemaEditorSession
     {
         if (text.Length > 2_000_000 || Encoding.UTF8.GetByteCount(text) > 2_000_000)
             throw new FormatException("Schema source or canonical export exceeds the 2 MB UTF-8 editor limit.");
-    }
-
-    private static void Remember(List<(BsonDocument Document, long State)> history, BsonDocument document, long state)
-    {
-        history.Add((document.DeepClone().AsBsonDocument, state));
-        if (history.Count > 40) history.RemoveAt(0);
     }
 
     private static string[] Segments(string pointer) => pointer.Length == 0 ? [] :

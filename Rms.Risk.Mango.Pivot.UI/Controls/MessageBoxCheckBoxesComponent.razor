@@ -57,13 +57,7 @@
 
 </div>
 
-<div class="form-row modal-footer w-100 p-0">
-    @if (ShowCancel)
-    {
-        <button class="btn btn-secondary" @onclick="@(()=>BlazoredModal.CancelAsync())">Cancel</button>
-    }
-    <button class="btn btn-primary" @onclick="@OnOK">@OkButtonName</button>
-</div>
+<ModalDialogFooter ShowCancel="@ShowCancel" OkButtonName="@OkButtonName" />
 
 @code
 {
@@ -79,11 +73,4 @@
     [Parameter] public string               Text         { get; set; } = "";
     [Parameter] public List<BoolNameValue>? Info         { get; set; }
     [Parameter] public string               OkButtonName { get; set; } = "OK";
-
-
-    private async Task OnOK()
-    {
-        await BlazoredModal.CloseAsync(ModalResult.Ok(true));
-    }
-
 }

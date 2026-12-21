@@ -26,29 +26,9 @@ public static class PivotedDataHelpers
     /// <summary>Creates CSV text containing headers and rows.</summary>
     public static string CopyToCsv(this IPivotedData data)
     {
-        var csv = new StringBuilder(1024);
-
-        // ordered headers
-        var headers = data.Headers;
-
-        // write header
-        csv.AppendLine(string.Join(",", headers));
-
-        var sb = new StringBuilder(1024);
-        for (var i = 0; i < data.Count; i++)
-        {
-            sb.Clear();
-            for (var j = 0; j < headers.Count; j++)
-            {
-                if (j > 0)
-                    sb.Append(',');
-                sb.Append(ShieldElement(data.Get(j, i) ?? ""));
-            }
-
-            csv.AppendLine(sb.ToString());
-        }
-
-        return csv.ToString();
+        using var sw = new StringWriter(new StringBuilder(1024));
+        WriteToCsv(data, sw, writeHeader: true, formats: null);
+        return sw.ToString();
     }
 
     /// <summary>Writes pivot rows to a CSV file and returns the number of rows written.</summary>

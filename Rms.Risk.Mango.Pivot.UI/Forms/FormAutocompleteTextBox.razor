@@ -16,61 +16,19 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  *@
-﻿<div class="form-group @Class">
-    @if (!string.IsNullOrEmpty(Name))
-    {
-        <div class="flex-stack-horizontal form-mw">
-            <label for="@_id" class="input-group-text w-100">@Name</label>
-        </div>
-    }
-    <div class="input-group mr-sm-2">
-        @if (Icon != null)
-        {
-            <div class="input-group-prepend">
-                <div class="input-group-text">
-                    <div class="">
-                        <span class="ui-icon-font ui-icon-sm @Icon"></span>
-                    </div>
-                </div>
-            </div>
-        }
-        <datalist id="@_suggestionsId">
-            @foreach (var s in Suggestions.Take(Math.Min(500, Suggestions.Count)))
-            {
-                <option value="@s">@s</option>
-            }
-        </datalist>
-        <input id="@_id"  class="input-group-text w-100 text-left" autoComplete="on" list="@_suggestionsId" disabled="@IsDisabled" @bind-Value="Value" @bind-Value:event="onchange" />
-    </div>
-</div>
+@inherits FormFieldBase
+
+<FormTextAutocomplete Name="@Name"
+                      Value="@Value"
+                      ValueChanged="@ValueChanged"
+                      Values="@Suggestions"
+                      Placeholder="@Placeholder"
+                      Icon="@Icon"
+                      Class="@Class"
+                      Enabled="@Enabled" />
 
 @code {
-    private string _id = $"h{Random.Shared.Next():X8}";
-    private string _suggestionsId = $"h{Random.Shared.Next():X8}";
-
-    [Parameter] public string Name { get; set; } = "";
-
-    [Parameter]
-    public string Value
-    {
-        get;
-        set
-        {
-            if (field == value)
-                return;
-
-            field = value;
-            ValueChanged.InvokeAsync(field);
-        }
-    } = "";
-
-    [Parameter] public EventCallback<string>       ValueChanged { get; set; }
-    [Parameter] public List<string>                Suggestions  { get; set; } = [];
-    [Parameter] public string?                     Placeholder  { get; set; } = "";
-    [Parameter] public string?                     Icon         { get; set; }
-    [Parameter] public string                      Class        { get; set; } = "";
-    [Parameter] public bool                        Enabled      { get; set; } = true;
-
-    private bool IsDisabled => !Enabled;
-
+    [Parameter] public string                Value        { get; set; } = "";
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    [Parameter] public List<string>          Suggestions  { get; set; } = [];
 }

@@ -45,30 +45,15 @@
     }
     else
     {
-        <div class="form-group @Class">
-            <div class="flex-stack-horizontal form-mw">
-                <label for="@_id" class="input-group-text w-100">@Name</label>
-            </div>
-            <div class="input-group mr-sm-2">
-                @if (Icon != null)
-                {
-                    <div class="input-group-prepend">
-                        <div class="input-group-text">
-                            <div class="">
-                                <span class="ui-icon-font ui-icon-sm @Icon"></span>
-                            </div>
-                        </div>
-                    </div>
-                }
-                <div>
-                    <div class="@(_initialized ? "" : "d-none")">
-                        <textarea id="@_id" class="" @bind-value="Text" @bind-value:event="oninput"></textarea>
-                    </div>
-
-                    <div class="d-none" @ref="_scriptEditorReference"></div>
+        <FormFieldLayout FieldId="@_id" Name="@Name" Icon="@Icon" Class="@Class">
+            <div>
+                <div class="@(_initialized ? "" : "d-none")">
+                    <textarea id="@_id" class="" @bind-value="Text" @bind-value:event="oninput"></textarea>
                 </div>
+
+                <div class="d-none" @ref="_scriptEditorReference"></div>
             </div>
-        </div>
+        </FormFieldLayout>
     }
 </div>
 

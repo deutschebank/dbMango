@@ -131,28 +131,30 @@ public static class AdminServiceExtensions
         return stats.Sharded;
     }
 
+    private static BsonDocument CreateCollStatsCommand(string collectionName) =>
+        new()
+        {
+            { "collStats", collectionName },
+            { "scale", 1 },
+        };
+
     /// <summary>Gets summary statistics for a collection.</summary>
     public static async Task<CollectionStats> CollStats(
         this IMongoDbDatabaseAdminService service,
         string                            collectionName,
         CancellationToken                 token = default)
     {
-        var command = new BsonDocument
-        {
-            { "collStats", collectionName },
-            { "scale", 1 },
-        };
-        var res = await service.RunCommand(command, token);
+        var res = await service.RunCommand(CreateCollStatsCommand(collectionName), token);
 
         var stats = new CollectionStats
         {
-            Name           = res["ns"].ToString() ?? "",
-            Size           = res["size"].ToInt64(),
-            Count          = res["count"].ToInt64(),
-            StorageSize    = res["storageSize"].ToInt64(),
-            TotalIndexSize = res["totalIndexSize"].ToInt64(),
-            TotalSize      = res["totalSize"].ToInt64(),
-            Sharded        = res.Contains("sharded") && res["sharded"].ToBoolean(),
+            Name           = res.GetString("ns"),
+            Size           = res.GetInt64("size"),
+            Count          = res.GetInt64("count"),
+            StorageSize    = res.GetInt64("storageSize"),
+            TotalIndexSize = res.GetInt64("totalIndexSize"),
+            TotalSize      = res.GetInt64("totalSize"),
+            Sharded        = res.GetBoolean("sharded"),
             Details        = res
         };
         return stats;
@@ -164,12 +166,7 @@ public static class AdminServiceExtensions
         string                            collectionName,
         CancellationToken                 token = default)
     {
-        var command = new BsonDocument
-        {
-            { "collStats", collectionName },
-            { "scale", 1 },
-        };
-        var res = await service.RunCommand(command, token);
+        var res = await service.RunCommand(CreateCollStatsCommand(collectionName), token);
         var json = res.ToJson();
         return CollStatsModel.FromJson(json);
     }

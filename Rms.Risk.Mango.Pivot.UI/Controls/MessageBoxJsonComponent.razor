@@ -39,7 +39,7 @@
     <div>
 		@if (EnableWrite)
 		{
-			<div class="@ErrorBoxClass">@ErrorText</div>
+			<StatusBanner Message="@ErrorText" Severity="@(ErrorText == "Validated OK" ? "success" : "danger")" />
 			<TextEditorComponent Class="text-area" @bind-Text="Text" MimeType="application/json"/>
 		}
 		else if (Text.Length > 500_000)
@@ -51,20 +51,20 @@
 			<FormJson Value="Text" Class="text-area"/>
 		}
 
-		<div class="form-row modal-footer w-100 p-0">
-			<FormButton Name="" OnClick="OnCopy" Icon="icon-duplicate-document"/>
-			@if (Schema != null)
-			{
-				<FormButton Name="Validate" OnClick="OnValidate" Icon="icon-checkmark-sm"/>
-			}
-		    @if (EnableWrite)
-		    {
-			    <FormButton Name="" OnClick="OnPaste" Icon="icon-paste"/>
-			    <FormButton Name="Update" OnClick="OnUpdate" Icon="icon-document-upload-sm"/>
-			    <FormButton Name="Delete" OnClick="OnDelete" Icon="icon-trash-sm"/>
-		    }
-		    <FormButton Name="Cancel" IsPrimary="true" OnClick="@(() => BlazoredModal.CancelAsync())"/>
-	    </div>
+		<ModalDialogFooter ShowCopy="true" CopyText="@Text" ShowOk="false" ShowCancel="true" CancelIsPrimary="true">
+			<ExtraButtons>
+				@if (Schema != null)
+				{
+					<FormButton Name="Validate" OnClick="OnValidate" Icon="icon-checkmark-sm"/>
+				}
+				@if (EnableWrite)
+				{
+					<FormButton Name="" OnClick="OnPaste" Icon="icon-paste"/>
+					<FormButton Name="Update" OnClick="OnUpdate" Icon="icon-document-upload-sm"/>
+					<FormButton Name="Delete" OnClick="OnDelete" Icon="icon-trash-sm"/>
+				}
+			</ExtraButtons>
+		</ModalDialogFooter>
     </div>
 </div>
 
@@ -84,17 +84,6 @@
 	[Parameter] public BsonDocument? Schema  { get; set; }
 
 	private string ErrorText { get; set; } = "";
-	private string ErrorBoxClass => string.IsNullOrEmpty(ErrorText)
-		? "d-none"
-		: ErrorText == "Validated OK"
-			? "alert alert-success"
-			: "alert alert-danger";
-
-	private readonly MarkdownPipeline _htmlPipeline = new MarkdownPipelineBuilder()
-			//.UseAdvancedExtensions()
-			.UseColorCode()
-			.Build()
-		;
 
 	private async Task OnUpdate()
     {
@@ -112,20 +101,6 @@
             await BlazoredModal.CloseAsync(ModalResult.Ok(new ResultType { ShouldUpdate = false, Json = Text }));
     }
 
-    private async Task OnCopy()
-    {
-        try
-        {
-            await JsRuntime.InvokeVoidAsync("DashboardUtils.CopyToClipboard", Text);
-        }
-        catch (JSException ex)
-        {
-            await ModalDialogUtils.ShowExceptionDialog(Modal, "Error copying to clipboard", ex);
-            return;
-        }
-        await ModalDialogUtils.ShowInfoDialog(Modal, "Success", "Copied to the clipboard.");
-
-    }
     private async Task OnPaste()
     {
         if (!EnableWrite)

@@ -96,17 +96,8 @@ public class ExpiringObjectPool<TKey, TValue, TArg>
         _pool[key] = (item, DateTime.UtcNow.Add(_expiryDuration));
     }
 
-    private void CleanupExpiredObjects(object? state)
-    {
-        var now = DateTime.UtcNow;
-
-        // Remove expired objects
-        var expiredKeys = _pool.Where(pair => pair.Value.Expiry <= now).Select(pair => pair.Key).ToList();
-        foreach (var key in expiredKeys)
-        {
-            _pool.TryRemove(key, out _);
-        }
-    }
+    private void CleanupExpiredObjects(object? state) =>
+        ExpiringCacheCore.RemoveExpired(_pool);
 
     /// <summary>Stops the cleanup timer.</summary>
     public void Dispose()

@@ -83,6 +83,27 @@ public abstract class MongoDbServiceBase<T> : IMongoDbService<T> where T : class
     /// <returns></returns>
     protected abstract int ProcessDuplicates(HashSet<string> duplicateIds, List<T> duplicateItems);
 
+    /// <summary>Replaces all items whose extracted identifier is in <paramref name="duplicateIds"/>.</summary>
+    protected int ReplaceDuplicates(
+        HashSet<string> duplicateIds,
+        List<T> dataList,
+        Func<T, string> getId,
+        Func<T, string, FilterDefinition<T>> createFilter)
+    {
+        var replaced = 0;
+        foreach (var item in dataList)
+        {
+            var id = getId(item);
+            if (!duplicateIds.Contains(id))
+                continue;
+
+            Collection.ReplaceOne(createFilter(item, id), item);
+            replaced += 1;
+        }
+
+        return replaced;
+    }
+
     /// <inheritdoc />
     public IEnumerable<string> FindKeys(FilterDefinition<T> filter, CancellationToken token = default)
         => RetryHelper.DoWithRetries(() => FindKeysInternal(filter), 3, TimeSpan.FromSeconds(5), logFunc: LogMethod);

@@ -35,10 +35,7 @@
 
     <FormMarkdown Text="@(Exception.ToMarkdown())" Class="text-area"/>
 
-    <div class="form-row modal-footer w-100 p-0">
-        <FormButton Name=""   Icon="icon-duplicate-document" OnClick="@OnCopy" />
-        <FormButton Name="OK" IsPrimary="true" OnClick="@OnOK" />
-    </div>
+    <ModalDialogFooter ShowCopy="true" CopyText="@Exception.ToString()" />
 </div>
 
 @code
@@ -48,23 +45,4 @@
 
     [Parameter] public Exception Exception    { get; set; } = new();
     [Parameter] public string Message         { get; set; } = "";
-
-    private async Task OnOK()
-    {
-        await  BlazoredModal.CloseAsync(ModalResult.Ok(true));
-    }
-
-    private async Task OnCopy()
-    {
-        try
-        {
-            await JsRuntime.InvokeVoidAsync("DashboardUtils.CopyToClipboard", Exception.ToString());
-        }
-        catch (JSException ex)
-        {
-            await ModalDialogUtils.ShowExceptionDialog(Modal, "Error copying to clipboard", ex);
-            return;
-        }
-        await ModalDialogUtils.ShowInfoDialog(Modal, "Success", "Copied to the clipboard.");
-    }
 }

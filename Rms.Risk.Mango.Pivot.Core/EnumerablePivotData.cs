@@ -43,9 +43,7 @@ public sealed class EnumerablePivotData<T> : IPivotedData, ISourceRowProvider
 
         (_headers, _accessors, _columnTypes) = BuildColumns(_items);
 
-        _columnPositions = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        for (var i = 0; i < _headers.Length; i++)
-            _columnPositions.TryAdd(_headers[i], i);
+        _columnPositions = PivotColumnIndexBuilder.Build(_headers, ignoreCase: true);
     }
 
     private EnumerablePivotData(

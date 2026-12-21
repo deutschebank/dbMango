@@ -17,6 +17,7 @@
  * limitations under the License.
  */
 ﻿using Newtonsoft.Json.Linq;
+using Rms.Risk.Mango.Pivot.Core;
 using Rms.Risk.Mango.Pivot.UI.Services;
 
 namespace Rms.Risk.Mango.Components.JForms;

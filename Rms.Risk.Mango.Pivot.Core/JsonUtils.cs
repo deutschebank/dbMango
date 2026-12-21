@@ -16,7 +16,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-﻿#if MSJSON
+#if MSJSON
 using System.Text.Json;
 using JsonSerializer = System.Text.Json.JsonSerializer;
 #else
@@ -24,7 +24,7 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 #endif
 
-namespace Rms.Risk.Mango.Pivot.UI.Services;
+namespace Rms.Risk.Mango.Pivot.Core;
 
 #if MSJSON
 #else

@@ -47,19 +47,12 @@ public class BsonMongoDbService : MongoDbServiceBase<BsonDocument>
         => new BsonMongoDbService(config, settings, collectionName, databaseInstance);
 
     /// <inheritdoc />
-    protected override int ProcessDuplicates(HashSet<string> duplicateIds, List<BsonDocument> dataList)
-    {
-        //upsert the duplicate bson items
-        var replaced = 0;
-
-        foreach (var item in dataList.Select( x => new { Id = x.GetElement("_id").Value.AsString, Data = x }).Where(x => duplicateIds.Contains(x.Id)))
-        {
-            Collection.ReplaceOne($"{{ _id : \"{item.Id}\"}}", item.Data);
-            replaced += 1;
-        }
-
-        return replaced;
-    }
+    protected override int ProcessDuplicates(HashSet<string> duplicateIds, List<BsonDocument> dataList) =>
+        ReplaceDuplicates(
+            duplicateIds,
+            dataList,
+            x => x.GetElement("_id").Value.AsString,
+            (_, id) => $"{{ _id : \"{id}\"}}");
 }
 
 /// <summary>Dependency injection registration for BSON document services.</summary>

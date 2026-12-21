@@ -46,7 +46,8 @@ internal class CodeEditorInteropTests
         {
             await renderer.RenderComponentAsync(editorType);
             var editor = (ComponentBase)activator.Component!;
-            var onAfterRender = editorType.GetMethod("OnAfterRenderAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var editorRuntimeType = editor.GetType();
+            var onAfterRender = editorRuntimeType.GetMethod("OnAfterRenderAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
             await (Task)onAfterRender.Invoke(editor, [true])!;
             await (Task)onAfterRender.Invoke(editor, [false])!;
             await editor.SetParametersAsync(ParameterView.FromDictionary(new Dictionary<string, object?>
@@ -56,7 +57,7 @@ internal class CodeEditorInteropTests
             }));
             await (Task)onAfterRender.Invoke(editor, [false])!;
 
-            Assert.That(js.Calls, Does.Contain(editorType == typeof(FormCodeEditor) ? "create" : "DashboardUtils.LoadCodeEditor"));
+            Assert.That(js.Calls, Does.Contain("create"));
             Assert.That(js.Calls.Count(x => x == "DashboardUtils.CodeEditor_SetValue"), Is.GreaterThanOrEqualTo(2));
             Assert.That(js.Calls, Does.Contain("DashboardUtils.CodeEditor_SetParam"));
         });
@@ -175,12 +176,14 @@ internal class CodeEditorInteropTests
             await renderer.RenderComponentAsync(editorType, ParameterView.FromDictionary(
                 new Dictionary<string, object?> { ["TextChanged"] = callback }));
             var editor = (ComponentBase)activator.Component!;
-            var afterRender = editorType.GetMethod("OnAfterRenderAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var editorRuntimeType = editor.GetType();
+            var afterRender = editorRuntimeType.GetMethod("OnAfterRenderAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
             await (Task)afterRender.Invoke(editor, [true])!;
             await (Task)afterRender.Invoke(editor, [false])!;
             var writes = js.Calls.Count(x => x == "DashboardUtils.CodeEditor_SetValue");
 
-            await (Task)editorType.GetMethod(callbackMethod)!.Invoke(editor, ["user text"])!;
+            var method = editorRuntimeType.GetMethod(callbackMethod) ?? editorRuntimeType.GetMethod("UpdateScriptField")!;
+            await (Task)method.Invoke(editor, ["user text"])!;
             await (Task)afterRender.Invoke(editor, [false])!;
             Assert.That(changed, Is.EqualTo("user text"));
             Assert.That(js.Calls.Count(x => x == "DashboardUtils.CodeEditor_SetValue"), Is.EqualTo(writes));

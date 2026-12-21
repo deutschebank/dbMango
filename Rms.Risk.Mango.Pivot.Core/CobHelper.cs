@@ -16,9 +16,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-﻿using System.Globalization;
+using System.Globalization;
 
-namespace Rms.Risk.Mango.Pivot.UI.Services;
+namespace Rms.Risk.Mango.Pivot.Core;
 
 /// <summary>Parses and calculates close-of-business dates using London time.</summary>
 public static class CobHelper

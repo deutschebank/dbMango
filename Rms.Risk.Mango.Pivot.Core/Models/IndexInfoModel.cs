@@ -17,6 +17,7 @@
  * limitations under the License.
  */
 ﻿using MongoDB.Bson;
+using Rms.Risk.Mango.Pivot.Core.MongoDb;
 
 namespace Rms.Risk.Mango.Pivot.Core.Models;
 
@@ -35,14 +36,15 @@ public class IndexesInfoModel
         foreach (var indexElement in indexesArray)
         {
             var indexDoc = indexElement.AsBsonDocument;
+            var keyDoc   = indexDoc.GetDocument("key");
             var index = new IndexInfoModel
             {
-                Version = indexDoc.Contains("v") ? indexDoc["v"].AsInt32 : 0,
-                Key = indexDoc.Contains("key") && indexDoc["key"].IsBsonDocument
-                    ? indexDoc["key"].AsBsonDocument.ToDictionary(k => k.Name, v => v.Value.ToString() ?? "")
+                Version = indexDoc.GetInt32("v"),
+                Key = keyDoc != null
+                    ? keyDoc.ToDictionary(k => k.Name, v => v.Value.ToString() ?? "")
                     : new(),
-                Name = indexDoc.Contains("name") ? indexDoc["name"].AsString : string.Empty,
-                ExpireAfterSeconds = indexDoc.Contains("expireAfterSeconds") ? indexDoc["expireAfterSeconds"].ToNullableInt32() : null
+                Name = indexDoc.GetString("name"),
+                ExpireAfterSeconds = indexDoc.GetNullableInt32("expireAfterSeconds")
             };
             model.Indexes.Add(index);
         }

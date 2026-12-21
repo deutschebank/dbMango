@@ -18,36 +18,34 @@
  */
 using MongoDB.Bson;
 using Rms.Risk.Mango.Pivot.Core.Models;
+using Rms.Risk.Mango.Pivot.UI.Services;
 
 namespace Rms.Risk.Mango.Pivot.UI.AggregationEditor;
 
 /// <summary>Shared history and atomic edits for the visual document.</summary>
 public sealed class AggregationEditorSession(AggregationEditorState document)
 {
-    private readonly Stack<AggregationEditorState> _undo = new();
-    private readonly Stack<AggregationEditorState> _redo = new();
+    private readonly UndoRedoHistory<AggregationEditorState> _history = new();
     /// <summary>The current unresolved document.</summary>
     public AggregationEditorState Document { get; private set; } = document.Clone();
     /// <summary>Monotonically increasing content revision.</summary>
-    public long Revision { get; private set; }
+    public long Revision => _history.Revision;
     /// <summary>Whether undo is available.</summary>
-    public bool CanUndo => _undo.Count > 0;
+    public bool CanUndo => _history.CanUndo;
     /// <summary>Whether redo is available.</summary>
-    public bool CanRedo => _redo.Count > 0;
+    public bool CanRedo => _history.CanRedo;
     /// <summary>Applies an edit to an isolated draft.</summary>
     public void Edit(Action<AggregationEditorState> edit)
     {
         var next = Document.Clone();
         edit(next);
-        _undo.Push(Document);
-        _redo.Clear();
+        _history.Push(Document);
         Document = next;
-        Revision++;
     }
     /// <summary>Restores the previous content state.</summary>
-    public void Undo() { if (CanUndo) { _redo.Push(Document); Document = _undo.Pop(); Revision++; } }
+    public void Undo() { if (_history.TryUndo(Document, out var restored)) Document = restored; }
     /// <summary>Reapplies an undone edit.</summary>
-    public void Redo() { if (CanRedo) { _undo.Push(Document); Document = _redo.Pop(); Revision++; } }
+    public void Redo() { if (_history.TryRedo(Document, out var restored)) Document = restored; }
     /// <summary>Moves a stage into a root or nested pipeline, rejecting cycles.</summary>
     public void Move(string id, string ownerId, string branch, int index)
     {

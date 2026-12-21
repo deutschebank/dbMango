@@ -1,4 +1,4 @@
-﻿/* 
+/* 
  *                                dbMango
  *
  * Copyright 2025 Deutsche Bank AG
@@ -24,7 +24,7 @@ using Rms.Risk.Mango.Language;
 using Rms.Risk.Mango.Language.Ast;
 using Rms.Risk.Mango.Pivot.Core.Models;
 
-namespace Rms.Risk.Mango.Pivot.UI.AggregationEditor;
+namespace Rms.Risk.Mango.Pivot.Core.Models;
 
 /// <summary>Loss-preserving stage document operations shared by all editor hosts.</summary>
 public static class AggregationDocument

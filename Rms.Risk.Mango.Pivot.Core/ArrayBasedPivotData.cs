@@ -333,7 +333,7 @@ public class ArrayBasedPivotData : IPivotedData
     }
     private class RowComparer(IPivotedData pivot, Func<object?[], object?[], Dictionary<string, int>, int> comparer) : IComparer<object?[]>
     {
-        private readonly Dictionary<string, int> _columnMap = pivot.Headers.Select((x, i) => (x, i)).ToDictionary(x => x.x, x => x.i);
+        private readonly Dictionary<string, int> _columnMap = PivotColumnIndexBuilder.Build(pivot.Headers, ignoreCase: false);
         private readonly Func<object?[], object?[], Dictionary<string, int>, int> _comparer = comparer;
 
         public int Compare( object?[]? x, object?[]? y )
