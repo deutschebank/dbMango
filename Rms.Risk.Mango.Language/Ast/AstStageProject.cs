@@ -18,10 +18,13 @@
  */
 namespace Rms.Risk.Mango.Language.Ast;
 
+/// <summary>Represents a projection of fields and an optional computed identifier.</summary>
 public class AstStageProject : AstStage
 {
+    /// <summary>Creates an empty projection.</summary>
     public AstStageProject() {}
 
+    /// <summary>Creates a projection from identifier fields, projected fields and exclusion mode.</summary>
     public AstStageProject(IEnumerable<AstLet> id, IEnumerable<AstLet> fields, bool exclude = false)
     {
         _id.AddRange(id);
@@ -30,6 +33,7 @@ public class AstStageProject : AstStage
             Add(field);
     }
 
+    /// <summary>Adds a field to the computed identifier.</summary>
     public void AddId(AstLet field)
     {
         _id.Add(field);
@@ -37,11 +41,15 @@ public class AstStageProject : AstStage
 
     private List<AstLet> _id = [];
 
+    /// <summary>Gets the fields of the computed identifier.</summary>
     public IReadOnlyList<AstLet> IdFields => _id;
+    /// <summary>Gets the projected fields.</summary>
     public IReadOnlyList<AstLet> Fields => Children.OfType<AstLet>().ToList();
 
+    /// <summary>Gets whether unnamed field references are excluded rather than included.</summary>
     public bool Exclude { get; internal set; }
 
+    /// <inheritdoc />
     public override void Append(StringBuilder sb, int indent)
     {
         bool first;
@@ -87,6 +95,7 @@ public class AstStageProject : AstStage
         sb.AppendLine();
     }
 
+    /// <inheritdoc />
     public override JsonNode? AsJson()
     {
 
@@ -99,6 +108,7 @@ public class AstStageProject : AstStage
             {
                 if ( field is AstLetExpression let)
                     AddFields(let, idFields);
+                else field.AddToJson(idFields);
             }
 
             fields.Add("_id", idFields);
@@ -108,6 +118,7 @@ public class AstStageProject : AstStage
         {
             if ( field is AstLetExpression let)
                 AddFields(let, fields);
+            else field.AddToJson(fields);
         }
 
         var stage = new JsonObject([ new("$project", fields)]);

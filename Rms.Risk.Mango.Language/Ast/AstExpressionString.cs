@@ -19,15 +19,20 @@
 
 namespace Rms.Risk.Mango.Language.Ast;
 
+/// <summary>AFH string literal.</summary>
+/// <param name="_value">Literal text, optionally surrounded by double quotes.</param>
 public class AstExpressionString(string _value) : AstExpression
 {
+    /// <summary>Literal text with surrounding double quotes removed.</summary>
     public string Value => _value.Trim('\"');
 
+    /// <inheritdoc />
     public override void Append(StringBuilder sb, int indent)
     {
         sb.Append($"\"{Value}\"");
     }
 
+    /// <inheritdoc />
     public override JsonNode? AsJson() => JsonValue.Create(Value);
     
 }

@@ -1,0 +1,118 @@
+﻿@inherits CmdBase
+
+@if (Parameters?.Guided is { } definition)
+@*
+ *                                dbMango
+ *
+ * Copyright 2025 Deutsche Bank AG
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *@
+{
+    <div class="guided-fields">
+        @foreach (var field in definition.Inputs)
+        {
+            var input = field;
+            var label = field.Label + (field.Required ? " (required)" : "");
+            <div class="guided-field @(field.Kind is CommandFieldKind.Document or CommandFieldKind.Array ? "guided-field-wide" : "")">
+                @if (field.Kind == CommandFieldKind.Boolean)
+                {
+                    <FormItemSelect T="string" Name="@label" Icon="icon-sliders-horizontal"
+                                    Value="@Value(field)" ValueChanged="value => Change(input, value)"
+                                    Values="BooleanOptions" GetText="BooleanLabel" />
+                }
+                else if (field.Kind is CommandFieldKind.Document or CommandFieldKind.Array)
+                {
+                    <FormCodeEditor @ref="_editors[field.Key]" Name="@label" Icon="icon-tos-sm"
+                                    Text="@Value(field)" TextChanged="value => Change(input, value)"
+                                    MediaType="application/x-json" ImmediateChanges="true" />
+                }
+                else
+                {
+                    <FormItemText Name="@label" Icon="@(field.Kind == CommandFieldKind.Integer ? "icon-number-outline" : "icon-annotate-sm")"
+                                  Value="@Value(field)" ValueChanged="value => Change(input, value)" ImmediateChanges="true"
+                                  InputType="@(field.Kind == CommandFieldKind.Integer ? "number" : "text")" />
+                }
+                <small class="text-muted">@field.Help</small>
+            </div>
+        }
+    </div>
+    @if (!string.IsNullOrWhiteSpace(_validation))
+    {
+        <p class="text-warning" role="alert">@_validation</p>
+    }
+}
+
+@code {
+    private readonly Dictionary<string, string> _values = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, FormCodeEditor> _editors = new(StringComparer.Ordinal);
+    private static readonly string[] BooleanOptions = ["", "true", "false"];
+    private static string BooleanLabel(string value) => value switch { "true" => "True", "false" => "False", _ => "Server default (omit)" };
+    private string? _validation;
+    private CommandParams? _hydratedParams;
+    private string Value(CommandField field) => _values.GetValueOrDefault(field.Key, field.Default);
+
+    protected override void OnParametersSet()
+    {
+        base.OnParametersSet();
+        if (Parameters != null && !ReferenceEquals(_hydratedParams, Parameters))
+        {
+            _hydratedParams = Parameters;
+            _values.Clear();
+            if (Parameters.InitialValues != null)
+            {
+                foreach (var (key, val) in Parameters.InitialValues)
+                    _values[key] = val;
+            }
+        }
+        Rebuild();
+    }
+
+    private void Change(CommandField field, string value)
+    {
+        _values[field.Key] = value;
+        Rebuild();
+    }
+
+    internal async Task Flush()
+    {
+        foreach (var (key, editor) in _editors)
+            _values[key] = await editor.GetText();
+        Rebuild();
+    }
+
+    private void Rebuild()
+    {
+        if (Parameters?.Guided is not { } definition) return;
+        try
+        {
+            Parameters.CommandJson = definition.Build(UserSession.DatabaseInstance, Collection, _values).ToJson(new() { Indent = true });
+            Parameters.CanExecute = true;
+            _validation = null;
+        }
+        catch (FormatException ex)
+        {
+            Parameters.CanExecute = false;
+            Parameters.CommandJson = "";
+            _validation = ex.Message;
+        }
+    }
+
+    protected override void Validate() { }
+    protected override Task OnCollectionChanged()
+    {
+        Rebuild();
+        return Task.CompletedTask;
+    }
+}

@@ -3,10 +3,8 @@
 @page "/admin/roles/{DatabaseStr}/{DatabaseInstanceStr}"
 @using Rms.Risk.Mango.Pivot.Core.MongoDb
 @attribute [Authorize]
+@inherits MangoPageBase
 
-@inject NavigationManager      NavigationManager
-@inject IUserSession            UserSession
-@inject IJSRuntime             JsRuntime
 @inject IMongoDbServiceFactory MongoDbServiceFactory;
 
 @*
@@ -112,35 +110,7 @@
 </AuthorizedOnly>
 
 @code {
-    [CascadingParameter] public IModalService Modal { get; set; } = null!;
-
-    [Parameter] public string? DatabaseStr         { get; set; }
-    [Parameter] public string? DatabaseInstanceStr { get; set; }
-
-    private string Database
-    {
-        get => UserSession.Database;
-        set
-        {
-            if (UserSession.Database == value)
-                return;
-            UserSession.Database = value;
-            SyncUrl();
-        }
-    }
-
-    private string DatabaseInstance
-    {
-        get => UserSession.DatabaseInstance;
-        set
-        {
-            if (UserSession.DatabaseInstance == value)
-                return;
-            UserSession.DatabaseInstance = value;
-            SyncUrl();
-        }
-    }
-
+    protected override string PageRoutePrefix => "admin/roles";
 
     private Exception?     Error   { get; set; }
     private bool           IsReady { get; set; }
@@ -196,23 +166,14 @@
         if (!firstRender)
             return;
 
-        if (string.IsNullOrWhiteSpace(DatabaseStr))
-            DatabaseStr = Database;
-        else
-            Database = DatabaseStr;
-
-        if (string.IsNullOrWhiteSpace(DatabaseInstanceStr))
-            DatabaseInstanceStr = DatabaseInstance;
-        else
-            DatabaseInstance = DatabaseInstanceStr;
-
+        ApplyRouteParametersToSession();
         SyncUrl();
         StateHasChanged();
         Task.Run(LoadRoles);
     }
 
     private Task<string?> CanExecuteCommand()
-        => Shell.CanExecuteCommand(UserSession, InvokeAsync, Modal);
+        => RequestElevatedTicketAsync();
 
     private async Task Run(Func<string, CancellationToken,Task> body)
     {
@@ -326,14 +287,6 @@
         AddRole();
 
         return InvokeAsync(StateHasChanged);
-    }
-
-    private void SyncUrl()
-    {
-        var url = NavigationManager.BaseUri + $"admin/roles/{Database}"; 
-        if (!string.IsNullOrWhiteSpace(DatabaseInstance))
-            url += $"/{DatabaseInstance}";
-        JsRuntime.InvokeAsync<string>("DashboardUtils.ChangeUrl", url);
     }
 
     private static string GetRoleClass(RoleInfoModel r) => r.IsBuiltin ? "builtin" : "";

@@ -18,5 +18,8 @@
  */
 ﻿namespace Rms.Risk.Mango.Pivot.UI.Services;
 
+/// <summary>Reports progress or an error from an operation.</summary>
+/// <param name="message">Progress or error message.</param>
+/// <param name="isError">Whether the message reports an error.</param>
+/// <param name="extraInfo">Optional operation-specific information.</param>
 public delegate void ActionProgressCallback(string message, bool isError = false, object? extraInfo = null);
-

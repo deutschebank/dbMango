@@ -58,7 +58,6 @@
             <FormItemSelect   Enabled="@IsReady" Class="mr-2" Name="Collection"     @bind-Value="SelectedCollection" Values="@Collections" Icon="icon-folder-outline-sm"/>
             <FormItemText     Enabled="@IsReady" Class="mr-2" Name="Timeout (sec)"  @bind-Value="Timeout"   InputType="number" Icon="icon-clock-sm"/>
             <FormItemText     Enabled="@IsReady" Class="mr-2" Name="Max fetch size" @bind-Value="FetchSize" InputType="number" Icon="icon-download-selected-sm" />
-            <FormItemCheckBox Enabled="@IsReady" Class="mr-2" Name="Show as Json"   @bind-Value="ShowAsJson"                   Icon="icon-tos-sm" />
             <div class="flex-stack-vertical">
                 <div class="flex-stack-horizontal">
                     <div class="form-group">
@@ -72,6 +71,9 @@
                     </div>
                     <div class="form-group">
                         <FormButton Enabled="@IsReady" Name="Format" Icon="icon-pencil-sm" OnClick="Format" IsPrimary="false" />
+                    </div>
+                    <div class="form-group">
+                        <CollectionCommandLinks Collection="@SelectedCollection" />
                     </div>
                 </div>
                 <a href="https://www.mongodb.com/docs/manual/reference/command/find/" target="_blank">See documentation...</a>
@@ -101,16 +103,22 @@
     {
         <ProgressSpinner />
     }
-    else if (ShowAsJson)
-    {
-        <FormJson Class="res-field row" Value="@Result"/>
-    }
     else
     {
-        <SimplePivotComponent PivotName="find"
-                              CollectionName="find"
-                              PivotData="@ResultPivot"
-                              HandleCellClick="@OnCellClick" />
+        <TabControl @bind-ActivePage="ResultActivePage" PersistAllTabs="true">
+            <TabPage Text="Table">
+                <SimplePivotComponent PivotName="find"
+                                      CollectionName="find"
+                                      PivotData="@ResultPivot"
+                                      HandleCellClick="@OnCellClick" />
+            </TabPage>
+            <TabPage Text="Json">
+                <FormJson Class="res-field row" Value="@Result"/>
+            </TabPage>
+            <TabPage Text="Plan">
+                <div class="res-field"><ExplainPlanView Document="@ResultPlan" /></div>
+            </TabPage>
+        </TabControl>
     }
 </AuthorizedOnly>
 
@@ -176,7 +184,14 @@
     private string Timeout { get; set; } = "20";
     private string FetchSize   { get; set; } = "100";
     private bool   IsReady     { get; set; }
-    private bool   ShowAsJson  { get; set; }
+    private string ResultActivePage { get; set; } = "Table";
+    private bool   ShowAsJson
+    {
+        get => ResultActivePage == "Json";
+        set => ResultActivePage = value ? "Json" : "Table";
+    }
+
+    private BsonDocument? ResultPlan { get; set; }
 
     private string              Result      { get; set; } = "{}";
     private List<BsonDocument>  ResultBson  { get; set; } = [];
@@ -284,6 +299,7 @@
     private Task Count() => Run(ActionType.Count);
     private Task Explain() => Run(ActionType.Explain);
 
+
     private Task Display(Exception e)
     {
         ShowAsJson = true;
@@ -304,9 +320,10 @@
     ""find"" : ""{SelectedCollection}"",
     ""filter"" : {text}
 }}";
-        var res = await service.ExplainAsync(command, token);
-        ShowAsJson = true;
-        return (ArrayBasedPivotData.NoData, [res]);
+        var res = await service.ExplainAsync(command, token, true);
+        ResultPlan       = res;
+        ResultActivePage = "Plan";
+        return (ArrayBasedPivotData.NoData, []);
     }
 
     private async Task<(ArrayBasedPivotData, List<BsonDocument>)> RunFind(string text, string project , int limit, CancellationToken token)
@@ -353,7 +370,19 @@
         if (!string.IsNullOrWhiteSpace(DatabaseInstance))
             url += $"/{DatabaseInstance}";
         url += $"/{SelectedCollection}";
-        JsRuntime.InvokeAsync<string>("DashboardUtils.ChangeUrl", url);
+        _ = ChangeUrlAsync();
+
+        async Task ChangeUrlAsync()
+        {
+            try
+            {
+                await JsRuntime.InvokeVoidAsync("DashboardUtils.ChangeUrl", url);
+            }
+            catch (Exception)
+            {
+                // URL synchronization is best effort.
+            }
+        }
     }
 
     private async Task Format()
@@ -516,15 +545,13 @@
 	    string header,
 	    BsonDocument bson,
 	    BsonDocument? schema = null,
-	    bool enableWrite     = false,
-	    bool showSchemaForm  = false
+	    bool enableWrite     = false
     )
     {
 		var parameters = new ModalParameters
         {
             { "Text",           bson.ToJson(new() { Indent = true }) },
             { "EnableWrite",    enableWrite },
-            { "ShowSchemaForm", showSchemaForm },
             { "Schema",         schema}
         };
 

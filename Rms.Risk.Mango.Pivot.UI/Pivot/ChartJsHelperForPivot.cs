@@ -29,9 +29,11 @@ namespace Rms.Risk.Mango.Pivot.UI.Pivot;
 /// </summary>
 public class ChartHelperForPivot
 {
+    /// <summary>Determines whether the pivot definition and data provide line-chart columns.</summary>
     public bool IsLineChart(PivotDefinition? pivotDef, IPivotedData? pivotData)
         => GetLineChartColumns(pivotDef, pivotData, out _, out _, out _);
 
+    /// <summary>Chart.js configuration updated by the line-chart methods.</summary>
     public ChartJsConfig ChartConfig { get; } = new()
     {
         Type = ChartType.line,
@@ -66,6 +68,7 @@ public class ChartHelperForPivot
         }
     };
 
+    /// <summary>Replaces the chart with one series of labeled numeric values.</summary>
     public void UpdateLineChart(
         string name,
         IReadOnlyCollection<string> labels,
@@ -107,6 +110,7 @@ public class ChartHelperForPivot
         ChartConfig.ReinitializeChart();
     }
 
+    /// <summary>Builds chart labels and series from the configured pivot columns.</summary>
     public void UpdateLineChart(
         PivotDefinition pivotDef,
         IPivotedData pivotData,

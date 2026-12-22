@@ -20,15 +20,18 @@
 
 namespace Rms.Risk.Mango.Pivot.Core.MongoDb;
 
+/// <summary>Base MongoDB document with close-of-business and layer information.</summary>
 [DataContract
 , Serializable
 ]
 public abstract class CobDocument : MongoDbDocumentBase, ICobDocument
 {
+    /// <inheritdoc />
     public override string ToString() => Id ?? GetType().Name;
 
     private string _layer = "";
 
+    /// <summary>Builds an identifier from an optional close-of-business date, ID and layer.</summary>
     public static string MakeId(DateTime cob, string id, string? layer = null)
     {
         if (cob != default)
@@ -42,12 +45,15 @@ public abstract class CobDocument : MongoDbDocumentBase, ICobDocument
             ;
     }
 
+    /// <inheritdoc />
     [DataMember] public DateTime ExpireAt { get; set; }
+    /// <inheritdoc />
     [DataMember]
     public string Layer
     {
         get => _layer;
         set => _layer = string.IsNullOrWhiteSpace(value) ? "" : string.Intern(value);
     }
+    /// <inheritdoc />
     [DataMember] public DateTime COB { get; set; }
 }

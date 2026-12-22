@@ -35,14 +35,13 @@
 
     private string PageClass => IsActive ? "" : "d-none";
 
-    private bool IsActive => Parent.ActivePage == Text;
+    private bool IsActive => Parent.IsSelected(this);
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
         if (Parent == null)
             throw new ArgumentNullException(nameof(Parent), "TabPage must exist within a TabControl");
 
-        base.OnInitialized();
-        Parent.AddPage(this);
+        await Parent.AddPageAsync(this);
     }
 }

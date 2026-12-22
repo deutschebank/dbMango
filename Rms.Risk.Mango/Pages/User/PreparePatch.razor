@@ -3,6 +3,7 @@
 @attribute [Authorize]
 
 @using MongoDB.Bson.Serialization
+@using Rms.Risk.Mango.Components.Commands
 
 @inject NavigationManager     NavigationManager
 @inject IUserSession          UserSession
@@ -62,17 +63,49 @@
         min-width: 30px;
         width: 30px;
     }
+
+    .prepare-patch-page {
+        display: flex;
+        flex-direction: column;
+        height: calc(100vh - 56px);
+        min-height: 0;
+        overflow: hidden;
+    }
+
+    .prepare-patch-header {
+        flex: 0 0 auto;
+    }
+
+    .prepare-patch-workspace {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow: hidden;
+    }
+
+    .prepare-patch-workspace .split-panel {
+        height: 100%;
+    }
+
+    .prepare-patch-workspace .split-panel-pane {
+        height: 100%;
+        min-height: 0;
+        overflow: auto;
+    }
 </style>
 
+<div class="prepare-patch-page">
+<div class="prepare-patch-header">
 <h3 class="mt-3">Prepare patch</h3>
 
 @if (UserSession.DatabaseConfig.DisableDbMangoCollections)
 {
     <p>Patch management functionality is disabled for this database...</p>
 }
-else
+</div>
+@if (!UserSession.DatabaseConfig.DisableDbMangoCollections)
 {
 <AuthorizedOnly Policy="ReadAccess" Resource="@UserSession.Database">
+    <div class="prepare-patch-header">
     <EditForm EditContext="EditContext">
 
         <div class="form-row">
@@ -121,8 +154,10 @@ else
     </EditForm>
 
     <ExceptionControl Exception="@_lastException" />
+    </div>
 
-    <SplitPanel Orientation="Horizontal" InitialSplit="0.3">
+    <div class="prepare-patch-workspace">
+    <SplitPanel Orientation="horizontal" InitialSplit="0.3">
             <First>
                 @if (!IsReady)
                 {
@@ -194,6 +229,7 @@ else
                     @for (var i = 0; i < _selectedRecord.Patch.Count; i++)
                     {
                         var index = i;
+                        var stage = _selectedRecord.Patch[index];
 
                         <div class="flex-stack-horizontal flex-align-end">
                             <button type="button" class="btn btn-secondary" @onclick="() => AddStageAfter(index)" title="Add row">
@@ -217,20 +253,25 @@ else
                                     <span class="ui-icon-font icon-trash-sm"></span>
                                 </button>
                             }
-                            <FormItemCheckBox @bind-Value="_selectedRecord.Patch[index].Use" />
+                            <FormItemCheckBox @bind-Value="stage.Use" />
                         </div>
 
-                        <div class="js-field">
-                            <FormCodeEditor @bind-Text="_selectedRecord.Patch[index].Text" MediaType="application/x-json" Class="" />
-                        </div>
+                        <PatchStageEditor @key="stage"
+                                          @ref="_stageEditors[stage]"
+                                          Stage="@stage"
+                                          Collections="@_collections"
+                                          OnlyCrudCommands="@_selectedRecord.OnlyCRUDCommands"
+                                          Enabled="@IsReady" />
                     }
                 </div>
             </div>
         </Second>
     </SplitPanel>
+    </div>
 
 </AuthorizedOnly>
 }
+</div>
 
 @code {
     [CascadingParameter] public IModalService Modal { get; set; } = null!;
@@ -275,6 +316,8 @@ else
     private Exception?        _lastException;
     private EditContext?      _editContext;
     private List<DatabaseRec> _allDatabases = [];
+    private IReadOnlyCollection<string> _collections = [];
+    private readonly Dictionary<StageRec, PatchStageEditor> _stageEditors = new(ReferenceEqualityComparer.Instance);
 
     private static string GetCheckMarkIcon(DatabaseRec model) => model.IsSelected ? "icon-checkmark-sm" : "";
 
@@ -305,6 +348,8 @@ else
 
             _allDatabases = await PatchService.LoadDatabasesList("ReadAccess");
             _selectedRecord.DatabasesToApply = _allDatabases.Select(x => x.Clone()).ToList();
+
+            await LoadCollections();
 
             _patches = await PatchService.LoadPatches(false);
             ReAddMissingDatabases();
@@ -347,11 +392,34 @@ else
         }
     }
 
+    private async Task LoadCollections()
+    {
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            _collections = await UserSession.MongoDbAdmin.ListCollections(cts.Token);
+        }
+        catch (Exception)
+        {
+            _collections = [];
+        }
+    }
+
+    private async Task FlushStagesAsync()
+    {
+        foreach (var stage in _selectedRecord.Patch)
+        {
+            if (_stageEditors.TryGetValue(stage, out var editor))
+                await editor.FlushAsync();
+        }
+    }
+
     private async Task<bool> Format()
     {
         try
         {
             _lastException = null;
+            await FlushStagesAsync();
             foreach (var stage in _selectedRecord.Patch)
             {
                 var doc = BsonDocument.Parse(stage.Text);
@@ -371,6 +439,7 @@ else
 
     private Task Add()
     {
+        _stageEditors.Clear();
         _selectedRecord = new()
         {
             Name             = $"Patch {DateTime.UtcNow:dd MMM HH:mm:ss}",
@@ -425,6 +494,7 @@ else
             _patches.Remove(_selectedRecord);
             _patchesPivotData = _patches.ToPivotData();
 
+            _stageEditors.Clear();
             var first = _patches.FirstOrDefault(x => x.Active);
             if (first != null)
                 _selectedRecord = first;
@@ -466,7 +536,19 @@ else
     {
         var url = NavigationManager.BaseUri + $"user/prepare-patch/{Database}/{DatabaseInstance}?id={_selectedRecord.Id}";
 
-        JsRuntime.InvokeAsync<string>("DashboardUtils.ChangeUrl", url);
+        _ = ChangeUrlAsync();
+
+        async Task ChangeUrlAsync()
+        {
+            try
+            {
+                await JsRuntime.InvokeVoidAsync("DashboardUtils.ChangeUrl", url);
+            }
+            catch (Exception)
+            {
+                // URL synchronization is best effort.
+            }
+        }
     }
 
     private async Task AddStageAfter(int i)
@@ -480,6 +562,7 @@ else
         if (i == 0)
             return;
 
+        _stageEditors.Remove(_selectedRecord.Patch[i]);
         _selectedRecord.Patch.RemoveAt(i);
         await InvokeAsync(StateHasChanged);
     }
@@ -510,11 +593,22 @@ else
     {
         try
         {
+            await FlushStagesAsync();
             var isCrud = PatchService.IsCRUDPatch(_selectedRecord); // also parses every stage (validation!)
             if ( _selectedRecord.OnlyCRUDCommands && !isCrud )
             {
                 await ModalDialogUtils.ShowInfoDialog(Modal, "Error", "This supposed to be a CRUD patch, but it contains at least one admin command.");
                 return false;
+            }
+
+            foreach (var stage in _selectedRecord.Patch)
+            {
+                if (!stage.Use)
+                    continue;
+
+                var doc = BsonDocument.Parse(stage.Text);
+                if (doc.ElementCount == 0)
+                    throw new FormatException("Every enabled stage must contain a MongoDB command.");
             }
 
             return true;
@@ -557,6 +651,7 @@ else
             var patch  = BsonSerializer.Deserialize<PatchRecord>(text);
 
             var oldId = _selectedRecord.Id;
+            _stageEditors.Clear();
             _selectedRecord = patch;
             _selectedRecord.Id = oldId;
             _selectedRecordDatabasesPivotData = _selectedRecord.DatabasesToApply.ToPivotData();
@@ -572,6 +667,7 @@ else
 
     private void OnSelectionChanged((int Row, string Col) data)
     {
+        _stageEditors.Clear();
         _selectedRecord = _patches[data.Row];
         _selectedRecordDatabasesPivotData = _selectedRecord.DatabasesToApply.ToPivotData();
         SyncUrl();
@@ -595,7 +691,14 @@ else
                 return;
 
             var toInsert  = $"[{encrypted}]";
-            await JsRuntime.InvokeVoidAsync("DashboardUtils.CopyToClipboard", toInsert);
+            try
+            {
+                await JsRuntime.InvokeVoidAsync("DashboardUtils.CopyToClipboard", toInsert);
+            }
+            catch (JSException ex)
+            {
+                await ModalDialogUtils.ShowExceptionDialog(Modal, "Error copying to clipboard", ex);
+            }
         }
     }
 

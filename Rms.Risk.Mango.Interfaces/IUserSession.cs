@@ -20,7 +20,6 @@
 using Rms.Risk.Mango.Pivot.Core;
 using Rms.Risk.Mango.Pivot.Core.MongoDb;
 using Microsoft.AspNetCore.Authorization;
-using Rms.Service.Bootstrap.Security;
 
 namespace Rms.Risk.Mango.Interfaces;
 
@@ -33,7 +32,7 @@ public interface IUserSession
     /// <summary>
     /// Gets the user service for the current session.
     /// </summary>
-    UserService User { get; }
+    IUserService User { get; }
 
     /// <summary>
     /// Gets or sets the task number associated with the session.
@@ -145,6 +144,7 @@ public interface IUserSession
     /// </summary>
     /// <param name="host">The host of the shard.</param>
     /// <param name="port">The port of the shard.</param>
+    /// <param name="databaseInstance">Optional database for admin commands; defaults to the selected database.</param>
     /// <returns>The MongoDB admin service for the shard connection.</returns>
-    IMongoDbDatabaseAdminService GetShardConnection(string host, int port);
+    IMongoDbDatabaseAdminService GetShardConnection(string host, int port, string? databaseInstance = null);
 }

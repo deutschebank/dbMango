@@ -66,7 +66,6 @@
 <h3 class="mt-3">Browse: @SelectedCollection</h3>
 
 <AuthorizedOnly Policy="ReadAccess" Resource="@UserSession.Database">
-
     <EditForm EditContext="EditContext">
 
         <div class="form-row">
@@ -79,7 +78,9 @@
                     <div class="form-group">
 	                    <FormButton Enabled="@IsReady" Name="Find"       Icon="icon-search-sm"          OnClick="Run"                    IsPrimary="true"  />
                         <FormButton Enabled="@IsReady" Name="Schema"     Icon="icon-sliders-horizontal" OnClick="ShowSchema"             IsPrimary="false" />
+                        <a class="btn btn-secondary mr-1" href="@SchemaStudioUrl">Schema Studio</a>
                         <FormButton Enabled="@IsReady" Name="Properties" Icon="icon-wrench-sm"          OnClick="ShowCollectionControls" IsPrimary="false" />
+                        <CollectionCommandLinks Collection="@SelectedCollection" />
                     </div>
                     <AuthorizedOnly Policy="WriteAccess" Resource="@UserSession.Database" ShowUnauthorizedInfo="false">
 		                <div class="form-group">
@@ -87,7 +88,7 @@
 		                </div>
 	                </AuthorizedOnly>
                 </div>
-                <div>See <a href="/doc/afh?tab=Expressions" target="_blank">documentation</a>...</div>
+                <div>See <a href="/doc/afh/afh-syntax" target="_blank">documentation</a>...</div>
             </div>
         </div>
 
@@ -130,6 +131,7 @@
 </AuthorizedOnly>
 
 @code {
+    private string SchemaStudioUrl => $"user/schema/{Uri.EscapeDataString(Database)}/{Uri.EscapeDataString(DatabaseInstance)}/{Uri.EscapeDataString(SelectedCollection)}";
     [CascadingParameter] public IModalService Modal  { get; set; } = null!;
 
     [Parameter] public string? DatabaseStr           { get; set; }
@@ -620,7 +622,19 @@
         url += $"/{SelectedCollection}";
         if (!string.IsNullOrWhiteSpace(Text))
             url += $"?q={Uri.EscapeDataString(Text)}";
-        JsRuntime.InvokeAsync<string>("DashboardUtils.ChangeUrl", url);
+        _ = ChangeUrlAsync();
+
+        async Task ChangeUrlAsync()
+        {
+            try
+            {
+                await JsRuntime.InvokeVoidAsync("DashboardUtils.ChangeUrl", url);
+            }
+            catch (Exception)
+            {
+                // URL synchronization is best effort.
+            }
+        }
     }
 
     private Task<bool> OnCellClick(IPivotedData data, int row, string columnName)

@@ -21,11 +21,13 @@ using MongoDB.Bson.Serialization.Attributes;
 
 namespace Rms.Risk.Mango.Pivot.Core.MongoDb;
 
+/// <summary>Base MongoDB document whose identifier can be generated from its fields.</summary>
 [DataContract
 , Serializable
 ]
 public abstract class MongoDbDocumentBase : IMongoDbDocumentBase
 {
+    /// <inheritdoc />
     public override string ToString() => Id ?? GetType().Name;
 
     private string _id = "";
@@ -38,6 +40,7 @@ public abstract class MongoDbDocumentBase : IMongoDbDocumentBase
     /// <returns>Id string</returns>
     protected abstract string BuildId();    
 
+    /// <inheritdoc />
     [BsonId]
     [DataMember]
     public string Id

@@ -18,12 +18,15 @@
  */
 namespace Rms.Risk.Mango.Language.Ast;
 
+/// <summary>AFH null literal.</summary>
 public class AstExpressionNull : AstExpression
 {
+    /// <inheritdoc />
     public override void Append(StringBuilder sb, int indent)
     {
-        sb.Append("NULL");
+        sb.Append("null");
     }
 
+    /// <inheritdoc />
     public override JsonNode? AsJson() => null; //JsonValue.Create("$null");
 }

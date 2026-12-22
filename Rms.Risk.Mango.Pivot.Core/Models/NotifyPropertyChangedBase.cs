@@ -22,13 +22,18 @@ using System.Runtime.CompilerServices;
 
 namespace Rms.Risk.Mango.Pivot.Core.Models;
 
+/// <summary>Tracks a nestable busy or muted state.</summary>
 public interface IMutable
 {
+    /// <summary>Gets whether the object is busy.</summary>
     bool IsBusy { get; }
+    /// <summary>Increments the mute count.</summary>
     void Mute();
+    /// <summary>Decrements the mute count.</summary>
     void Unmute();
 }
 
+/// <summary>Provides property change notifications and a nestable busy state.</summary>
 public class NotifyPropertyChangedBase : INotifyPropertyChanged, IMutable
 {
     private static Action<Action> _invokeWrapper = action => action?.Invoke();
@@ -43,6 +48,7 @@ public class NotifyPropertyChangedBase : INotifyPropertyChanged, IMutable
 
 #region INotifyPropertyChanged Members
 
+    /// <inheritdoc />
     public event PropertyChangedEventHandler? PropertyChanged;
 
 #endregion
@@ -143,6 +149,7 @@ public class NotifyPropertyChangedBase : INotifyPropertyChanged, IMutable
         }
     }
 
+    /// <inheritdoc />
     public bool IsBusy
     {
         get => _muteCount > 0;
@@ -157,12 +164,14 @@ public class NotifyPropertyChangedBase : INotifyPropertyChanged, IMutable
 
     private int _muteCount;
 
+    /// <inheritdoc />
     public virtual void Mute()
     {
         _muteCount += 1;
         PropertyChanged?.Invoke(this, new(nameof(IsBusy)));
     }
 
+    /// <inheritdoc />
     public virtual void Unmute()
     {
         _muteCount -= 1;

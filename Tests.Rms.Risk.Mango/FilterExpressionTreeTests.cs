@@ -21,7 +21,7 @@
 namespace Tests.Rms.Risk.Mango
 {
     [TestFixture]
-    public class FilterExpressionTreeTests
+    internal class FilterExpressionTreeTests
     {
         [Test]
         public void ParseJson_EmptyString_ReturnsEmptyExpressionGroup()

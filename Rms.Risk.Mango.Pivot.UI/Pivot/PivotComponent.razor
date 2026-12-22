@@ -31,7 +31,8 @@
                                  @bind-Collection="@Collection"
                                  @bind-Pivot="@Pivot"
                                  @bind-Rows="Rows"
-                                 @bind-UseCache="_useCache"
+                                 @bind-UseCache:get="UseCache"
+                                 @bind-UseCache:set="SetUseCacheAsync"
                                  IsExportEnabled="@IsExportEnabled"
                                  ShowCollection="@ShowCollection"
                                  ExtraFilter="@ExtraFilter"
@@ -73,6 +74,7 @@
         <PivotSettingsControl Pivot="SelectedPivotNode?.Pivot"
                               SelectedCollectionNode="@SelectedCollectionNode"
                               PivotService="@PivotService"
+                              CreateAggregationEditorContext="@CreateAggregationEditorContext"
                               GetExtraFilter="@GetExtraFilter" />
     </div>
 
@@ -92,13 +94,15 @@
     <div class="flex-4 ml-3 mr-3">
         <div class="fit-content">
             <PivotTableComponent @ref="PivotTable"
+                                 Grouping="@Grouping"
                                  Collections="@Collections"
                                  @bind-PivotData="PivotData"
                                  @bind-CurrentPivot="CurrentPivot"
                                  SelectedCollectionNode="@SelectedCollectionNode"
                                  SelectedPivotNode="@SelectedPivotNode"
                                  Rows="@Rows"
-                                 @bind-UseCache="UseCache"
+                                 @bind-UseCache:get="UseCache"
+                                 @bind-UseCache:set="SetUseCacheAsync"
                                  ExtraFilter="@GetExtraFilter()"
                                  PivotService="@PivotService"
                                  Navigation="@Navigation"
@@ -117,6 +121,7 @@
 
 @code 
 {
+    [Parameter] public ITableGroupingAdapter? Grouping { get; set; }
     private const string SavePivotDialogHeader = "Save Pivot";
     private const string SharePivotDialogHeader = "Share Pivot";
 
@@ -174,6 +179,8 @@
     [Parameter] public EventCallback<PivotDefinition> CurrentPivotChanged { get; set; }
 
     [Parameter] public IPivotTableDataSource PivotService   { get; set; } = null!;
+    /// <summary>Optional authorized callbacks for the visual aggregation query dialog.</summary>
+    [Parameter] public Func<string, PivotDefinition, FilterExpressionTree.ExpressionGroup?, AggregationEditorContext>? CreateAggregationEditorContext { get; set; }
     [Parameter] public bool                  ShowCollection { get; set; } = true;
     [Parameter] public Func<string, Task<BsonDocument?>> GetSchema { get; set; } = (_) => Task.FromResult<BsonDocument?>(null);
     [Parameter] public string? Collection
@@ -269,20 +276,18 @@
     // ReSharper disable UnusedAutoPropertyAccessor.Local
     // ReSharper disable UnusedMember.Local
 
-    [Parameter]
-    public bool UseCache
-    {
-        get => _useCache;
-        set
-        {
-            if (_useCache == value)
-                return;
-            _useCache = value;
-            UseCacheChanged.InvokeAsync(_useCache);
-        }
-    }
+    [Parameter] public bool UseCache { get; set; } = true;
 
     [Parameter] public EventCallback<bool> UseCacheChanged { get; set; }
+
+    private async Task SetUseCacheAsync(bool value)
+    {
+        if (UseCache == value)
+            return;
+
+        UseCache = value;
+        await UseCacheChanged.InvokeAsync(value);
+    }
 
     [Parameter]
     public int Rows
@@ -348,7 +353,6 @@
     private bool IsShareDisabled => CurrentPivot == null;
 
     private bool _isFilterHidden = true;
-    private bool          _useCache = true;
 
     public  PivotTableComponent PivotTable    { get; private set; } = null!;
     private HashSet<string>     AllDataFields => SelectedCollectionNode?.DataFields ?? [];
@@ -402,7 +406,6 @@
         if (SelectedPivotNode == null)
         {
             SelectedPivotNode = SelectedCollectionNode?.Pivots.FirstOrDefault(x => x.Text == Pivot);
-            StateHasChanged();
         }
     }
 
@@ -435,6 +438,7 @@
         if (IsSaveDisabled)
             return;
 
+        PivotTable?.CaptureGroupingSettings();
         var user = await GetUserName();
         if (string.IsNullOrWhiteSpace(user))
             return;
@@ -493,6 +497,7 @@
             return;
         }
 
+        PivotTable?.CaptureGroupingSettings();
         // Build the definition to share from the live pivot settings (SelectedPivotNode.Pivot),
         // which reflect the currently selected settings the user may have changed in the panel.
         // Preserve the full executed drilldown context from CurrentPivot: drilldown can merge prior
@@ -564,6 +569,7 @@
         if (IsSaveDisabled)
             return;
 
+        PivotTable?.CaptureGroupingSettings();
         var user = await GetUserName();
         if (string.IsNullOrWhiteSpace(user))
             return;
@@ -621,9 +627,17 @@
     private Task SharePivot(SharedPivotDef data)
         => ModalDialogUtils.SafeCall(Modal, "Share Pivot", () => SharePivotUnsafe(data));
 
-    private ValueTask<string> GetCurrentUrlViaJs() => Js.InvokeAsync<string>(  
-        "eval",
-                  "window.location.href");
+    private async ValueTask<string> GetCurrentUrlViaJs()
+    {
+        try
+        {
+            return await Js.InvokeAsync<string>("eval", "window.location.href");
+        }
+        catch (JSException ex)
+        {
+            throw new InvalidOperationException("Unable to read the current URL for pivot sharing.", ex);
+        }
+    }
 
     private async Task SharePivotUnsafe(SharedPivotDef data)
     {

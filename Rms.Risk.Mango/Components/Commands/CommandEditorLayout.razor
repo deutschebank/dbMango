@@ -1,0 +1,48 @@
+﻿@using Rms.Risk.Mango.Components.JForms
+
+@if (Parameters != null)
+@*
+ *                                dbMango
+ *
+ * Copyright 2025 Deutsche Bank AG
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *@
+{
+    <div class="@Class">
+        <div class="form-row">
+            <JFormCommand CommandTemplate="@CommandTemplate" Template="@Template" CommandChanged="@CommandChanged" HideDocumentationLink="@HideDocumentationLink" />
+        </div>
+        @if (!HideInlinePreview)
+        {
+            <div class="form-row">
+                <FormJson Value="@Parameters.CommandJson" Class="cmd-json" />
+            </div>
+            <div class="form-row">
+                <FormJson Value="@Result" Class="res-json" />
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public CmdBase.CommandParams? Parameters        { get; set; }
+    [Parameter] public string                 Class             { get; set; } = "";
+    [Parameter] public string                 CommandTemplate   { get; set; } = "{}";
+    [Parameter] public TemplateRec            Template          { get; set; } = new();
+    [Parameter] public EventCallback<string>  CommandChanged    { get; set; }
+    [Parameter] public bool                   HideInlinePreview     { get; set; }
+    [Parameter] public bool                   HideDocumentationLink { get; set; }
+    [Parameter] public string                 Result                { get; set; } = "";
+}

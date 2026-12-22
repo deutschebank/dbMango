@@ -33,6 +33,7 @@ using Rms.Service.Bootstrap;
 using Rms.Service.Bootstrap.Health;
 using Rms.Service.Bootstrap.Security;
 using System.Runtime.CompilerServices;
+using System.Reflection;
 using System.Security.Cryptography.X509Certificates;
 
 [assembly: UserSecretsId("BF0D1460-2D1E-40CC-8F10-127369F684FE")]
@@ -40,10 +41,12 @@ using System.Security.Cryptography.X509Certificates;
 
 namespace Rms.Risk.Mango;
 
+/// <summary>Application startup and service configuration.</summary>
 public class Program
 {
     private static ILogger<Program>? _logger;
 
+    /// <summary>Configures and runs the web application.</summary>
     public static void Main(string[] args)
     {
         TaskScheduler.UnobservedTaskException += ( _, a ) => 
@@ -123,12 +126,17 @@ public class Program
            .AddSingleton<IMongoDbServiceFactory       , MongoDbServiceFactory>()
            .AddSingleton<ISingleUseTokenService       , SingleUseTokenService>()
            .AddSingleton<ITempFileStorage             , TempFileStorage>()
+           .AddSingleton<IUploadArchiveService        , UploadArchiveService>()
+           .AddSingleton<IFileDownloadService         , FileDownloadService>()
            .AddSingleton<IPivotSharingService         , PivotSharingService>()
            .AddSingleton<IDatabaseConfigurationService, DatabaseConfigurationService>()
            .AddSingleton<IDocumentationService        , DocumentationService>()
            .AddSingleton<ICommandListService          , CommandListService>()
            .AddSingleton<IMongoCollectionStatsService , MongoCollectionStatsService>()
-           .AddScoped<IUserService                    , UserServiceProxy>()
+           .AddSingleton<IMarkdownRenderer            , MarkdownRenderer>()
+           .AddScoped<IBrowserInteropService          , BrowserInteropService>()
+           .AddScoped<IElevatedExecutionService       , ElevatedExecutionService>()
+           .AddScoped<Rms.Risk.Mango.Interfaces.IUserService, UserServiceProxy>()
            .AddScoped<IUserSession                    , UserSession>()
            .AddScoped<IConnectedUser                  , ConnectedUser>()
            .AddScoped<IPatchService                   , PatchService>()
@@ -188,13 +196,19 @@ public class Program
 
         app.UseStaticFiles();
         //app.MapStaticAssets();
-        app.MapRazorComponents<App>()
-            .AddInteractiveServerRenderMode();
+        MapComponents(app, PluginSupport.GetPluginAssemblies(_logger).ToArray());
 
         // ----------------------------------------------- run the server ---------------------------------------------
 
         StartupHealthCheck.StartupCompleted = true;
 
         app.Run();
+    }
+
+    internal static void MapComponents(WebApplication app, params Assembly[] pluginAssemblies)
+    {
+        app.MapRazorComponents<App>()
+            .AddInteractiveServerRenderMode()
+            .AddAdditionalAssemblies(pluginAssemblies);
     }
 }

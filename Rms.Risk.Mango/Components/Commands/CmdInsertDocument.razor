@@ -2,8 +2,6 @@
 @inherits CmdBase
 @attribute [MongoCommand(CmdType.Write, "Insert document", "Documents")]
 
-@if (Parameters != null)
-
 @*
  *                                dbMango
  *
@@ -22,19 +20,13 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  *@
-{
-    <div class="@Class">
-        <div class="form-row">
-            <JFormCommand CommandTemplate="@CommandTemplate" Template="@_template" CommandChanged="@OnCommandChanged" />
-        </div>
-        <div class="form-row">
-            <FormJson Value="@(Parameters?.CommandJson)" Class="cmd-json" />
-        </div>
-        <div class="form-row">
-            <FormJson Value="@Result" Class="res-json"/>
-        </div>
-    </div>
-}
+<CommandEditorLayout Parameters="@Parameters"
+                     Class="@Class"
+                     CommandTemplate="@EffectiveCommandTemplate"
+                     Template="@_template"
+                     CommandChanged="@OnCommandChanged"
+                     HideInlinePreview="@HideInlinePreview"
+                     Result="@Result" />
 
 @code {
 

@@ -27,7 +27,8 @@ public static class Logging
     /// <summary>
     /// Factory to create loggers for static classes
     /// </summary>
-    public static ILoggerFactory LoggerFactory { get; set; } = new LoggerFactory();
+    public static ILoggerFactory LoggerFactory { get; set; } = Microsoft.Extensions.Logging.LoggerFactory.Create(builder =>
+        builder.AddSimpleConsole().AddConsole(options => options.LogToStandardErrorThreshold = LogLevel.Error));
 
     /// <summary>
     /// Create logger for a type

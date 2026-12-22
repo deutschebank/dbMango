@@ -22,6 +22,7 @@ using System.Text.RegularExpressions;
 
 namespace Rms.Risk.Mango;
 
+/// <summary>Discovers and loads dbMango plugins from the application directory.</summary>
 public static partial class PluginSupport
 {
     [GeneratedRegex(@"^.*Mango.*Plugin\.dll$")]
@@ -30,6 +31,7 @@ public static partial class PluginSupport
     private static readonly List<Assembly>  _loaded = [];
     private static          IDbMangoPlugin? _plugin;
 
+    /// <summary>Returns discovered plugin assemblies, loading them on first use.</summary>
     public static List<Assembly> GetPluginAssemblies(ILogger? logger)
     {
         if ( _loaded.Count > 0 )
@@ -53,6 +55,7 @@ public static partial class PluginSupport
         return _loaded;
     }
 
+    /// <summary>Returns the configured or first discovered plugin, if any.</summary>
     public static IDbMangoPlugin? GetPlugin(ILogger? logger = null)
     {
         if ( _plugin != null )

@@ -20,17 +20,23 @@ using MongoDB.Bson.Serialization.Attributes;
 
 namespace Rms.Risk.Mango.Pivot.Core.Models;
 
+/// <summary>Encoded identifier, purpose and value type of a mapped field.</summary>
 [BsonIgnoreExtraElements]
 public class SingleFieldMapping : ICloneable
 {
+    /// <inheritdoc />
     public override string ToString() => $"{Id} {Type} {Purpose}";
 
+    /// <summary>Gets or sets the encoded field identifier.</summary>
     public int               Id      { get; set; }
+    /// <summary>Gets or sets the field's pivot purpose.</summary>
     public PivotFieldPurpose Purpose { get; set; }
 
+    /// <summary>Gets or sets the runtime field type.</summary>
     [BsonIgnore]
     public Type Type { get; set; } = typeof(object);
 
+    /// <summary>Gets or sets the fully qualified type name, falling back to object if unresolved.</summary>
     public string TypeName
     {
         get => Type.FullName!;
@@ -39,5 +45,6 @@ public class SingleFieldMapping : ICloneable
 
 
     object ICloneable.        Clone() => Clone();
+    /// <summary>Creates a copy of the mapping.</summary>
     public SingleFieldMapping Clone() => (SingleFieldMapping)MemberwiseClone();
 }

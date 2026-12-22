@@ -18,8 +18,10 @@
  */
 ﻿namespace Rms.Service.Bootstrap.Logging;
 
+/// <summary>Registers the service's standard logging providers.</summary>
 public static class LoggingExtensionMethods
 {
+    /// <summary>Adds Splunk, OpenTelemetry and console logging to the builder.</summary>
     public static WebApplicationBuilder ConfigureStandardLogging(this WebApplicationBuilder builder)
     {
             builder.Services

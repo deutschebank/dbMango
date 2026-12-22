@@ -10,6 +10,8 @@
     <PackageReference Include="MongoDB.Driver" />
     <PackageReference Include="Moq" />
     <PackageReference Include="NUnit" />
+    <PackageReference Include="NUnit3TestAdapter" />
+    <PackageReference Include="coverlet.collector" PrivateAssets="all" />
   </ItemGroup>
 
   <ItemGroup>

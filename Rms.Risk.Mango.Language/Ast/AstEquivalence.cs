@@ -18,17 +18,22 @@
  */
 namespace Rms.Risk.Mango.Language.Ast;
 
+/// <summary>Represents an equality between two field references in a join.</summary>
 public class AstEquivalence : AstNodeBase
 {
+    /// <summary>Creates an equivalence between the supplied field references.</summary>
     public AstEquivalence(AstExpressionVariable left, AstExpressionVariable right)
     {
         Add(left);
         Add(right);
     }
 
+    /// <summary>Gets the local field reference.</summary>
     public AstExpressionVariable Left => Children.OfType<AstExpressionVariable>().First();
+    /// <summary>Gets the foreign field reference.</summary>
     public AstExpressionVariable Right => Children.OfType<AstExpressionVariable>().Last();
 
+    /// <inheritdoc />
     public override void Append(StringBuilder sb, int indent)
     {
         sb.Append(Spaces(indent));
@@ -37,6 +42,7 @@ public class AstEquivalence : AstNodeBase
         Right.Append(sb, indent + 1);
     }
 
+    /// <summary>Throws because a join serializes its equivalences directly.</summary>
     public override JsonNode? AsJson()
         => throw new NotImplementedException();
 }

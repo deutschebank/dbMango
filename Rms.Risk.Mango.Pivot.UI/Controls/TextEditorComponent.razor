@@ -16,107 +16,18 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  *@
-﻿<link rel="stylesheet" href="codemirror/5.59.1/lib/codemirror.css" />
-<link rel="stylesheet" href="codemirror/5.59.1/addon/scroll/simplescrollbars.css" />
-<link rel="stylesheet" href="codemirror/5.59.1/addon/display/fullscreen.css" />
-<link rel="stylesheet" href="codemirror/5.59.1/addon/fold/foldgutter.css" />
-<link rel="stylesheet" href="codemirror/5.59.1/addon/hint/show-hint.css">
-<link rel="stylesheet" href="codemirror/5.59.1/theme/lucario.css" />
-<link rel="stylesheet" href="css/wf-converter.css" />
-
-<style>
-    .CodeMirror {
-        height: 100%;
-        min-height: 35px;
-    }
-</style>
-
-<div class="@Class @(_initialized ? "" : "d-none")">
-    <textarea id="TECCodeMirrorArea" class="wf-converter-codetextarea h-100 w-100" @bind-value="Text" @bind-value:event="oninput" rows="@Rows"></textarea>
+<div class="@Class">
+    <FormCodeEditor Text="@Text"
+                    TextChanged="@TextChanged"
+                    MediaType="@MimeType"
+                    Readonly="@Readonly" />
 </div>
-<div class="d-none" @ref="_scriptEditorReference"></div>
 
 @code {
-    [Parameter] public string Class { get; set; } = "";
-
-    [Parameter]
-    public string Text
-    {
-        get => _text;
-        set
-        {
-            if (_text == value)
-                return;
-            _text = value;
-
-            Task.Run( async () => await JsRuntime!.InvokeVoidAsync("DashboardUtils.CodeEditor_SetValue", _scriptEditorReference, _text) );
-        }
-    }
-
+    [Parameter] public string                Class       { get; set; } = "";
+    [Parameter] public string                Text        { get; set; } = "";
     [Parameter] public EventCallback<string> TextChanged { get; set; }
-    [Parameter] public int    Rows                       { get; set; } = 50;
-    [Parameter] public string MimeType                   { get; set; } = "text/plain";
-
-    [Parameter]
-    public bool Readonly
-    {
-        get;
-        set
-        {
-            field = value;
-            SetReadonlyMode();
-        }
-    } = false;
-
-    [Inject] public IJSRuntime? JsRuntime { get; set; }
-
-    private bool                                        _initialized     = false;
-    private bool                                        _refreshRequired = false;
-    private DotNetObjectReference<TextEditorComponent>? _objRef          = null;
-    private ElementReference                            _scriptEditorReference;
-    private string                                      _text            = "";
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (firstRender)
-        {
-            _objRef = DotNetObjectReference.Create(this);
-
-            await JsRuntime!.InvokeVoidAsync("DashboardUtils.LoadCodeEditor", "TECCodeMirrorArea", MimeType, _scriptEditorReference, _objRef, "UpdateTextField", Readonly);
-            _initialized = true;
-            _refreshRequired = true;
-
-            await InvokeAsync(StateHasChanged);
-            return;
-        }
-
-        if (_refreshRequired)
-        {
-            _refreshRequired = false;
-            await JsRuntime!.InvokeVoidAsync("DashboardUtils.CodeEditor_Refresh", _scriptEditorReference);
-            await JsRuntime!.InvokeVoidAsync("DashboardUtils.CodeEditor_SetValue", _scriptEditorReference, _text);
-        }
-    }
-
-    private void SetReadonlyMode()
-    {
-        if (_objRef == null)
-        {
-            return;
-        }
-
-        JsRuntime!.InvokeVoidAsync("DashboardUtils.CodeEditor_SetParam", _scriptEditorReference, "readOnly", Readonly);
-    }
-
-    [JSInvokable("UpdateTextField")]
-    public async Task UpdateTextField(string codeValue)
-    {
-        if (_text == codeValue)
-            return;
-
-        _text = codeValue;
-        await TextChanged.InvokeAsync(codeValue);
-        await InvokeAsync(StateHasChanged);
-    }
-
+    [Parameter] public int                   Rows        { get; set; } = 50;
+    [Parameter] public string                MimeType    { get; set; } = "text/plain";
+    [Parameter] public bool                  Readonly    { get; set; }
 }

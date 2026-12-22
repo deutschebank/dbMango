@@ -24,6 +24,8 @@
  * limitations under the License.
  *@
 
+@implements IDisposable
+
 <div class="@Class">
 
 <style>
@@ -47,47 +49,31 @@
     }
 </style>
 
-<div class="@ChartClass">
-    <div class="chart-canvas ml-3">
-        <ChartComponent ChartJsConfig="@ChartConfig"/>
-    </div>
-</div>
-
-@if (PivotData is { Count: > 0 } 
- && (ShowIfEmpty || (!PivotData.Get(0, 0)?.ToString()?.Equals("No results") ?? false)))
-{
-    @if (!string.IsNullOrEmpty(Title))
-    {
-        <h2>@Title</h2>
-    }
-    <TableControl Class="table table-hover table-striped table-forge fit-content" 
-                  Items="@PivotData" 
-                  PageSize="@Rows" 
-                  @bind-FilteredRowIndices="FilteredRows"
-                  CellStyle="GetCellStyle"
-                  GetCellClassCallback="GetCellClassCallback"
-                  Totals="@VisibleTotals"
-                  @bind-SortMode="SortMode"
-                  @bind-CurrentSortColumn="SortColumn"
-                  >
-        @foreach (var field in PivotData.Headers)
-        {
-
-            var headerStyle = HeaderStyles.GetValueOrDefault(field, "");
-
-            <TableColumnControl Name="@field" Field="@field" Format="@GetFormat(field)" ShowTotals="@ShouldShowTotals(field)" Class="@ColumnClass" HeaderStyle="@headerStyle">
-                <Template>
-                    <span @onclick="@(() => OnCellClick(context.Row, field))">
-                        @TableControl.ConvertToString(TableControl.GetValue(context.Data, field, context.Row), GetFormat(field))
-                    </span>
-                </Template>
-            </TableColumnControl>
-        }
-    </TableControl>
-}
+<PivotDataTable ChartClass="@ChartClass"
+                ChartConfig="@ChartConfig"
+                Data="@PivotData"
+                ShowIfEmpty="@ShowIfEmpty"
+                Title="@Title"
+                Grouping="@BoundGrouping"
+                Rows="@Rows"
+                @bind-FilteredRows="FilteredRows"
+                CellStyle="GetCellStyle"
+                GetCellClassCallback="GetCellClassCallback"
+                Totals="@VisibleTotals"
+                @bind-SortMode="SortMode"
+                @bind-SortColumn="SortColumn"
+                HeaderStyles="@HeaderStyles"
+                ColumnClass="@ColumnClass"
+                GetFormat="GetFormat"
+                ShouldShowTotals="ShouldShowTotals"
+                OnCellClick="@(async (row, field) => await OnCellClick(row, field))" />
 </div>
 
 @code{
+    [Parameter] public ITableGroupingAdapter? Grouping { get; set; }
+    private ITableGroupingAdapter? BoundGrouping { get; set; }
+    private readonly PivotDefinitionGrouping _definitionGrouping = new();
+    public void Dispose() => _definitionGrouping.Dispose();
     [CascadingParameter] public IModalService Modal { get; set; } = null!;
 
     [Parameter] public string Class { get; set; } = "";
@@ -117,16 +103,7 @@
     [Parameter] public bool                                                ShowIfEmpty            { get; set; } = true;
     [Parameter] public Dictionary<string, string>                          HeaderStyles           { get; set; } = [];
 
-    [Parameter]
-    public bool IsExportEnabled
-    {
-        get => PivotData is { Count: > 0 };
-        // ReSharper disable once ValueParameterNotUsed
-        set
-        {
-            // ignore
-        }
-    }
+    [Parameter] public bool IsExportEnabled { get; set; }
     [Parameter] public EventCallback<bool> IsExportEnabledChanged { get; set; }
 
 
@@ -166,6 +143,17 @@
                 return "table-nowrap";
             else 
                 return string.Empty;
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        BoundGrouping = await _definitionGrouping.BindAsync(PivotData, PivotDef, Grouping);
+        var canExport = PivotData is { Count: > 0 };
+        if (IsExportEnabled != canExport)
+        {
+            IsExportEnabled = canExport;
+            await IsExportEnabledChanged.InvokeAsync(canExport);
         }
     }
 
@@ -242,8 +230,17 @@
         _descriptors ??= SelectedCollectionNode?.ColumnDescriptors;
 
         desc = GetColumnDescriptor(columnName)
-            ?? _descriptors?.FirstOrDefault(x => x.NameRegex.IsMatch(columnName)) 
-            ?? _defaultPivotColumnDescriptor;
+            ?? _descriptors?.FirstOrDefault(x => x.NameRegex.IsMatch(columnName));
+        if (desc == null)
+            desc = PivotDef?.PivotType == PivotTypeEnum.CustomQuery
+                ? new PivotColumnDescriptor
+                {
+                    Format = _defaultPivotColumnDescriptor.Format,
+                    Background = _defaultPivotColumnDescriptor.Background,
+                    AlternateBackground = _defaultPivotColumnDescriptor.AlternateBackground,
+                    ShowTotals = NumericColumnSampling.IsNumeric(PivotData, columnName)
+                }
+                : _defaultPivotColumnDescriptor;
 
         _descriptorsCache[columnName] = desc;
         return desc;
@@ -264,57 +261,11 @@
         return desc;
     }
 
-    private async Task CopyCsvInternal()
-    {
-        if (!IsExportEnabled)
-            return;
+    private Task CopyCsvInternal() =>
+        PivotExportHelper.CopyCsvAsync(PivotData, Js, Modal);
 
-        try
-        {
-            var csv = PivotData.CopyToCsv();
-            await Js.InvokeVoidAsync("DashboardUtils.CopyToClipboard", csv);
-        }
-        catch (Exception e)
-        {
-            await ModalDialogUtils.ShowExceptionDialog(Modal, "Error copying pivot data", e);
-        }
-    }
-
-    private async Task ExportCsvInternal(string destFileName)
-    {
-        if (!IsExportEnabled)
-            return;
-
-        try
-        {
-            await using var writer = new StringWriter();
-            PivotData.WriteToCsv(writer);
-            var data = writer.ToString();
-
-            var url = await PivotSharingService.ExportToCsv(
-                destFileName,
-                data
-            );
-
-            @* var url = await DownloadController.GetDownloadLink( *@
-            @*     _storage, *@
-            @*     _passwordManager, *@
-            @*     _singleUseTokenService, *@
-            @*     fileName => *@
-            @*     { *@
-            @*         _pivotRows![0].PivotData.WriteToCsv(fileName); *@
-            @*         return Task.CompletedTask; *@
-            @*     }, *@
-            @*     destFileName *@
-            @*     ); *@
-
-            await Js.InvokeVoidAsync("open", $"{NavigationManager.BaseUri}{url}", "_blank");
-        }
-        catch (Exception e)
-        {
-            await ModalDialogUtils.ShowExceptionDialog(Modal, "Error exporting pivot data", e);
-        }
-    }
+    private Task ExportCsvInternal(string destFileName) =>
+        PivotExportHelper.ExportCsvAsync(PivotData, destFileName, Js, PivotSharingService, NavigationManager, Modal);
 
 	// ReSharper disable once UnusedMember.Local
 	private List<int>? FilteredRows

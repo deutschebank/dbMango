@@ -1,0 +1,105 @@
+@inject IJSRuntime JsRuntime
+
+@*
+ *                                dbMango
+ *
+ * Copyright 2025 Deutsche Bank AG
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *@
+
+<div class="form-row modal-footer w-100 p-0">
+    @if (ShowCopy)
+    {
+        <FormButton Name="@(_copied && !ShowCopyDialog ? "Copied!" : CopyButtonName)"
+                    Icon="@CopyIcon"
+                    OnClick="@OnCopyAsync" />
+    }
+    @ExtraButtons
+    @if (ShowCancel)
+    {
+        <FormButton Name="@CancelButtonName"
+                    IsPrimary="@CancelIsPrimary"
+                    OnClick="@OnCancelAsync" />
+    }
+    @if (ShowOk)
+    {
+        <FormButton Name="@OkButtonName"
+                    IsPrimary="true"
+                    Enabled="@OkEnabled"
+                    OnClick="@OnOkAsync" />
+    }
+</div>
+
+@code {
+    [CascadingParameter] public BlazoredModalInstance? BlazoredModal { get; set; }
+    [CascadingParameter] public IModalService?         Modal         { get; set; }
+
+    [Parameter] public bool            ShowCopy        { get; set; }
+    [Parameter] public string?         CopyText        { get; set; }
+    [Parameter] public string          CopyButtonName  { get; set; } = "";
+    [Parameter] public string?         CopyIcon        { get; set; } = "icon-duplicate-document";
+    [Parameter] public bool            ShowCopyDialog  { get; set; } = true;
+    [Parameter] public bool            ShowCancel      { get; set; }
+    [Parameter] public string          CancelButtonName{ get; set; } = "Cancel";
+    [Parameter] public bool            CancelIsPrimary { get; set; }
+    [Parameter] public bool            ShowOk          { get; set; } = true;
+    [Parameter] public string          OkButtonName    { get; set; } = "OK";
+    [Parameter] public bool            OkEnabled       { get; set; } = true;
+    [Parameter] public EventCallback   OnOk            { get; set; }
+    [Parameter] public EventCallback   OnCancel        { get; set; }
+    [Parameter] public RenderFragment? ExtraButtons    { get; set; }
+
+    private bool _copied;
+
+    private async Task OnOkAsync()
+    {
+        if (OnOk.HasDelegate)
+            await OnOk.InvokeAsync();
+        else if (BlazoredModal != null)
+            await BlazoredModal.CloseAsync(ModalResult.Ok(true));
+    }
+
+    private async Task OnCancelAsync()
+    {
+        if (OnCancel.HasDelegate)
+            await OnCancel.InvokeAsync();
+        else if (BlazoredModal != null)
+            await BlazoredModal.CancelAsync();
+    }
+
+    private async Task OnCopyAsync()
+    {
+        try
+        {
+            await JsRuntime.InvokeVoidAsync("DashboardUtils.CopyToClipboard", CopyText ?? "");
+        }
+        catch (JSException ex)
+        {
+            if (Modal != null)
+                await ModalDialogUtils.ShowExceptionDialog(Modal, "Error copying to clipboard", ex);
+            return;
+        }
+
+        if (ShowCopyDialog && Modal != null)
+        {
+            await ModalDialogUtils.ShowInfoDialog(Modal, "Success", "Copied to the clipboard.");
+        }
+        else
+        {
+            _copied = true;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+}

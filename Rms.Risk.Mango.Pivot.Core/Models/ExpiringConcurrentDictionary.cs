@@ -63,6 +63,7 @@ public class ExpiringConcurrentDictionary<TKey, TValue> : IDisposable where TVal
         _cleanupTimer       = new(_ => RemoveExpiredElements(), null, cleanupInterval, cleanupInterval);
     }
 
+    /// <summary>Releases resources if the dictionary was not disposed.</summary>
     ~ExpiringConcurrentDictionary()
     {
         Dispose(false);
@@ -110,6 +111,7 @@ public class ExpiringConcurrentDictionary<TKey, TValue> : IDisposable where TVal
         }
     }
 
+    /// <summary>Removes all entries and disposes their values when configured to do so.</summary>
     public void Clear()
     {
         var values = _dictionary.Values.ToList();
@@ -125,17 +127,8 @@ public class ExpiringConcurrentDictionary<TKey, TValue> : IDisposable where TVal
     /// Removes expired elements from the dictionary.
     /// If elements implement <see cref="IDisposable"/>, they are disposed upon removal.
     /// </summary>
-    public void RemoveExpiredElements()
-    {
-        var now = DateTime.UtcNow;
-        foreach (var key in _dictionary.Keys)
-        {
-            if (_dictionary.TryGetValue(key, out var entry) && entry.Expiration <= now)
-            {
-                RemoveEntry(key, entry.Value);
-            }
-        }
-    }
+    public void RemoveExpiredElements() =>
+        ExpiringCacheCore.RemoveExpired(_dictionary, DisposeIfNecessary);
 
     /// <summary>
     /// Removes an element by key.

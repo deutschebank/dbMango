@@ -1,0 +1,295 @@
+﻿@implements IAsyncDisposable
+@inject IJSRuntime Js
+@inject Microsoft.Extensions.Logging.ILogger<GroupedTableRows> Logger
+
+@*
+ *                                dbMango
+ *
+ * Copyright 2025 Deutsche Bank AG
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *@
+<tr @ref="_anchor" data-segment-start="@_segmentStart" data-segment-count="@Math.Min(SegmentLength, VisibleCount - _segmentStart)"
+    data-group-generation="@_generation" data-page-rows="@Math.Min(RootCount, Math.Max(0, View.RootCount - FirstRoot))"
+    aria-hidden="true" style="height:0">
+    <td colspan="@(Columns.Count + 1)" style="height:0;padding:0;border:0"></td>
+</tr>
+<Virtualize @key="(View, FirstRoot, RootCount)" TItem="PositionedEntry" ItemsProvider="ProvideRows" ItemComparer="EqualityComparer<PositionedEntry>.Default"
+            SpacerElement="tr" ItemSize="32" @ref="_virtualize">
+    <ItemContent Context="item">
+        @{ var entry = item.Entry; var view = item.View; }
+        @if (entry.IsGroup)
+        {
+            var totals = view.GetTotals(entry.Group);
+            var sourceRow = view.GetSourceRow(entry.Group);
+            var hasLabelColumn = Columns.Any(c => c.Field != null && Positions.TryGetValue(c.Field, out var p) &&
+                                                   p == view.GetColumn(entry.Group));
+            <tr @key="entry" class="tc-group-row" style="cursor:pointer" data-group-entry data-group-position="@item.Position"
+                @onclick="() => view.ToggleAsync(entry.Group)">
+                <td style="@GroupCellStyle">
+                    <span @onclick:stopPropagation="true">
+                        <FormToggleButton T="bool" Arg="@view.IsExpanded(entry.Group)" Class="px-0" type="button"
+                                          style="width:20px;height:20px;min-width:20px;padding:0;display:inline-flex;align-items:center;justify-content:center"
+                                          GetIcon="@(expanded => expanded ? "icon-caret-down" : "icon-caret-right")"
+                                          GetHint="@(_ => (view.IsExpanded(entry.Group) ? "Collapse " : "Expand ") + view.GetLabel(entry.Group))"
+                                          aria-expanded="@(view.IsExpanded(entry.Group) ? "true" : "false")"
+                                          aria-label="@((view.IsExpanded(entry.Group) ? "Collapse " : "Expand ") + view.GetLabel(entry.Group))"
+                                          OnClick="() => view.ToggleAsync(entry.Group)" />
+                    </span>
+                    @if (!hasLabelColumn)
+                    {
+                        <span style="@($"padding-left:{entry.Depth * 16}px")">@view.GetLabel(entry.Group)</span>
+                    }
+                </td>
+                @for (var index = 0; index < Columns.Count; index++)
+                {
+                    var column = Columns[index];
+                    var labelColumn = column.Field != null && Positions.TryGetValue(column.Field, out var pos) &&
+                                      pos == view.GetColumn(entry.Group);
+                    var value = column.ShowTotals ? totals.TryGet(column.Name)?.Total : null;
+                    <td class="@column.Class @TableControl.GetCellClass(null, -1, value, column)"
+                        style="@($"{(sourceRow >= 0 ? CellStyle(Items, sourceRow, column) : null)};{GroupCellStyle}")">
+                        @if (labelColumn)
+                        {
+                            <span style="@($"padding-left:{entry.Depth * 16}px")">@view.GetLabel(entry.Group)</span>
+                        }
+                        else
+                        {
+                            @TableControl.ConvertToString(value, column.Format)
+                        }
+                    </td>
+                }
+            </tr>
+        }
+        else
+        {
+            var row = entry.SourceRow;
+            <tr @key="entry" class="@RowClass(Items, row)" data-group-entry data-group-position="@item.Position">
+                <td class="tc-row-number">@(row + 1)</td>
+                @foreach (var column in Columns)
+                {
+                    var hidden = Settings.HideRepeatedKeys && column.Field != null &&
+                        Positions.TryGetValue(column.Field, out var groupedPosition) &&
+                        (view.GroupedColumns?.Contains(groupedPosition) ??
+                         Fields.Any(f => Settings.Fields.Contains(f.Id) && groupedPosition == f.Column));
+                    <td class="@column.Class @CellClass(Items, row, column)" style="@CellStyle(Items, row, column)"
+                        @onclick="() => Selection.InvokeAsync((row, column.Field ?? string.Empty))">
+                        @if (!hidden)
+                        {
+                            if (column.Template != null)
+                            {
+                                @column.Template((row, column, Items))
+                            }
+                            else if (!string.IsNullOrEmpty(column.Field))
+                            {
+                                @TableControl.ConvertToString(Positions.TryGetValue(column.Field, out var pos) ? Items.Get(pos, row) : null, column.Format)
+                            }
+                            else
+                            {
+                                @("???")
+                            }
+                        }
+                    </td>
+                }
+            </tr>
+        }
+    </ItemContent>
+</Virtualize>
+
+@code {
+    private const string GroupCellStyle = "font-weight:normal;box-shadow:inset 0 0 0 100vmax rgba(255,255,255,0.12)";
+
+    [Parameter, EditorRequired] public ITableGroupingView View { get; set; } = null!;
+    [Parameter, EditorRequired] public IPivotedData Items { get; set; } = null!;
+    [Parameter, EditorRequired] public IReadOnlyList<TableColumnControl> Columns { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlyList<TableGroupingField> Fields { get; set; } = [];
+    [Parameter, EditorRequired] public TableGroupingSettings Settings { get; set; } = null!;
+    [Parameter] public int FirstRoot { get; set; }
+    [Parameter] public int RootCount { get; set; }
+    [Parameter] public int Version { get; set; }
+    [Parameter] public Func<IPivotedData, int, string> RowClass { get; set; } = (_, _) => "";
+    [Parameter] public Func<IPivotedData, int, TableColumnControl, string> CellClass { get; set; } = TableControl.DefaultGetCellClass;
+    [Parameter] public Func<IPivotedData, int, TableColumnControl, string> CellStyle { get; set; } = (_, _, _) => "";
+    [Parameter] public EventCallback<(int Row, string Column)> Selection { get; set; }
+    [Parameter] public EventCallback<string> ContextChanged { get; set; }
+    [Parameter] public EventCallback<string?> PositioningErrorChanged { get; set; }
+    private string _context = "";
+    internal readonly record struct PositionedEntry(TableGroupingEntry Entry, int Position, ITableGroupingView View);
+    private Virtualize<PositionedEntry>? _virtualize;
+    private Dictionary<string, int> Positions { get; set; } = [];
+    // Keep browser spacer heights below CSS layout limits, even for millions of visible rows.
+    private const int SegmentLength = 100_000;
+    private int _segmentStart;
+    private int _lastFirstRoot = -1;
+    private int _lastRootCount = -1;
+    private ITableGroupingView? _lastView;
+    private int _lastVersion = -1;
+    private int VisibleCount => View.CountVisible(FirstRoot, RootCount);
+    private ElementReference _anchor;
+    private IJSObjectReference? _module;
+    private IJSObjectReference? _observer;
+    private DotNetObjectReference<GroupedTableRows>? _receiver;
+    private int? _seek;
+    private bool _resetViewport;
+    private bool _disposed;
+    private long _generation;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        Positions = Items.GetColumnPositions();
+        var changed = !ReferenceEquals(View, _lastView) || FirstRoot != _lastFirstRoot || RootCount != _lastRootCount;
+        if (changed)
+        {
+            _segmentStart = 0;
+            _seek = null;
+            _resetViewport = true;
+            _lastView = View;
+            _lastFirstRoot = FirstRoot;
+            _lastRootCount = RootCount;
+        }
+        _segmentStart = Math.Min(_segmentStart, Math.Max(0, VisibleCount - 1));
+        if (!changed && Version == _lastVersion && _virtualize != null)
+            return;
+        _generation++;
+        _seek = null;
+        _lastVersion = Version;
+        if (_virtualize != null)
+            await _virtualize.RefreshDataAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_disposed) return;
+        try
+        {
+            if (firstRender)
+            {
+                _module = await Js.InvokeAsync<IJSObjectReference>("import", "./_content/Rms.Risk.Mango.Pivot.UI/js/tableGrouping.js");
+                _receiver = DotNetObjectReference.Create(this);
+                _observer = await _module.InvokeAsync<IJSObjectReference>("observe", _anchor, _receiver);
+            }
+            if (_observer != null && _resetViewport)
+            {
+                _resetViewport = false;
+                await _observer.InvokeVoidAsync("reset");
+            }
+            if (_observer != null && _seek is { } seek)
+            {
+                _seek = null;
+                await _observer.InvokeVoidAsync("seek", seek);
+            }
+        }
+        catch (JSDisconnectedException) when (_disposed)
+        {
+            // Disposal can overlap a pending viewport operation.
+        }
+        catch (JSException ex)
+        {
+            if (!_disposed)
+            {
+                Logger.LogError(ex, "Unable to initialize or position the grouped table viewport");
+                await PositioningErrorChanged.InvokeAsync("Unable to position the grouped table row. Please try again.");
+            }
+        }
+    }
+
+    [JSInvokable]
+    public async Task ReportPositioningErrorAsync(string message)
+    {
+        if (_disposed) return;
+        Logger.LogError("Unable to position the grouped table viewport: {Message}", message);
+        await PositioningErrorChanged.InvokeAsync("Unable to position the grouped table row. Please try again.");
+    }
+
+    /// <summary>Reload the virtual window after viewport or measured row geometry changes.</summary>
+    [JSInvokable]
+    public async Task RefreshViewportAsync()
+    {
+        if (_disposed) return;
+        if (_virtualize != null)
+            await _virtualize.RefreshDataAsync();
+        StateHasChanged();
+    }
+
+    /// <summary>Move the virtual coordinate window without creating browser-sized spacers.</summary>
+    [JSInvokable]
+    public async Task<int> ShiftSegmentAsync(int direction)
+    {
+        if (_disposed) return 0;
+        var old = _segmentStart;
+        var next = Math.Clamp(old + Math.Sign(direction) * (SegmentLength / 2), 0, Math.Max(0, VisibleCount - SegmentLength));
+        if (next == old) return 0;
+        _segmentStart = next;
+        _generation++;
+        if (_virtualize != null) await _virtualize.RefreshDataAsync();
+        StateHasChanged();
+        return next - old;
+    }
+
+    internal async Task SeekAsync(ChangeEventArgs args)
+    {
+        if (!int.TryParse(args.Value?.ToString(), out var target))
+        {
+            throw new ArgumentException("Enter a valid visible row number.", nameof(args));
+        }
+        target = Math.Clamp(target - 1, 0, Math.Max(0, VisibleCount - 1));
+        _generation++;
+        _segmentStart = Math.Clamp(target - SegmentLength / 2, 0, Math.Max(0, VisibleCount - SegmentLength));
+        _seek = target - _segmentStart;
+        await PositioningErrorChanged.InvokeAsync(null);
+        if (_virtualize != null) await _virtualize.RefreshDataAsync();
+        StateHasChanged();
+    }
+
+    private ValueTask<ItemsProviderResult<PositionedEntry>> ProvideRows(ItemsProviderRequest request)
+    {
+        request.CancellationToken.ThrowIfCancellationRequested();
+        var segmentCount = Math.Min(SegmentLength, VisibleCount - _segmentStart);
+        var entries = View.GetWindow(FirstRoot, RootCount, _segmentStart + request.StartIndex,
+            Math.Max(0, Math.Min(request.Count, segmentCount - request.StartIndex)));
+        var positioned = new PositionedEntry[entries.Count];
+        for (var i = 0; i < entries.Count; i++)
+            positioned[i] = new(entries[i], _segmentStart + request.StartIndex + i, View);
+        var context = entries.Count == 0 ? "" : View.GetContext(entries[0].Group);
+        if (_context != context)
+        {
+            _context = context;
+            _ = InvokeAsync(() => ContextChanged.InvokeAsync(context));
+        }
+        return ValueTask.FromResult(new ItemsProviderResult<PositionedEntry>(
+            positioned, segmentCount));
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        try
+        {
+            if (_observer != null)
+            {
+                await _observer.InvokeVoidAsync("dispose");
+                await _observer.DisposeAsync();
+            }
+            if (_module != null) await _module.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+            // The browser has already released its scroll listener with the circuit.
+        }
+        finally
+        {
+            _receiver?.Dispose();
+        }
+    }
+}

@@ -22,17 +22,20 @@ using log4net;
 
 namespace Rms.Risk.Mango.Services;
 
+/// <summary>Tracks connected users and periodically reports recent activity.</summary>
 public class ConnectedUserList : IConnectedUserList
 {
     private static readonly ILog _log = LogManager.GetLogger(MethodBase.GetCurrentMethod()!.DeclaringType!);
 
     // ReSharper disable FieldCanBeMadeReadOnly.Global
+    /// <summary>Interval in minutes between user activity reports.</summary>
     public static int UsersReportingIntervalMinutes = 60;
     // ReSharper restore FieldCanBeMadeReadOnly.Global
 
     private readonly List<IConnectedUser>  _users       = [];
     private readonly Dictionary<string, bool> _activeUsers = [];
 
+    /// <summary>Creates the user list and starts periodic reporting.</summary>
     public ConnectedUserList()
     {
         Task.Run(ReportingLoop);
@@ -58,6 +61,7 @@ public class ConnectedUserList : IConnectedUserList
         // ReSharper disable once FunctionNeverReturns
     }
 
+    /// <inheritdoc />
     public IReadOnlyCollection<IConnectedUser> Users
     {
         get
@@ -69,6 +73,7 @@ public class ConnectedUserList : IConnectedUserList
         }
     }
 
+    /// <inheritdoc />
     public void Add(IConnectedUser user)
     {
         lock (_users)
@@ -78,6 +83,7 @@ public class ConnectedUserList : IConnectedUserList
         }
     }
 
+    /// <inheritdoc />
     public void Remove(IConnectedUser user)
     {
         lock (_users)

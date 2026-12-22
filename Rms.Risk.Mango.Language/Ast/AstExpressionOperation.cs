@@ -20,25 +20,40 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace Rms.Risk.Mango.Language.Ast;
 
+/// <summary>Represents a logical, comparison or arithmetic operation on expressions.</summary>
 public class AstExpressionOperation : AstExpression
 {
+    /// <summary>Supported operations.</summary>
     [SuppressMessage("ReSharper", "InconsistentNaming")]
     public enum OperationType
     {
+        /// <summary>Logical conjunction.</summary>
         AND,
+        /// <summary>Logical disjunction.</summary>
         OR,
+        /// <summary>Equality comparison.</summary>
         EQ,
+        /// <summary>Inequality comparison.</summary>
         NEQ,
+        /// <summary>Greater-than comparison.</summary>
         GT,
+        /// <summary>Greater-than-or-equal comparison.</summary>
         GTE,
+        /// <summary>Less-than comparison.</summary>
         LT,
+        /// <summary>Less-than-or-equal comparison.</summary>
         LTE,
+        /// <summary>Addition.</summary>
         PLUS,
+        /// <summary>Subtraction.</summary>
         MINUS,
+        /// <summary>Division.</summary>
         DIVIDE,
+        /// <summary>Multiplication.</summary>
         MULTIPLY
     }
 
+    /// <summary>Parses an AFH or MongoDB operator spelling.</summary>
     public static OperationType GetOperationType(string op) => op switch
     {
         "$and"      => OperationType.AND,
@@ -69,6 +84,7 @@ public class AstExpressionOperation : AstExpression
         _ => throw new($"Invalid operator '{op}'")
     };
 
+    /// <summary>Gets the AFH spelling of an operation.</summary>
     public static string GetOperationStr(OperationType op) => op switch
     {
         OperationType.AND      => "AND",
@@ -86,6 +102,7 @@ public class AstExpressionOperation : AstExpression
         _ => throw new($"Invalid operator '{op}'")
     };
 
+    /// <summary>Gets the MongoDB operator name for an operation.</summary>
     public static string GetOperationCall(OperationType op) => op switch
     {
         OperationType.AND      => "$and",
@@ -122,11 +139,13 @@ public class AstExpressionOperation : AstExpression
     ];
 
 
+    /// <summary>Creates an operation from an operator spelling and operands.</summary>
     public AstExpressionOperation(string op, params IEnumerable<AstExpression> args)
     : this(GetOperationType(op), args)
     {
     }
 
+    /// <summary>Creates an operation from an operation type and operands.</summary>
     public AstExpressionOperation(OperationType op, params IEnumerable<AstExpression> args)
     {
         Operator = op;
@@ -134,10 +153,14 @@ public class AstExpressionOperation : AstExpression
             Add(arg);
     }
 
+    /// <summary>Gets the operation type.</summary>
     public OperationType Operator    { get; }
+    /// <summary>Gets the AFH operator spelling.</summary>
     public string        OperatorStr                => GetOperationStr(Operator);
+    /// <summary>Gets the operation operands.</summary>
     public IReadOnlyList<AstExpression> Args        => Children.OfType<AstExpression>().ToList();
 
+    /// <inheritdoc />
     public override void Append(StringBuilder sb, int indent)
     {
         var first = true;
@@ -163,6 +186,7 @@ public class AstExpressionOperation : AstExpression
         }
     }
 
+    /// <inheritdoc />
     public override JsonNode? AsJson()
     {
         var functionArgs   = Args;

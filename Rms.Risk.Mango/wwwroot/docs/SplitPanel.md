@@ -13,6 +13,7 @@ The `SplitPanel` component is a flexible container that allows you to create res
 ## Features  
 
 - Resizable panels with a draggable splitter.  
+- Dragging the divider does not select page text or drop it into adjacent editors.
 - Supports both horizontal and vertical layouts.  
 - Customizable initial split ratio and splitter width.  
 

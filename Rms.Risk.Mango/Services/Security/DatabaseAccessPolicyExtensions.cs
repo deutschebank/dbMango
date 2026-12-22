@@ -20,12 +20,17 @@
 
 namespace Rms.Risk.Mango.Services.Security;
 
+/// <summary>Registers MongoDB access policies and authorization handlers.</summary>
 public static class DatabaseAccessPolicyExtensions
 {
+    /// <summary>Policy name for administrative access.</summary>
     public const string AdminAccessPolicy = "AdminAccess";
+    /// <summary>Policy name for read access.</summary>
     public const string ReadAccessPolicy  = "ReadAccess";
+    /// <summary>Policy name for write access.</summary>
     public const string WriteAccessPolicy = "WriteAccess";
 
+    /// <summary>Adds MongoDB access policies and their handlers to the service collection.</summary>
     public static IServiceCollection AddMongoDbAccess(this IServiceCollection services)
     {
         services.AddAuthorization(options =>

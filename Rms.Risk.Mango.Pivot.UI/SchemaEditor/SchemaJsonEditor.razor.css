@@ -1,0 +1,8 @@
+.schema-json { display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100%; overflow: auto; box-sizing: border-box; border: 1px solid #536078; border-radius: 5px; padding: 12px; }
+.schema-json-toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+.schema-json-toolbar h4 { margin: 0 12px 0 0; }
+.schema-json-code { flex: 1; min-height: 0; }
+.schema-json-code ::deep > div, .schema-json-code ::deep > div > div:not(.d-none) { height: 100%; }
+.schema-json ::deep .CodeMirror { height: 100%; width: 100%; max-width: 100%; }
+.schema-json-fullscreen { position: fixed; inset: 12px; z-index: 1100; background: var(--bs-body-bg, #202631); overflow: auto; margin: 0; }
+.schema-json-fullscreen { height: calc(100vh - 24px); }

@@ -24,6 +24,13 @@
     {
         public string  Name        { get; } = name;
         public CmdType CommandType { get; } = commandType;
+        internal GuidedCommand? Guided { get; init; }
+        /// <summary>Optional initial command JSON used to hydrate form fields when loading an existing command.</summary>
+        public string? InitialCommandJson { get; init; }
+        /// <summary>Optional initial field values used to hydrate guided command fields.</summary>
+        internal Dictionary<string, string>? InitialValues { get; init; }
+        /// <summary>Whether this command needs an existing collection.</summary>
+        public bool RequiresCollection { get; init; } = true;
 
         public string CommandJson
         {
@@ -120,17 +127,22 @@
                 InvokeAsync(OnParametersSetInternal);
         }
     } = null!;
-    [Parameter] public string Class       { get; set; } = "";
+    [Parameter] public string Class                 { get; set; } = "";
+    [Parameter] public bool   HideInlinePreview     { get; set; }
+    [Parameter] public bool   HideDocumentationLink { get; set; }
 
-    protected string Result => Parameters?.Result.FirstOrDefault()?.ToJson(new() { Indent = true }) ?? "";
+    protected string Result => BsonJsonHelper.ToIndentedJson(Parameters?.Result.FirstOrDefault());
 
     protected virtual string CommandTemplate { get; }      = "{}";
+    protected string EffectiveCommandTemplate => !string.IsNullOrWhiteSpace(Parameters?.InitialCommandJson)
+        ? Parameters.InitialCommandJson
+        : CommandTemplate;
 
     protected void OnCommandChanged(string val)
     {
         if (Parameters == null)
             return;
-        if (string.IsNullOrWhiteSpace(Collection))
+        if (Parameters.RequiresCollection && string.IsNullOrWhiteSpace(Collection))
             return;
 
         Parameters.CommandJson = val.Replace("[DATABASE]", UserSession.DatabaseConfig.MongoDbDatabase).Replace("[COLLECTION]", Collection);
@@ -142,7 +154,7 @@
     {
         if (Parameters != null)
         {
-            Parameters.CommandJson = CommandTemplate.Replace("[DATABASE]", UserSession.DatabaseConfig.MongoDbDatabase).Replace("[COLLECTION]", Collection);
+            Parameters.CommandJson = EffectiveCommandTemplate.Replace("[DATABASE]", UserSession.DatabaseConfig.MongoDbDatabase).Replace("[COLLECTION]", Collection);
             if (!string.IsNullOrWhiteSpace(Collection))
                 Parameters.CommandJson = Parameters.CommandJson.Replace("[COLLECTION]", Collection);
 
@@ -163,7 +175,7 @@
     {
         if (Parameters != null && !string.IsNullOrWhiteSpace(Collection))
         {
-            Parameters.CommandJson = CommandTemplate.Replace("[DATABASE]", UserSession.DatabaseConfig.MongoDbDatabase).Replace("[COLLECTION]", Collection);
+            Parameters.CommandJson = EffectiveCommandTemplate.Replace("[DATABASE]", UserSession.DatabaseConfig.MongoDbDatabase).Replace("[COLLECTION]", Collection);
             Parameters.CanExecute  = true;
         }
         Validate();
@@ -172,8 +184,9 @@
 
     protected virtual void Validate()
     {
-        if (Parameters != null )
-            Parameters.CanExecute = !string.IsNullOrWhiteSpace(Collection);
+        if (Parameters != null)
+            Parameters.CanExecute = (!Parameters.RequiresCollection || !string.IsNullOrWhiteSpace(Collection))
+                && BsonJsonHelper.TryParseDocument(Parameters.CommandJson, out _);
     }
 
     protected virtual async Task OnCollectionChanged()

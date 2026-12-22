@@ -20,18 +20,22 @@
 
 namespace Rms.Risk.Mango.Services;
 
+/// <summary>Maintains the application's registered menu items.</summary>
 public class MenuService : IMenuService
 {
     private static readonly List<MenuItem> _menuItems = new();
 
+    /// <inheritdoc />
     public void AddMenuItem(string menu, string title, string url)
     {
         _menuItems.Add( new ( menu, title, url ) );
     }
 
+    /// <inheritdoc />
     public List<MenuItem> Get(string menu)
         => _menuItems.Where( x => x.Menu == menu ).ToList();
 
+    /// <inheritdoc />
     public List<string> GetMenus()
         => _menuItems
            .Select(x => x.Menu)

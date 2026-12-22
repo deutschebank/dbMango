@@ -364,7 +364,7 @@ internal class TolerantAfhParser : IAfhEditorAnalyzer
         {
             // Check for stage keywords in order
             if (context.match_def() != null) return "WHERE";
-            if (context.addfields_def() != null) return "ADD";
+            if (context.addfields_def() != null) return context.Start.Text;
             if (context.project_def() != null) return "PROJECT";
             if (context.group_by_def() != null) return "GROUP";
             if (context.sort_def() != null) return "SORT";
@@ -375,7 +375,7 @@ internal class TolerantAfhParser : IAfhEditorAnalyzer
             if (context.replace_def() != null) return "REPLACE";
             if (context.do_def() != null) return "DO";
 
-            return null;
+            return AfhStageCatalog.Stages.ContainsKey(context.Start.Text) ? context.Start.Text : null;
         }
 
         private bool IsCursorInContext(ParserRuleContext context)

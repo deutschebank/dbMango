@@ -3,9 +3,11 @@
 
 @using Markdig
 @using Markdown.ColorCode
+@implements IAsyncDisposable
 
-@inject NavigationManager NavigationManager
 @inject IJSRuntime        JsRuntime
+@inject ILogger<Doc>      Logger
+@inject IMarkdownRenderer MarkdownRenderer
 
 @*
  *                                dbMango
@@ -34,11 +36,39 @@
 
     .markdown-body {
         box-sizing: border-box;
-        min-width: 200px;
         max-width: 980px;
         margin: 0 10px;
         padding: 45px;
         font-size: 12pt;
+        width: 100%;
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .markdown-body table {
+        display: block;
+        overflow-x: auto;
+        width: 100%;
+    }
+
+    .markdown-body th, .markdown-body td {
+        min-width: 220px;
+        padding: 8px;
+        vertical-align: top;
+    }
+
+    .markdown-body pre, .doc-diagram {
+        overflow-x: auto;
+    }
+
+    .doc-diagram svg {
+        display: block;
+        max-width: none !important;
+    }
+
+    .doc-diagram details {
+        margin: 8px 0 20px;
+        font-size: 0.9em;
     }
 
     .index-body {
@@ -53,8 +83,13 @@
     }
 
     @@media (max-width: 767px) {
-        .container {
+        .doc-body {
             flex-direction: column;
+        }
+
+        .index-body {
+            max-width: none;
+            border-right: 0;
         }
 
         .markdown-body {
@@ -87,8 +122,12 @@
     <div class="index-body">
         @((MarkupString)MarkdownIndex)
     </div>
-    <div class="markdown-body">
-        @((MarkupString)MarkdownContent)
+    <div class="markdown-body" @key="_contentVersion" @ref="_contentElement">
+        @if (DiagramError != null)
+        {
+            <div class="alert alert-warning" role="alert">@DiagramError</div>
+        }
+        <div>@((MarkupString)MarkdownContent)</div>
     </div>
 </div>
 
@@ -96,13 +135,27 @@
     [Parameter]
     public string FileName { get; set; } = string.Empty;
 
+    [Parameter]
+    public string IndexFileName { get; set; } = "index";
+
     private string MarkdownContent { get; set; } = "";
     private string MarkdownIndex   { get; set; } = "";
+    private string? DiagramError { get; set; }
+    private ElementReference _contentElement;
+    private IJSObjectReference? _diagramModule;
+    private bool _renderDiagrams;
+    private int _contentVersion;
+    private bool _disposed;
+    private string? _loadedIndexFileName;
 
     protected override async Task OnParametersSetAsync()
     {
         if (string.IsNullOrWhiteSpace(FileName))
             FileName = "overview";
+
+        DiagramError = null;
+        _contentVersion++;
+        _renderDiagrams = true;
 
         if (string.IsNullOrWhiteSpace(FileName))
         {
@@ -116,38 +169,60 @@
             return;
         }
 
-        var pipeline = new MarkdownPipelineBuilder()
-            .UseAdvancedExtensions()
-            .UseLocalUrlHandler()
-            .UseColorCode()
-            .Build()
-            ;
-
         var markdown = await File.ReadAllTextAsync(filePath);
-        MarkdownContent = Markdown.ToHtml(
-            markdown, 
-            pipeline
-        );
+        MarkdownContent = MarkdownRenderer.ToHtml(markdown);
 
-        if (string.IsNullOrWhiteSpace(MarkdownIndex))
+        if (_loadedIndexFileName != IndexFileName)
         {
-            filePath = Path.Combine("wwwroot", "docs", "index.md");
+            filePath = Path.Combine("wwwroot", "docs", IndexFileName + ".md");
             markdown = await File.ReadAllTextAsync(filePath);
-            MarkdownIndex = Markdown.ToHtml(
-                markdown, 
-                pipeline
-            );
-
+            MarkdownIndex = MarkdownRenderer.ToHtml(markdown);
+            _loadedIndexFileName = IndexFileName;
         }
 
-        SyncUrl();
     }
 
-    private void SyncUrl()
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        var url = NavigationManager.BaseUri + $"doc/{FileName}";
+        if (!_renderDiagrams || _disposed)
+            return;
+        _renderDiagrams = false;
+        var version = _contentVersion;
+        var element = _contentElement;
+        try
+        {
+            _diagramModule ??= await JsRuntime.InvokeAsync<IJSObjectReference>("import", "./scripts/doc-mermaid.js");
+            if (!_disposed && version == _contentVersion)
+                await _diagramModule.InvokeVoidAsync("renderDiagrams", element);
+        }
+        catch (JSDisconnectedException)
+        {
+            // The circuit has ended; there is no connected reader to notify.
+        }
+        catch (JSException ex)
+        {
+            Logger.LogError(ex, "Failed to render documentation diagrams for {FileName}", FileName);
+            if (!_disposed && version == _contentVersion)
+            {
+                DiagramError = "Diagrams could not be rendered. Their source remains visible below. Check your connection and reload to try again.";
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+    }
 
-        JsRuntime.InvokeAsync<string>("DashboardUtils.ChangeUrl", url);
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        if (_diagramModule == null)
+            return;
+        try
+        {
+            await _diagramModule.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+            // JS references cannot be released after the circuit disconnects.
+        }
     }
 
 }

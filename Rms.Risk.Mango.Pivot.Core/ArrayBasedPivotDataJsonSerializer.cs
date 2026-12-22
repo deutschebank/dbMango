@@ -218,8 +218,10 @@ namespace Rms.Risk.Mango.Pivot.Core;
         }
     }
 #else
+/// <summary>Serializes and deserializes array-backed pivot results using Newtonsoft.Json.</summary>
 public class ArrayBasedPivotDataJsonSerializer : JsonConverter
 {
+    /// <inheritdoc />
     public override void WriteJson(JsonWriter writer, object? val, JsonSerializer serializer)
     {
         if ( val is not ArrayBasedPivotData value )
@@ -305,6 +307,7 @@ public class ArrayBasedPivotDataJsonSerializer : JsonConverter
     }
 
 
+    /// <inheritdoc />
     public override object ReadJson(JsonReader reader, Type objectType, object? existingValue, JsonSerializer serializer)
     {
         ReadProperty(reader, "_id");
@@ -392,8 +395,10 @@ public class ArrayBasedPivotDataJsonSerializer : JsonConverter
         return data;
     }
 
+    /// <inheritdoc />
     public override bool CanRead => true;
 
+    /// <inheritdoc />
     public override bool CanConvert(Type objectType) => typeof(ArrayBasedPivotData) == objectType;
 }
 

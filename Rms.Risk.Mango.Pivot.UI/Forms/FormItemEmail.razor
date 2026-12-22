@@ -16,33 +16,13 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  *@
-﻿<div class="form-group @Class">
-    <div class="flex-stack-horizontal form-mw">
-        <label for="@_id" class="input-group-text w-100">@Name</label>
-    </div>
-    <div class="input-group mr-sm-2">
-        @if (Icon != null)
-        {
-            <div class="input-group-prepend">
-                <div class="input-group-text">
-                    <div class="">
-                        <span class="ui-icon-font ui-icon-sm @Icon"></span>
-                    </div>
-                </div>
-            </div>
-        }
-        <input id="@_id" type="email" class="form-control" placeholder="@Placeholder" @bind="Url"/>
-    </div>
-</div>
+@inherits FormFieldBase
 
-
+<FormFieldLayout FieldId="@FieldId" Name="@Name" Icon="@Icon" Class="@Class">
+    <input id="@FieldId" type="email" class="form-control" placeholder="@Placeholder" @bind="Url"/>
+</FormFieldLayout>
 
 @code {
-
-    private string _id = $"h{Random.Shared.Next():X8}";
-
-    [Parameter] public string Name { get; set; } = "";
-
     [Parameter]
     public List<Uri> Value
     {
@@ -57,9 +37,6 @@
     } = [];
 
     [Parameter] public EventCallback<List<Uri>> ValueChanged { get; set; }
-    [Parameter] public string?                  Placeholder  { get; set; } = "";
-    [Parameter] public string?                  Icon         { get; set; }
-    [Parameter] public string                   Class        { get; set; } = "";
 
     private string Url
     {
@@ -76,5 +53,4 @@
                 ;
         }
     }
-
 }

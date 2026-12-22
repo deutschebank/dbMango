@@ -18,12 +18,15 @@
  */
 namespace Rms.Risk.Mango.Language.Ast;
 
+/// <summary>Represents a named or unnamed array or object assignment.</summary>
 public class AstLetArray : AstLet
 {
+    /// <summary>Creates an initially empty assignment.</summary>
     public AstLetArray()
     {
     }
 
+    /// <summary>Creates an assignment containing the supplied fields or array elements.</summary>
     public AstLetArray(string? name, IEnumerable<AstLet> fields, bool isArray)
     {
         Name    = name?.Trim('\"');//PreprocessFieldName(name);
@@ -33,10 +36,13 @@ public class AstLetArray : AstLet
             Add(field);
     }
 
+    /// <summary>Gets whether the nested value is an array rather than an object.</summary>
     public bool IsArray { get; internal set; }
 
+    /// <summary>Gets the nested assignments.</summary>
     public IReadOnlyList<AstLet> Fields => Children.OfType<AstLet>().ToList();
 
+    /// <inheritdoc />
     public override void Append(StringBuilder sb, int indent)
     {
         var openingBracket = IsArray ? "[" : "{";
@@ -66,20 +72,27 @@ public class AstLetArray : AstLet
         }
     }
 
+    /// <inheritdoc />
     public override void AddToJson(JsonObject res, bool simplifyTargetNames = false)
     {
         if ( string.IsNullOrWhiteSpace(Name))
             throw new ("Array name must be specified");
 
-        var body = new JsonArray();
-        foreach (var field in Fields)
+        if (IsArray)
         {
-            field.AddToJson(body, simplifyTargetNames);
+            var body = new JsonArray();
+            foreach (var field in Fields) field.AddToJson(body, simplifyTargetNames);
+            res.Add(Name!, body);
         }
-
-        res.Add(Name!, body);
+        else
+        {
+            var body = new JsonObject();
+            foreach (var field in Fields) field.AddToJson(body, simplifyTargetNames);
+            res.Add(Name!, body);
+        }
     }
 
+    /// <inheritdoc />
     public override void AddToJson(JsonArray res, bool simplifyTargetNames = false)
     {
         if (IsArray)

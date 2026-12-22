@@ -22,27 +22,42 @@ using Rms.Risk.Mango.Services.Models;
 
 namespace Rms.Risk.Mango.Pivot.Core.MongoDb;
 
+/// <summary>Database information returned by a list-databases command.</summary>
 public class ListDatabasesResultItem
 {
+    /// <summary>Gets or sets the database name.</summary>
     public string Name    { get; set; } = string.Empty;
+    /// <summary>Gets or sets the size on disk in bytes.</summary>
     public long   Size    { get; set; }
+    /// <summary>Gets or sets whether the database is empty.</summary>
     public bool   IsEmpty { get; set; }
 }
 
+/// <summary>Summary statistics for a MongoDB collection.</summary>
 public class CollectionStats
 {
+    /// <summary>Gets the collection namespace.</summary>
     public string        Name           { get; init; } = "";
+    /// <summary>Gets the logical data size in bytes.</summary>
     public long          Size           { get; init; }
+    /// <summary>Gets the document count.</summary>
     public long          Count          { get; init; }
+    /// <summary>Gets allocated collection storage in bytes.</summary>
     public long          StorageSize    { get; init; }
+    /// <summary>Gets total index storage in bytes.</summary>
     public long          TotalIndexSize { get; init; }
+    /// <summary>Gets total collection and index storage in bytes.</summary>
     public long          TotalSize      { get; init; }
+    /// <summary>Gets whether the collection is sharded.</summary>
     public bool          Sharded        { get; init; }
+    /// <summary>Gets or sets the original MongoDB statistics response.</summary>
     public BsonDocument? Details        { get; set; } = new();
 }
 
+/// <summary>Convenience operations for MongoDB administration commands.</summary>
 public static class AdminServiceExtensions
 {
+    /// <summary>Lists databases visible to the admin service.</summary>
     public static async Task<List<ListDatabasesResultItem>> ListDatabases(
         this IMongoDbDatabaseAdminService service,
         CancellationToken token = default)
@@ -59,6 +74,7 @@ public static class AdminServiceExtensions
             .ToList();
     }
 
+    /// <summary>Gets the server version from build information.</summary>
     public static async Task<string> GetVersion(
         this IMongoDbDatabaseAdminService service,
         CancellationToken                 token = default)
@@ -68,6 +84,7 @@ public static class AdminServiceExtensions
         return res["version"].ToString() ?? "0.0.0";
     }
 
+    /// <summary>Gets the server feature compatibility version.</summary>
     public static async Task<string> GetFeatureCompatibilityVersion(
         this IMongoDbDatabaseAdminService service,
         CancellationToken                 token = default)
@@ -100,59 +117,61 @@ public static class AdminServiceExtensions
     //    }
     //}
 
+    /// <summary>Checks collection statistics for sharding using a database and collection name.</summary>
     public static async Task<bool> IsSharded( this IMongoDbDatabaseAdminService db, string database, string collectionName )
     {
         var stats = await db.CollStats($"{database}.{collectionName}" );
         return stats.Sharded;
     }
 
+    /// <summary>Checks whether a collection is sharded.</summary>
     public static async Task<bool> IsSharded( this IMongoDbDatabaseAdminService db, string collectionName )
     {
         var stats = await db.CollStats(collectionName);
         return stats.Sharded;
     }
 
+    private static BsonDocument CreateCollStatsCommand(string collectionName) =>
+        new()
+        {
+            { "collStats", collectionName },
+            { "scale", 1 },
+        };
+
+    /// <summary>Gets summary statistics for a collection.</summary>
     public static async Task<CollectionStats> CollStats(
         this IMongoDbDatabaseAdminService service,
         string                            collectionName,
         CancellationToken                 token = default)
     {
-        var command = new BsonDocument
-        {
-            { "collStats", collectionName },
-            { "scale", 1 },
-        };
-        var res = await service.RunCommand(command, token);
+        var res = await service.RunCommand(CreateCollStatsCommand(collectionName), token);
 
         var stats = new CollectionStats
         {
-            Name           = res["ns"].ToString() ?? "",
-            Size           = res["size"].ToInt64(),
-            Count          = res["count"].ToInt64(),
-            StorageSize    = res["storageSize"].ToInt64(),
-            TotalIndexSize = res["totalIndexSize"].ToInt64(),
-            TotalSize      = res["totalSize"].ToInt64(),
-            Sharded        = res.Contains("sharded") && res["sharded"].ToBoolean(),
+            Name           = res.GetString("ns"),
+            Size           = res.GetInt64("size"),
+            Count          = res.GetInt64("count"),
+            StorageSize    = res.GetInt64("storageSize"),
+            TotalIndexSize = res.GetInt64("totalIndexSize"),
+            TotalSize      = res.GetInt64("totalSize"),
+            Sharded        = res.GetBoolean("sharded"),
             Details        = res
         };
         return stats;
     }
 
+    /// <summary>Gets detailed collection and storage-engine statistics.</summary>
     public static async Task<CollStatsModel> CollStatsDetailed(
         this IMongoDbDatabaseAdminService service,
         string                            collectionName,
         CancellationToken                 token = default)
     {
-        var command = new BsonDocument
-        {
-            { "collStats", collectionName },
-            { "scale", 1 },
-        };
-        var res = await service.RunCommand(command, token);
+        var res = await service.RunCommand(CreateCollStatsCommand(collectionName), token);
         var json = res.ToJson();
         return CollStatsModel.FromJson(json);
     }
 
+    /// <summary>Gets database statistics including free storage information.</summary>
     public static async Task<DatabaseStatsModel> DbStats(
         this IMongoDbDatabaseAdminService service,
         CancellationToken                 token = default)
@@ -166,6 +185,7 @@ public static class AdminServiceExtensions
         return DatabaseStatsModel.FromBson(res);
     }
 
+    /// <summary>Drops a role by name.</summary>
     public static async Task DropRole(
         this IMongoDbDatabaseAdminService service,
         string                            roleName,
@@ -184,6 +204,7 @@ public static class AdminServiceExtensions
         await service.RunCommand(command, token);
     }
 
+    /// <summary>Creates a role from its definition.</summary>
     public static async Task CreateRole(
         this IMongoDbDatabaseAdminService service,
         RoleInfoModel              role,
@@ -193,6 +214,7 @@ public static class AdminServiceExtensions
         await service.RunCommand(command, token);
     }
 
+    /// <summary>Updates a role from its definition.</summary>
     public static async Task UpdateRole(
         this IMongoDbDatabaseAdminService service,
         RoleInfoModel                     role,
@@ -203,6 +225,7 @@ public static class AdminServiceExtensions
     }
 
 
+    /// <summary>Gets role information, optionally filtered by role and database.</summary>
     public static async Task<RolesInfoModel> GetRolesInfo(
         this IMongoDbDatabaseAdminService service,
         string? roleName = null,
@@ -248,6 +271,7 @@ public static class AdminServiceExtensions
         return RolesInfoModel.FromBson(res);
     }
 
+    /// <summary>Gets index information for a collection.</summary>
     public static async Task<IndexesInfoModel> GetIndexes(
         this IMongoDbDatabaseAdminService service,
         string collectionName,
@@ -262,6 +286,7 @@ public static class AdminServiceExtensions
         return IndexesInfoModel.FromBson(res);
     }
 
+    /// <summary>Gets user information for the database.</summary>
     public static async Task<UsersModel> GetUsersInfo(
         this IMongoDbDatabaseAdminService service,
         CancellationToken                 token    = default)
@@ -275,6 +300,7 @@ public static class AdminServiceExtensions
         return UsersModel.FromBson(res);
     }
 
+    /// <summary>Drops a user by name.</summary>
     public static async Task DropUser(
         this IMongoDbDatabaseAdminService service,
         string userName,
@@ -293,6 +319,7 @@ public static class AdminServiceExtensions
         _ = await service.RunCommand(command, token);
     }
 
+    /// <summary>Lists available server log categories.</summary>
     public static async Task<string[]> GetLogCategories(
         this IMongoDbDatabaseAdminService service,
         CancellationToken                 token = default
@@ -309,6 +336,7 @@ public static class AdminServiceExtensions
         return logs.Where(log => log.IsString).Select(log => log.AsString).ToArray();
     }
 
+    /// <summary>Gets entries from a server log category.</summary>
     public static async Task<List<LogRecordModel>> GetLogs(
         this IMongoDbDatabaseAdminService service,
         string                            logCategory = "global",

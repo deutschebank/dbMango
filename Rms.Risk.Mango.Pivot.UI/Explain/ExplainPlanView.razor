@@ -1,0 +1,351 @@
+﻿@*
+ *                                dbMango
+ *
+ * Copyright 2025 Deutsche Bank AG
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *@
+<style>
+    .xp { --xp-dark:#121c29; --xp-panel:#1d2a3b; --xp-panel2:#1a2633; --xp-border:#43556a; --xp-muted:#9fb0c4;
+          --xp-primary:#1d5dc7; --xp-teal:#147285; --xp-info:#138397; --xp-secondary:#586d85;
+          --xp-ok:#016603; --xp-ok-bar:#2f9e44; --xp-warn:#994d15; --xp-warn-bar:#e8892b; --xp-bad:#a10b0b; --xp-bad-bar:#e5484d;
+          --xp-mono: SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+          color:#fff; padding:.5rem; }
+    .xp-empty { padding:1rem; color:var(--xp-muted); }
+    .xp-hdr { padding:1rem 1.3rem; border-radius:1rem; background:var(--xp-panel); border:1px solid var(--xp-border); }
+    .xp-hdr h4 { margin:0 0 .25rem; font-size:1.15rem; font-weight:700; }
+    .xp-meta { display:flex; flex-wrap:wrap; gap:.3rem 1.3rem; color:#dbe6f5; font-size:.82rem; }
+    .xp-meta b { color:#fff; }
+    .xp-mono { font-family:var(--xp-mono); }
+    .xp-kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:.7rem; margin-top:.9rem; }
+    .xp-kpi { background:var(--xp-panel); border:1px solid var(--xp-border); border-top:.25rem solid var(--xp-primary); border-radius:.85rem; padding:.6rem .85rem; box-shadow:0 3px 14px rgba(9,18,31,.25); }
+    .xp-kpi .l { color:var(--xp-muted); font-size:.74rem; text-transform:uppercase; letter-spacing:.04em; }
+    .xp-kpi .v { font-size:1.6rem; font-weight:700; line-height:1.15; }
+    .xp-kpi .n { color:var(--xp-muted); font-size:.76rem; }
+    .xp-kpi.warn { border-top-color:var(--xp-warn-bar); } .xp-kpi.warn .v { color:#ffb066; }
+    .xp-kpi.bad  { border-top-color:var(--xp-bad-bar); }  .xp-kpi.bad  .v { color:#ff8a8e; }
+    .xp-kpi.ok   { border-top-color:var(--xp-ok-bar); }
+    .xp h5 { font-size:1rem; margin:1.4rem 0 .6rem; font-weight:700; }
+    .xp h5 small { color:var(--xp-muted); font-weight:400; margin-left:.5rem; }
+    .xp-finds { display:grid; gap:.5rem; }
+    .xp-find { display:flex; gap:.8rem; background:var(--xp-panel); border:1px solid var(--xp-border); border-left:.3rem solid var(--xp-secondary); border-radius:.6rem; padding:.55rem .85rem; }
+    .xp-find.bad { border-left-color:var(--xp-bad-bar); } .xp-find.warn { border-left-color:var(--xp-warn-bar); }
+    .xp-find.info { border-left-color:var(--xp-info); }   .xp-find.ok { border-left-color:var(--xp-ok-bar); }
+    .xp-find .ic { flex:none; width:1.4rem; height:1.4rem; border-radius:50%; display:grid; place-items:center; font-weight:700; font-size:.8rem; background:var(--xp-secondary); }
+    .xp-find.bad .ic { background:var(--xp-bad); } .xp-find.warn .ic { background:var(--xp-warn); }
+    .xp-find.info .ic { background:var(--xp-info); } .xp-find.ok .ic { background:var(--xp-ok); }
+    .xp-find .t { font-weight:700; } .xp-find .d { color:var(--xp-muted); font-size:.84rem; }
+    .xp-find .impact { margin-left:auto; padding-left:1rem; text-align:right; white-space:nowrap; font-weight:700; }
+    .xp-find .impact small { display:block; color:var(--xp-muted); font-weight:400; font-size:.72rem; }
+    .xp-panel { background:var(--xp-panel); border:1px solid var(--xp-border); border-radius:.85rem; padding:.8rem .9rem; box-shadow:0 3px 14px rgba(9,18,31,.25); }
+    .xp-shard { display:grid; grid-template-columns:9rem 1fr 6rem 7rem; gap:.8rem; align-items:center; padding:.35rem .5rem; border-radius:.5rem; cursor:pointer; border:1px solid transparent; }
+    .xp-shard:hover { background:var(--xp-panel2); } .xp-shard.sel { background:var(--xp-panel2); border-color:var(--xp-primary); }
+    .xp-shard .nm { font-weight:700; } .xp-shard .nm small { display:block; font-weight:400; color:var(--xp-muted); font-size:.72rem; overflow:hidden; text-overflow:ellipsis; }
+    .xp-track { background:var(--xp-dark); height:1.1rem; border-radius:.35rem; position:relative; }
+    .xp-track > i { display:block; height:100%; border-radius:.35rem; }
+    .xp-track .med { position:absolute; top:-3px; bottom:-3px; width:2px; background:#fff; opacity:.85; }
+    .xp-shard .ms { text-align:right; font-weight:700; } .xp-shard .dpm { text-align:right; color:var(--xp-muted); font-size:.78rem; }
+    .xp-legend { color:var(--xp-muted); font-size:.76rem; margin-top:.5rem; display:flex; gap:1.2rem; flex-wrap:wrap; }
+    .xp-legend span::before { content:""; display:inline-block; width:.7rem; height:.7rem; border-radius:2px; margin-right:.35rem; background:var(--c); vertical-align:-1px; }
+    .xp-tabs { display:flex; gap:.4rem; margin-bottom:.6rem; }
+    .xp-tab { padding:.3rem .9rem; border-radius:1rem; background:var(--xp-panel); border:1px solid var(--xp-border); cursor:pointer; font-size:.84rem; }
+    .xp-tab.on { background:var(--xp-primary); border-color:var(--xp-primary); }
+    .xp-flow { display:flex; flex-direction:column; max-width:1100px; }
+    .xp-lbl { margin:.5rem 0 .2rem; font-size:.72rem; text-transform:uppercase; letter-spacing:.06em; color:var(--xp-muted); }
+    .xp-nested { margin-left:1rem; padding-left:1rem; border-left:2px dashed var(--xp-border); display:flex; flex-direction:column; }
+    .xp-node { background:var(--xp-panel); border:1px solid var(--xp-border); border-left:.35rem solid var(--xp-secondary); border-radius:.7rem; padding:.6rem .85rem; display:grid; grid-template-columns:minmax(12rem,18rem) 1fr 6.5rem 6.5rem 8rem; gap:.9rem; align-items:center; box-shadow:0 3px 14px rgba(9,18,31,.25); }
+    .xp-node.ok { border-left-color:var(--xp-ok-bar); }
+    .xp-node.warn { border-left-color:var(--xp-warn-bar); background:linear-gradient(90deg,rgba(153,77,21,.28),var(--xp-panel) 45%); }
+    .xp-node.bad { border-left-color:var(--xp-bad-bar); background:linear-gradient(90deg,rgba(161,11,11,.38),var(--xp-panel) 45%); }
+    .xp-node .st { font-weight:700; }
+    .xp-node .sub { color:var(--xp-muted); font-size:.74rem; font-family:var(--xp-mono); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .xp-badges { display:flex; flex-wrap:wrap; gap:.3rem; margin-top:.3rem; }
+    .xp-badge { font-size:.68rem; padding:.08rem .5rem; border-radius:1rem; background:var(--xp-secondary); font-weight:700; white-space:nowrap; }
+    .xp-badge.bad { background:var(--xp-bad); } .xp-badge.warn { background:var(--xp-warn); }
+    .xp-badge.ok { background:var(--xp-ok); }   .xp-badge.info { background:var(--xp-teal); }
+    .xp-num .v { font-size:1.1rem; font-weight:700; } .xp-num .l { font-size:.66rem; color:var(--xp-muted); text-transform:uppercase; letter-spacing:.04em; }
+    .xp-num.bad .v { color:#ff8a8e; } .xp-num.warn .v { color:#ffb066; }
+    .xp-bar { height:.45rem; background:var(--xp-dark); border-radius:.3rem; margin-top:.25rem; overflow:hidden; }
+    .xp-bar i { display:block; height:100%; }
+    .xp-edge { display:flex; align-items:center; gap:.6rem; margin-left:2.2rem; height:1.7rem; padding-left:.8rem; border-left:2px solid var(--xp-secondary); color:var(--xp-muted); font-size:.78rem; }
+    .xp-edge b { color:#fff; } .xp-edge .amp { color:#ffb066; font-weight:700; } .xp-edge .amp.bad { color:#ff8a8e; }
+    .xp-stat { font-size:.77rem; color:var(--xp-muted); } .xp-stat b { color:#fff; }
+    .xp details { margin-top:.4rem; } .xp summary { cursor:pointer; color:var(--xp-muted); font-size:.76rem; }
+    .xp-bounds { margin-top:.4rem; font-family:var(--xp-mono); font-size:.72rem; display:grid; grid-template-columns:13rem 1fr 5rem; gap:.15rem .8rem; }
+    .xp-bounds .full { color:#ffb066; } .xp-bounds .tight { color:#7ee08a; }
+</style>
+
+@if (_plan == null)
+{
+    <div class="xp-empty">No query plan to display. Press <b>Explain</b> to see the plan here.</div>
+}
+else
+{
+    var shard = Selected;
+    <div class="xp">
+        <div class="xp-hdr">
+            <h4>Query execution plan</h4>
+            <div class="xp-meta">
+                @if (_plan.Namespace != "") { <span>Namespace <b class="xp-mono">@_plan.Namespace</b></span> }
+                @if (_plan.ServerVersion != "") { <span>Server <b>MongoDB @_plan.ServerVersion</b> <span class="xp-mono">@_plan.ServerHost</span></span> }
+                @if (_plan.MergeType != "") { <span>Merge on <b>@_plan.MergeType</b></span> }
+                @if (_plan.ShapeHash != "") { <span>Shape <b class="xp-mono" title="@_plan.ShapeHash">@(_plan.ShapeHash.Length > 14 ? _plan.ShapeHash[..8] + "\u2026" + _plan.ShapeHash[^6..] : _plan.ShapeHash)</b></span> }
+                <span>@_plan.Kind@(_plan.HasStats ? " with execution stats" : " (planner only)")</span>
+            </div>
+        </div>
+
+        <div class="xp-kpis">
+            @foreach (var k in _plan.Kpis)
+            {
+                <div class="xp-kpi @Css(k.Severity)">
+                    <div class="l">@k.Label</div>
+                    <div class="v">@k.Value</div>
+                    <div class="n">@k.Note</div>
+                </div>
+            }
+        </div>
+
+        @if (_plan.Findings.Count > 0)
+        {
+            <h5>Findings <small>what is costing you time</small></h5>
+            <div class="xp-finds">
+                @foreach (var f in _plan.Findings)
+                {
+                    <div class="xp-find @Css(f.Severity)">
+                        <div class="ic">@(f.Severity is PlanSeverity.Info ? "i" : f.Severity is PlanSeverity.Ok ? "\u2713" : "!")</div>
+                        <div><div class="t">@f.Title</div><div class="d">@f.Detail</div></div>
+                        @if (f.Impact != "")
+                        {
+                            <div class="impact">@f.Impact<small>@f.ImpactLabel</small></div>
+                        }
+                    </div>
+                }
+            </div>
+        }
+
+        @if (_plan.Shards.Count > 1)
+        {
+            <h5>Shards <small>@(_plan.HasStats ? "execution time, click a shard to inspect its plan" : "click a shard to inspect its plan")</small></h5>
+            <div class="xp-panel">
+                @foreach (var s in _plan.Shards.OrderByDescending(x => x.Ms ?? 0).ThenBy(x => x.Name))
+                {
+                    var sev = ShardCss(s);
+                    <div class="xp-shard @(s == shard ? "sel" : "")" @onclick="() => SelectShard(s)">
+                        <div class="nm">@s.Name<small title="@s.Host">@s.Host</small></div>
+                        <div class="xp-track">
+                            @if (s.Ms.HasValue && _plan.MaxMs is > 0)
+                            {
+                                <i style="width:@Pct(s.Ms.Value, _plan.MaxMs.Value);background:var(--xp-@(sev)-bar)"></i>
+                                @if (_plan.MedianMs.HasValue)
+                                {
+                                    <span class="med" style="left:@Pct(_plan.MedianMs.Value, _plan.MaxMs.Value)"></span>
+                                }
+                            }
+                        </div>
+                        <div class="ms">@(s.Ms.HasValue ? ExplainPlanAnalyzer.FormatMs(s.Ms.Value) : "")</div>
+                        <div class="dpm">@(s.Docs.HasValue ? ExplainPlanAnalyzer.FormatCount(s.Docs.Value) + " docs" : "")</div>
+                    </div>
+                }
+                @if (_plan.HasStats)
+                {
+                    <div class="xp-legend">
+                        <span style="--c:var(--xp-ok-bar)">&le; 1.5&times; median</span>
+                        <span style="--c:var(--xp-warn-bar)">1.5&ndash;3&times; median</span>
+                        <span style="--c:var(--xp-bad-bar)">&gt; 3&times; median</span>
+                        <span style="--c:#fff">median shard</span>
+                    </div>
+                }
+            </div>
+        }
+
+        <h5>
+            @(_showRouter ? "Router merge" : _plan.Shards.Count > 1 ? $"Plan of {shard.Name}" : "Plan")
+            @if (!_showRouter && shard.Ms.HasValue)
+            {
+                <small>@ExplainPlanAnalyzer.FormatMs(shard.Ms.Value)@(shard.Docs.HasValue ? " \u00b7 " + ExplainPlanAnalyzer.FormatCount(shard.Docs.Value) + " docs" : "")</small>
+            }
+        </h5>
+
+        @if (_plan.Merge.Count > 0)
+        {
+            <div class="xp-tabs">
+                <div class="xp-tab @(_showRouter ? "" : "on")" @onclick="() => _showRouter = false">Shard pipeline</div>
+                <div class="xp-tab @(_showRouter ? "on" : "")" @onclick="() => _showRouter = true">Router merge</div>
+            </div>
+        }
+
+        @if (_showRouter)
+        {
+            <div class="xp-flow">
+                <div class="xp-lbl">Router @(_plan.ServerHost)</div>
+                @foreach (var n in _plan.Merge)
+                {
+                    <div class="xp-node"><div><div class="st">@n.Name</div><div class="sub" title="@n.Detail">@n.Detail</div></div></div>
+                    @if (n != _plan.Merge[^1]) { <div class="xp-edge"></div> }
+                }
+            </div>
+        }
+        else
+        {
+            <div class="xp-flow">
+                @if (shard.Storage != null)
+                {
+                    <div class="xp-lbl">Collection access@(shard.Host != "" ? " \u00b7 " + shard.Host : "")</div>
+                    <div class="xp-nested">@TreeNode(shard.Storage, shard)</div>
+                }
+                @if (shard.Pipeline.Count > 0)
+                {
+                    PlanNode? prev = shard.Storage;
+                    <div class="xp-lbl">Aggregation pipeline</div>
+                    @foreach (var st in shard.Pipeline)
+                    {
+                        @NodeCard(st, shard)
+                        @Edge(st, prev, st == shard.Pipeline[^1] ? "returned" : "")
+                        prev = st;
+                    }
+                }
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public BsonDocument? Document { get; set; }
+
+    private ExplainPlan?  _plan;
+    private BsonDocument?  _parsed;
+    private ShardPlan?     _selected;
+    private bool           _showRouter;
+
+    private ShardPlan Selected => _selected ?? _plan!.Shards[0];
+
+    protected override void OnParametersSet()
+    {
+        if (ReferenceEquals(_parsed, Document))
+            return;
+
+        _parsed     = Document;
+        _plan       = ExplainPlanParser.TryParse(Document);
+        _showRouter = false;
+        _selected   = _plan?.Shards.OrderByDescending(x => x.Ms ?? 0).FirstOrDefault();
+    }
+
+    private void SelectShard(ShardPlan shard)
+    {
+        _selected   = shard;
+        _showRouter = false;
+    }
+
+    private static string Css(PlanSeverity s) => s switch
+    {
+        PlanSeverity.Ok   => "ok",
+        PlanSeverity.Warn => "warn",
+        PlanSeverity.Bad  => "bad",
+        PlanSeverity.Info => "info",
+        _                 => ""
+    };
+
+    private string ShardCss(ShardPlan s)
+    {
+        if (!s.Ms.HasValue || _plan!.MedianMs is not > 0 || _plan.MaxMs < 1000)
+            return "ok";
+        var r = s.Ms.Value / _plan.MedianMs.Value;
+        return r > 3 ? "bad" : r > 1.5 ? "warn" : "ok";
+    }
+
+    private static string Pct(double v, double max) => (Math.Min(100, v / max * 100)).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "%";
+
+    private static string NodeCss(PlanNode n, ShardPlan s, out double? share)
+    {
+        share = n.SelfMs.HasValue && s.Ms is > 0 ? n.SelfMs.Value / s.Ms.Value * 100 : null;
+        var intrinsic = n.IntrinsicSeverity;
+        if (intrinsic == PlanSeverity.Bad)  return "bad";
+        if (share is > 40)                  return "bad";
+        if (intrinsic == PlanSeverity.Warn) return "warn";
+        if (share is > 20)                  return "warn";
+        return share.HasValue ? "ok" : "";
+    }
+
+    private RenderFragment TreeNode(PlanNode node, ShardPlan shard) => @<div>
+        @foreach (var child in node.Children)
+        {
+            <div>@TreeNode(child, shard)</div>
+        }
+        @NodeCard(node, shard)
+        @Edge(node, node.Children.Count == 1 ? node.Children[0] : null, "")
+    </div>;
+
+    private RenderFragment NodeCard(PlanNode n, ShardPlan s) => @<text>
+        @{
+            var css = NodeCss(n, s, out var share);
+        }
+        <div class="xp-node @css">
+            <div>
+                <div class="st">@n.Name</div>
+                <div class="sub" title="@n.Detail">@n.Detail</div>
+                @if (n.Badges.Count > 0)
+                {
+                    <div class="xp-badges">
+                        @foreach (var b in n.Badges) { <span class="xp-badge @Css(b.Severity)">@b.Text</span> }
+                    </div>
+                }
+            </div>
+            <div>
+                @if (n.Stats.Count > 0)
+                {
+                    <div class="xp-stat">@foreach (var st in n.Stats) { <div>@st.Label <b>@st.Value</b></div> }</div>
+                }
+                @if (n.Bounds.Count > 0)
+                {
+                    <details>
+                        <summary>Index bounds</summary>
+                        <div class="xp-bounds">
+                            @foreach (var b in n.Bounds)
+                            {
+                                var c = b.Unbounded ? "full" : "tight";
+                                <span>@b.Field</span><span class="@c">@b.Bounds</span><span class="@c">@(b.Unbounded ? "unbounded" : "bounded")</span>
+                            }
+                        </div>
+                    </details>
+                }
+            </div>
+            <div class="xp-num"><div class="v">@(n.Rows.HasValue ? ExplainPlanAnalyzer.FormatCount(n.Rows.Value) : "\u2014")</div><div class="l">rows out</div></div>
+            <div class="xp-num @(css is "ok" or "" ? "" : css)"><div class="v">@(n.SelfMs.HasValue ? ExplainPlanAnalyzer.FormatMs(n.SelfMs.Value) : "\u2014")</div><div class="l">self time</div></div>
+            <div class="xp-num">
+                <div class="v">@(share.HasValue ? share.Value.ToString("0") + "%" : "\u2014")</div><div class="l">of shard time</div>
+                @if (share.HasValue)
+                {
+                    <div class="xp-bar"><i style="width:@(Math.Min(share.Value, 100).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))%;background:var(--xp-@(css == "" ? "ok" : css)-bar)"></i></div>
+                }
+            </div>
+        </div>
+    </text>;
+
+    private RenderFragment Edge(PlanNode n, PlanNode? input, string note) => @<text>
+        @if (n.Rows.HasValue)
+        {
+            var ratio = input?.Rows is > 0 ? (double)n.Rows.Value / input.Rows.Value : 1;
+            <div class="xp-edge">
+                <b>@n.Rows.Value.ToString("N0")</b> rows
+                @if (ratio > 1.05) { <span class="amp @(ratio > 1.5 ? "bad" : "")">&times;@ratio.ToString("0.00")</span> }
+                else if (ratio < 0.95) { <b>&times;@ratio.ToString("0.###E+0")</b> }
+                @note
+            </div>
+        }
+        else
+        {
+            <div class="xp-edge"></div>
+        }
+    </text>;
+}

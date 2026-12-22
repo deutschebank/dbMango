@@ -23,11 +23,17 @@ using Rms.Risk.Mango.Pivot.Core.MongoDb;
 
 namespace Rms.Risk.Mango.Services;
 
+/// <summary>Creates pivot, administration, collection and audit services.</summary>
 public interface  IMongoDbServiceFactory
 {
+    /// <summary>Gets a pivot service for a configured database and instance.</summary>
     IPivotTableDataSource CreatePivot(string database, string databaseInstance);
+    /// <summary>Gets an audited administrator service for a configured database and user session.</summary>
     IMongoDbDatabaseAdminService CreateAdmin(string database, IUserSession session, string databaseInstance);
+    /// <summary>Creates a BSON collection service.</summary>
     IMongoDbService<BsonDocument> Create(string database, string collection, string databaseInstance);
+    /// <summary>Creates an audited administrator service using explicit connection configuration.</summary>
     IMongoDbDatabaseAdminService CreateAdmin(MongoDbConfigRecord config, string auditDatabase, IUserSession session, string instanceName);
+    /// <summary>Gets an audit service for the specified database and instance.</summary>
     IAuditService CreateAudit(string auditDatabase, string databaseInstance);
 }

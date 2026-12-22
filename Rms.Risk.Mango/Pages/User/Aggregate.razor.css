@@ -1,0 +1,6 @@
+.aggregate-panels ::deep .split-panel { height: auto; }
+.aggregate-panels ::deep .split-panel-pane.first { display: flex; contain: size; }
+.aggregate-editor { display: flex; flex: 1; min-width: 0; min-height: 320px; }
+.aggregate-editor ::deep .ae-editor { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
+.aggregate-editor ::deep .ae-layout { flex: 1; height: auto; }
+.aggregate-result, ::deep .aggregate-result { width: 100%; height: calc(100vh - 178px); overflow: auto; background-color: #1d2a3b; }

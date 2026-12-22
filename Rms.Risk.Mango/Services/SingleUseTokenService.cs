@@ -18,6 +18,7 @@
  */
 ﻿namespace Rms.Risk.Mango.Services;
 
+/// <summary>Stores short-lived single-use tokens in memory.</summary>
 public class SingleUseTokenService : ISingleUseTokenService
 {
     private static readonly TimeSpan TokenValidityInterval = TimeSpan.FromSeconds( 30 );
@@ -25,6 +26,7 @@ public class SingleUseTokenService : ISingleUseTokenService
     private readonly Lock _syncObject = new();
     private readonly List<Tuple<DateTime, string>> _tokens = [];
 
+    /// <inheritdoc />
     public string GetSingleUseToken()
     {
         var guid = Guid.NewGuid().ToString().Replace( "-", "" );
@@ -36,6 +38,7 @@ public class SingleUseTokenService : ISingleUseTokenService
         return guid;
     }
 
+    /// <inheritdoc />
     public bool CheckSingleUseToken( string token )
     {
         lock ( _syncObject )

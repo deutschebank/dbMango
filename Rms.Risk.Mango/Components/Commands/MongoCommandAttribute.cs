@@ -18,17 +18,29 @@
  */
 ﻿namespace Rms.Risk.Mango.Components.Commands;
 
+/// <summary>Access category for a MongoDB command.</summary>
 public enum CmdType
 {
+    /// <summary>Command hidden from normal selection.</summary>
     Hidden,
+    /// <summary>Read-level command.</summary>
     Read,
+    /// <summary>Write-level command.</summary>
     Write,
+    /// <summary>Administrator-level command.</summary>
     Admin
 }
 
+/// <summary>Describes a MongoDB command's access category and display grouping.</summary>
+/// <param name="_type">Command access category.</param>
+/// <param name="_name">Command name.</param>
+/// <param name="_group">Display group.</param>
 public class MongoCommandAttribute(CmdType _type, string _name, string _group) : Attribute
 {
+    /// <summary>Gets the command access category.</summary>
     public CmdType Type => _type;
+    /// <summary>Gets the command name.</summary>
     public string  Name => _name;
+    /// <summary>Gets the display group.</summary>
     public string  Group => _group;
 }

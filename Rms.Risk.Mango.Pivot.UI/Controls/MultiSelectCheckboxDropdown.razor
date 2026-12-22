@@ -20,7 +20,7 @@
   <button class="btn btn-secondary dropdown-toggle" type="button" id="dropdownMenuButton" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
         @if (ShowSelectionText)
         {
-            var s = string.Join(", ", _selectedValues.OrderBy(x => x).Select(x => string.IsNullOrWhiteSpace(x) ? DenoteEmptyString : x));
+            var s = string.Join(", ", SelectedValues.OrderBy(x => x).Select(x => string.IsNullOrWhiteSpace(x) ? DenoteEmptyString : x));
             if ( s == string.Empty )
             {
                 s = "(None)";
@@ -68,13 +68,13 @@
         @foreach (var item in _filteredDropdown)
         {
             <div class="dropdown-item">
-                @if (_selectedValues.Contains(item))
+                @if (SelectedValues.Contains(item))
                 {
-                    <input type="checkbox" @onchange="eventArgs => { ItemCheckboxClicked(item, eventArgs.Value); }" checked id=@item name=@item value=@item>
+                    <input type="checkbox" @onchange="eventArgs => ItemCheckboxClicked(item, eventArgs.Value)" checked id=@item name=@item value=@item>
                 }
                 else
                 {
-                    <input type="checkbox" @onchange="eventArgs => { ItemCheckboxClicked(item, eventArgs.Value); }" id=@item name=@item value=@item>
+                    <input type="checkbox" @onchange="eventArgs => ItemCheckboxClicked(item, eventArgs.Value)" id=@item name=@item value=@item>
                 }
                 <label for=@item>@item</label>
             </div>
@@ -128,7 +128,6 @@
     private bool            _allSelected          = true;
     private List<string>    _dropdownValuesList   = [];
     private HashSet<string> _dropdownValuesSet    = [];
-    private HashSet<string> _selectedValues       = [];
     private HashSet<string> _selectedValuesBackup = [];
     private List<string>    _filterList           = [];
     private List<string>    _filteredDropdown     = [];
@@ -136,17 +135,7 @@
     IEnumerable<string> BlankedDropdownValues
         => DropdownValues?.Select(x => string.IsNullOrWhiteSpace(x) ? DenoteEmptyString : x) ?? Array.Empty<string>();
 
-    [Parameter] public HashSet<string> SelectedValues
-    {
-        get => _selectedValues;
-        set
-        {
-            if (value == null || ReferenceEquals(_selectedValues, value) || _selectedValues.SequenceEqual(value))
-                return;
-            _selectedValues = value;
-            SelectedValuesChanged.InvokeAsync(_selectedValues);
-        }
-    }
+    [Parameter] public HashSet<string> SelectedValues { get; set; } = [];
 
     [Parameter] public EventCallback<HashSet<string>> SelectedValuesChanged { get; set; }
 
@@ -170,20 +159,23 @@
         _dropdownValuesSet.UnionWith(_dropdownValuesList);
     }
 
-    private void ResetMenu(IEnumerable<string> values)
+    private async Task ResetMenuAsync(IEnumerable<string> values)
     {
         SetValues(values);
-        _selectedValues    .Clear();
-        _selectedValues    .UnionWith(_dropdownValuesSet);
+        var changed = !SelectedValues.SetEquals(_dropdownValuesSet);
+        SelectedValues.Clear();
+        SelectedValues.UnionWith(_dropdownValuesSet);
         _allSelected = true;
 
-        SelectedValuesChanged.InvokeAsync(_selectedValues);
+        if (changed)
+            await SelectedValuesChanged.InvokeAsync(SelectedValues);
     }
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
+        SelectedValues ??= [];
         if (SelectAllByDefault)
-            ResetMenu(BlankedDropdownValues);
+            await ResetMenuAsync(BlankedDropdownValues);
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -204,7 +196,8 @@
 
     private bool UpdateAllSelected()
     {
-        var sel = _selectedValues.SetEquals(_dropdownValuesSet);
+        SelectedValues ??= [];
+        var sel = SelectedValues.SetEquals(_dropdownValuesSet);
         if (_allSelected != sel)
         {
             _allSelected = sel;
@@ -213,58 +206,60 @@
         return false;
     }
 
-    protected override void OnParametersSet()
+    protected override async Task OnParametersSetAsync()
     {
+        SelectedValues ??= [];
         if (ResetNow)
         {
-            ResetMenu(BlankedDropdownValues);
+            await ResetMenuAsync(BlankedDropdownValues);
             FilterString = string.Empty;
         }
         else if (EnableDropdownRefresh)
         {
             var newDropdownValues = new HashSet<string>(BlankedDropdownValues);
             if (!newDropdownValues.SetEquals(_dropdownValuesSet))
-                ResetMenu(BlankedDropdownValues);
+                await ResetMenuAsync(BlankedDropdownValues);
         }
+        UpdateAllSelected();
         RefreshFilter();
     }
 
     public async Task AllClicked()
     {
         _allSelected = !_allSelected;
-        _selectedValues.Clear();
+        SelectedValues.Clear();
         if (_allSelected)
-            _selectedValues.UnionWith(_dropdownValuesSet);
+            SelectedValues.UnionWith(_dropdownValuesSet);
 
-        await SelectedValuesChanged.InvokeAsync(_selectedValues);
+        await SelectedValuesChanged.InvokeAsync(SelectedValues);
         await InvokeAsync(StateHasChanged);
     }
 
-    public void ItemCheckboxClicked(string item, object? checkedValue)
+    public async Task ItemCheckboxClicked(string item, object? checkedValue)
     {
         if (checkedValue is true)
-            _selectedValues.Add(item);
+            SelectedValues.Add(item);
         else
-            _selectedValues.Remove(item);
-        _allSelected = _selectedValues.SetEquals(_dropdownValuesSet);
+            SelectedValues.Remove(item);
+        _allSelected = SelectedValues.SetEquals(_dropdownValuesSet);
 
-        SelectedValuesChanged.InvokeAsync(_selectedValues);
+        await SelectedValuesChanged.InvokeAsync(SelectedValues);
     }
 
-    public void CancelClicked()
+    public async Task CancelClicked()
     {
-        _selectedValues.Clear();
-        _selectedValues.UnionWith(_selectedValuesBackup);
-        _allSelected = _selectedValues.SetEquals(_dropdownValuesSet);
+        SelectedValues.Clear();
+        SelectedValues.UnionWith(_selectedValuesBackup);
+        _allSelected = SelectedValues.SetEquals(_dropdownValuesSet);
 
-        SelectedValuesChanged.InvokeAsync(_selectedValues);
+        await SelectedValuesChanged.InvokeAsync(SelectedValues);
     }
 
     public Task ApplyClicked()
     {
         _selectedValuesBackup.Clear();
-        _selectedValuesBackup.UnionWith(_selectedValues);
-        return SelectionChanged.InvokeAsync(_selectedValues.Select(x => x == DenoteEmptyString ? "" : x)
+        _selectedValuesBackup.UnionWith(SelectedValues);
+        return SelectionChanged.InvokeAsync(SelectedValues.Select(x => x == DenoteEmptyString ? "" : x)
                                                            .ToList());
     }
 

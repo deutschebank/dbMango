@@ -18,10 +18,12 @@
  */
 namespace Rms.Risk.Mango.Language.Ast;
 
+/// <summary>Represents a grouping stage with key and output expressions.</summary>
 public class AstStageGroupBy : AstStage
 {
     private List<AstLet> _id = [];
 
+    /// <summary>Creates a grouping stage with key and output assignments.</summary>
     public AstStageGroupBy(IEnumerable<AstLet> id, IEnumerable<AstLet> fields)
     {
         foreach (var x in fields)
@@ -33,11 +35,15 @@ public class AstStageGroupBy : AstStage
         }
     }
 
+    /// <summary>Adds a grouping key assignment.</summary>
     public void AddId(AstLet field) => _id.Add(field);
 
+    /// <summary>Gets the grouping key assignments.</summary>
     public IReadOnlyList<AstLet> Id => _id;
+    /// <summary>Gets the output assignments.</summary>
     public IReadOnlyList<AstLet> Fields => Children.OfType<AstLet>().ToList();
 
+    /// <inheritdoc />
     public override void Append(StringBuilder sb, int indent)
     {
         sb.AppendLine($"{Spaces(indent)}GROUP BY");
@@ -71,6 +77,7 @@ public class AstStageGroupBy : AstStage
             sb.AppendLine();
     }    
 
+    /// <inheritdoc />
     public override JsonNode? AsJson()
     {
         var body = new JsonObject();

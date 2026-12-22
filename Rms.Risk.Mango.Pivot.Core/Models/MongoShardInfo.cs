@@ -20,12 +20,16 @@
 
 namespace Rms.Risk.Mango.Pivot.Core.Models;
 
+/// <summary>Shard information returned by MongoDB.</summary>
 public class MongoShardInfo
 {
+    /// <summary>Gets or sets the shard identifier.</summary>
     [JsonPropertyName("_id")] public string Id { get; set; } = "";
 
+    /// <summary>Gets or sets the shard host specification.</summary>
     [JsonPropertyName("host")] public string Host { get; set; } = "";
 
+    /// <summary>Gets or sets the shard state code.</summary>
     [JsonPropertyName( "state")]
     public int State { get; set; }
 }

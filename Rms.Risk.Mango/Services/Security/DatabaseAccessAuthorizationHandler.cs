@@ -26,13 +26,20 @@ using Rms.Service.Bootstrap.Security;
 
 namespace Rms.Risk.Mango.Services.Security;
 
+/// <summary>Requires administrator access to a database.</summary>
 public class AdminAccessRequirement : IAuthorizationRequirement;
+/// <summary>Requires read access to a database.</summary>
 public class ReadAccessRequirement  : IAuthorizationRequirement;
+/// <summary>Requires write access to a database.</summary>
 public class WriteAccessRequirement : IAuthorizationRequirement;
 
+/// <summary>Authorizes database administrator access using configured LDAP groups.</summary>
+/// <param name="_databases">Database configuration service.</param>
+/// <param name="_ldap">LDAP group membership checker.</param>
 public class AdminAuthorizationHandler(IDatabaseConfigurationService _databases, LdapChecker _ldap) 
     : AuthorizationHandler<AdminAccessRequirement, string>
 {
+    /// <inheritdoc />
     protected override async Task HandleRequirementAsync(
         AuthorizationHandlerContext context,
         AdminAccessRequirement      requirement,
@@ -55,6 +62,7 @@ public class AdminAuthorizationHandler(IDatabaseConfigurationService _databases,
     }
         
 
+    /// <summary>Checks a configured database LDAP group and returns an error message on denial.</summary>
     public static async Task<string?> HandleRequirement(
         IDatabaseConfigurationService config,
         LdapChecker               ldap,
@@ -94,9 +102,13 @@ public class AdminAuthorizationHandler(IDatabaseConfigurationService _databases,
     }
 }
 
+/// <summary>Authorizes write access through administrator or read-write group membership.</summary>
+/// <param name="_databases">Database configuration service.</param>
+/// <param name="_ldap">LDAP group membership checker.</param>
 public class ReadWriteAuthorizationHandler(IDatabaseConfigurationService _databases, LdapChecker _ldap)
     : AuthorizationHandler<WriteAccessRequirement, string>
 {
+    /// <inheritdoc />
     protected override async Task HandleRequirementAsync(
         AuthorizationHandlerContext context,
         WriteAccessRequirement      requirement,
@@ -134,9 +146,13 @@ public class ReadWriteAuthorizationHandler(IDatabaseConfigurationService _databa
     }
 }
 
+/// <summary>Authorizes read access using configured database LDAP groups.</summary>
+/// <param name="_databases">Database configuration service.</param>
+/// <param name="_ldap">LDAP group membership checker.</param>
 public class ReadOnlyAuthorizationHandler(IDatabaseConfigurationService _databases, LdapChecker _ldap)
     : AuthorizationHandler<ReadAccessRequirement, string>
 {
+    /// <inheritdoc />
     protected override async Task HandleRequirementAsync(
         AuthorizationHandlerContext context,
         ReadAccessRequirement       requirement,
@@ -188,4 +204,3 @@ public class ReadOnlyAuthorizationHandler(IDatabaseConfigurationService _databas
             context.Fail(new(this, error));
     }
 }
-

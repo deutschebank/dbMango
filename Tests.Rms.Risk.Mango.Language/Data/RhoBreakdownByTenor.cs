@@ -18,7 +18,7 @@
  */
 namespace Tests.Rms.Risk.Mango.Language.Data;
 
-public static class RhoBreakdownByTenor
+internal static class RhoBreakdownByTenor
 {
     public const string Pipeline = 
  """
@@ -280,8 +280,8 @@ FROM "TestCollection" PIPELINE {
         input: Data, 
         as: "d", 
         in: [
-            "$$d.Type",
-            "$$d.Value"
+            $$d.Type,
+            $$d.Value
           ]
       ) ) AS Value
   GROUP BY

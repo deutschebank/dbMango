@@ -37,14 +37,7 @@
 <div>
     <TextEditorComponent Class="@TextEditorClass" Text="@Text" Readonly="true" MimeType="@MimeType" />
 
-    <div class="form-row modal-footer w-100 p-0">
-        <FormButton Icon="icon-duplicate-document" OnClick="@OnCopy" Name=""/>
-        @if (ShowCancel)
-        {
-            <FormButton Name="Cancel" OnClick="@(()=>BlazoredModal.CancelAsync())" />
-        }
-        <FormButton Name="@OkButtonName" IsPrimary="true" OnClick="@OnOK" />
-    </div>
+    <ModalDialogFooter ShowCopy="true" CopyText="@Text" ShowCancel="@ShowCancel" OkButtonName="@OkButtonName" />
 </div>
 
 @code
@@ -58,16 +51,4 @@
     [Parameter] public string OkButtonName    { get; set; } = "OK";
     [Parameter] public string MimeType        { get; set; } = "text/plain";
     [Parameter] public string TextEditorClass { get; set; } = "text-area";
-
-    private async Task OnOK()
-    {
-        await  BlazoredModal.CloseAsync(ModalResult.Ok(true));
-    }
-
-    private async Task OnCopy()
-    {
-        await JsRuntime.InvokeVoidAsync("DashboardUtils.CopyToClipboard", Text);
-        await ModalDialogUtils.ShowInfoDialog(Modal, "Success", "Copied to the clipboard.");
-
-    }
 }

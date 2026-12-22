@@ -20,18 +20,25 @@
 
 namespace Rms.Risk.Mango.Pivot.UI.Services;
 
+/// <summary>A pivot definition shared with another user.</summary>
 public class SharedPivotDef
 {
+    /// <summary>User who shared the pivot.</summary>
     public required string   SharedBy    { get; init; }
+    /// <summary>UTC time at which the pivot was shared.</summary>
     public required DateTime SharedAtUTC { get; init; }
+    /// <summary>Source collection name.</summary>
     public required string   Collection  { get; init; }
 
+    /// <summary>Shared pivot definition.</summary>
     public required PivotDefinition PivotDef { get; init; }
         
     // NewtonsoftJson can't deserialize interface, so using custom serialization instead
+    /// <summary>Serialized extra filter, when supplied.</summary>
     public string? /*FilterExpressionTree.ExpressionGroup*/ ExtraFilter { get; init; } 
 }
 
+/// <summary>Exports and shares pivot definitions.</summary>
 public interface IPivotSharingService
 {
     /// <summary>

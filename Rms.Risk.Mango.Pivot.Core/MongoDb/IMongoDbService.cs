@@ -55,10 +55,21 @@ public interface IGenericMongoDbServices
     /// <returns></returns>
     IAsyncEnumerable<BsonDocument> AggregateAsyncRaw(string jsonPipeline, int maxFetchSize = -1, CancellationToken token = default);
 
+    /// <summary>Runs a bounded interactive read with a server-side execution timeout.</summary>
+    IAsyncEnumerable<BsonDocument> AggregatePreviewAsync(string jsonPipeline, AggregationReadOptions options, CancellationToken token = default)
+        => throw new NotSupportedException("Bounded aggregation previews are not supported by this data source.");
+
+    /// <summary>Streams an explicit read-only profiling/validation pipeline with server timeout and cursor batching.</summary>
+    IAsyncEnumerable<BsonDocument> ScanAsync(string jsonPipeline, CollectionScanOptions options, CancellationToken token = default)
+        => throw new NotSupportedException("Collection scanning is not supported by this data source.");
+
     /// <summary>
     /// Explain the command execution plan
     /// </summary>
-    Task<BsonDocument> ExplainAsync(string command, CancellationToken token = default);
+    /// <param name="command">Command to explain (find or aggregate).</param>
+    /// <param name="token">Cancellation token.</param>
+    /// <param name="executionStats">When true the command is executed to collect timings and examined counts (verbosity executionStats).</param>
+    Task<BsonDocument> ExplainAsync(string command, CancellationToken token = default, bool executionStats = false);
 
     /// <summary>
     /// Clear all data for given COB/layer/book/root

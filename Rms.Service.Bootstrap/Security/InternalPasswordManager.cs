@@ -24,8 +24,10 @@ using System.Text.RegularExpressions;
 
 namespace Rms.Service.Bootstrap.Security;
 
+/// <summary>Provides certificate-based password and content protection helpers.</summary>
 public static partial class InternalPasswordManager
 {
+    /// <summary>Optional logger used when loading keys and retrying operations.</summary>
     public static ILogger? _log;
 
     /// <summary>
@@ -116,6 +118,7 @@ public static partial class InternalPasswordManager
         throw firstException ?? new ApplicationException(message);
     }
 
+    /// <summary>Loads a certificate collection and selects a private key from it.</summary>
     public static X509Certificate2 LoadPrivateKey( string fileName, string password )
     {
         var keyColl = LoadCertificateCollection(fileName, password, true);
@@ -129,6 +132,7 @@ public static partial class InternalPasswordManager
         return key;
     }
 
+    /// <summary>Selects a certificate by subject or applies the default selection rules.</summary>
     public static X509Certificate2 SelectTheRightKey(X509Certificate2Collection keyColl, string? keyName = null )
     {
         if ( keyName != null )
@@ -140,6 +144,7 @@ public static partial class InternalPasswordManager
         return key ?? keyColl[^1]; // return the last one as CA keys should be upfront
     }
 
+    /// <summary>Loads a password-protected PKCS#12 certificate collection from disk.</summary>
     public static X509Certificate2Collection LoadCertificateCollection(string fileName, string password, bool withPrivateKey = false)
     {
         if ( fileName == null )

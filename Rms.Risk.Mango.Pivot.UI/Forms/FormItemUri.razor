@@ -16,60 +16,24 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  *@
-﻿<div class="form-group @Class">
-    <div class="flex-stack-horizontal form-mw">
-        <label for="@_id" class="input-group-text w-100">@Name</label>
-    </div>
-    <div class="input-group mr-sm-2">
-        @if (Icon != null)
-        {
-            <div class="input-group-prepend">
-                <div class="input-group-text">
-                    <div class="">
-                        <span class="ui-icon-font ui-icon-sm @Icon"></span>
-                    </div>
-                </div>
-            </div>
-        }
-        <input id="@_id" type="url" class="form-control" placeholder="@Placeholder" @bind="Url" readonly="@(!Enabled)"/>
-    </div>
-</div>
+@inherits FormFieldBase
 
-
+<FormFieldLayout FieldId="@FieldId" Name="@Name" Icon="@Icon" Class="@Class">
+    <input id="@FieldId" type="url" class="form-control" placeholder="@Placeholder" @bind:get="Url" @bind:set="SetUrlAsync" readonly="@(!Enabled)"/>
+</FormFieldLayout>
 
 @code {
-    private Uri?   _value;
-    private string _id = $"h{Random.Shared.Next():X8}";
-
-    [Parameter] public string Name { get; set; } = "";
-    [Parameter]
-    public Uri? Value
-    {
-        get => _value;
-        set 
-        {
-            if (_value == value)
-                return;
-            _value = value;
-            ValueChanged.InvokeAsync(value);
-        }
-    }
-
+    [Parameter] public Uri?                Value        { get; set; }
     [Parameter] public EventCallback<Uri?> ValueChanged { get; set; }
-    [Parameter] public string?             Placeholder  { get; set; } = "";
-    [Parameter] public string?             Icon         { get; set; }
-    [Parameter] public string              Class        { get; set; } = "";
-    [Parameter] public bool                Enabled      { get; set; } = true;
 
-    private string Url
+    private string Url => Value?.ToString() ?? "";
+
+    private async Task SetUrlAsync(string value)
     {
-        get => Value?.ToString() ?? "";
-        set
-        {
-            if (value == (_value?.ToString() ?? ""))
-                return;
-            Value = new(value);
-        }
-    }
+        if (value == Url)
+            return;
 
+        Value = new Uri(value);
+        await ValueChanged.InvokeAsync(Value);
+    }
 }

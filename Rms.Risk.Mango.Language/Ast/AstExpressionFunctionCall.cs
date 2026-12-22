@@ -18,10 +18,13 @@
  */
 namespace Rms.Risk.Mango.Language.Ast;
 
+/// <summary>Represents a MongoDB expression operator call.</summary>
 public class AstExpressionFunctionCall : AstExpression
 {
+    /// <summary>Node property marking expressions as nested inside an operator call.</summary>
     public const string WithinFunctionProperty = "within_function";
 
+    /// <summary>Creates an operator call from its name and arguments.</summary>
     public AstExpressionFunctionCall(string name, IEnumerable<AstFunctionArgument> namedArgs)
     {
         SetProperty(WithinFunctionProperty, true);
@@ -30,10 +33,14 @@ public class AstExpressionFunctionCall : AstExpression
             Add(arg);
     }
 
+    /// <summary>Gets the normalized operator name without its dollar prefix.</summary>
     public string Name { get;  internal set{ field = PreprocessFieldName(value); } }
+    /// <summary>Gets positional arguments.</summary>
     public IReadOnlyList<AstFunctionArgument> UnnamedArgs => Children.OfType<AstFunctionArgument>().Where(x => string.IsNullOrEmpty(x.Name)).ToList();
+    /// <summary>Gets named arguments.</summary>
     public IReadOnlyList<AstFunctionArgument> NamedArgs => Children.OfType<AstFunctionArgument>().Where(x => !string.IsNullOrEmpty(x.Name)).ToList();
 
+    /// <inheritdoc />
     public override void Append(StringBuilder sb, int indent)
     {
         sb.Append($"{Name}( ");
@@ -75,6 +82,7 @@ public class AstExpressionFunctionCall : AstExpression
         }
     }
 
+    /// <inheritdoc />
     public override JsonNode? AsJson()
     {
         var namedArgs = NamedArgs;

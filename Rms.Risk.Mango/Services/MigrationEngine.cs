@@ -35,6 +35,14 @@ using Rms.Risk.Mango.Interfaces;
 
 namespace Rms.Risk.Mango.Services;
 
+/// <summary>Schedules and tracks authorized database migration jobs.</summary>
+/// <param name="_databases">Configured databases.</param>
+/// <param name="_auth">Database authorization service.</param>
+/// <param name="_factory">MongoDB service factory.</param>
+/// <param name="_storage">Temporary file storage.</param>
+/// <param name="_passwordManager">Download link protection.</param>
+/// <param name="_singleUseTokenService">Single-use download token service.</param>
+/// <param name="_settings">Application settings.</param>
 public class MigrationEngine(
     // ReSharper disable InconsistentNaming
     // ReSharper disable once ParameterOnlyUsedForPreconditionCheck.Local
@@ -59,8 +67,10 @@ public class MigrationEngine(
     private readonly ConcurrentDictionary<string, InternalMigrationJobStatus> _jobs    = [];
     private readonly ConcurrentBag<MigrationJob>                              _allJobs = [];
 
+    /// <inheritdoc />
     public List<MigrationJob> List() => _allJobs.OrderBy(x => x.JobId).ToList();
 
+    /// <inheritdoc />
     public async Task Add(MigrationJob job, ClaimsPrincipal user)
     {
         if (_jobs.TryGetValue(job.DestinationDatabase, out var existing ))
@@ -117,6 +127,7 @@ public class MigrationEngine(
         }
     }
 
+    /// <inheritdoc />
     public async Task Cancel(MigrationJob job, ClaimsPrincipal user)
     {
         await CheckJobAccess(job, user, true);

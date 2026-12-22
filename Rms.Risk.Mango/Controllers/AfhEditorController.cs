@@ -29,7 +29,7 @@ namespace Rms.Risk.Mango.Controllers;
 [AllowAnonymous]
 [Route("api/[controller]")]
 [ApiController]
-public class AfhEditorController(ILogger<AfhEditorController> logger) : ControllerBase
+public class AfhEditorController(ILogger<AfhEditorController> logger) : ApiControllerBase(logger)
 {
     /// <summary>
     /// Analyze AFH script at cursor position for intellisense hints.
@@ -43,25 +43,21 @@ public class AfhEditorController(ILogger<AfhEditorController> logger) : Controll
     public ActionResult<AfhEditorAnalysis> Analyze([FromBody] AnalysisRequest request)
     {
         if (string.IsNullOrWhiteSpace(request?.Script))
-        {
             return BadRequest(new { error = "Script cannot be empty" });
-        }
 
-        try
-        {
-            var analysis = AfhEditorAnalysisService.AnalyzeForIntellisense(
-                request.Script,
-                request.CursorLine,
-                request.CursorColumn
-            );
+        return ExecuteSafe<AfhEditorAnalysis>(
+            () =>
+            {
+                var analysis = AfhEditorAnalysisService.AnalyzeForIntellisense(
+                    request.Script,
+                    request.CursorLine,
+                    request.CursorColumn
+                );
 
-            return Ok(analysis);
-        }
-        catch (Exception ex)
-        {
-            logger.LogWarning(ex, "AFH editor analysis failed.");
-            return StatusCode(500, new { error = "AFH analysis failed." });
-        }
+                return Ok(analysis);
+            },
+            "AFH editor analysis failed.",
+            "AFH analysis failed.");
     }
 
     /// <summary>
@@ -71,18 +67,10 @@ public class AfhEditorController(ILogger<AfhEditorController> logger) : Controll
     [HttpGet("stages")]
     [Produces("application/json")]
     public ActionResult<IEnumerable<AfhStageMetadata>> GetAllStages()
-    {
-        try
-        {
-            var stages = AfhEditorAnalysisService.GetAllStages();
-            return Ok(stages);
-        }
-        catch (Exception ex)
-        {
-            logger.LogWarning(ex, "Failed to load AFH stages.");
-            return StatusCode(500, new { error = "AFH stage metadata could not be loaded." });
-        }
-    }
+        => ExecuteSafe<IEnumerable<AfhStageMetadata>>(
+            () => Ok(AfhEditorAnalysisService.GetAllStages()),
+            "Failed to load AFH stages.",
+            "AFH stage metadata could not be loaded.");
 
     /// <summary>
     /// Get a specific stage metadata by keyword.
@@ -92,23 +80,17 @@ public class AfhEditorController(ILogger<AfhEditorController> logger) : Controll
     [HttpGet("stages/{keyword}")]
     [Produces("application/json")]
     public ActionResult<AfhStageMetadata> GetStage(string keyword)
-    {
-        try
-        {
-            var stage = AfhEditorAnalysisService.GetStageMetadata(keyword);
-            if (stage == null)
+        => ExecuteSafe<AfhStageMetadata>(
+            () =>
             {
-                return NotFound(new { error = $"Stage '{keyword}' not found" });
-            }
+                var stage = AfhEditorAnalysisService.GetStageMetadata(keyword);
+                if (stage == null)
+                    return NotFound(new { error = $"Stage '{keyword}' not found" });
 
-            return Ok(stage);
-        }
-        catch (Exception ex)
-        {
-            logger.LogWarning(ex, "Failed to load AFH stage '{Keyword}'.", keyword);
-            return StatusCode(500, new { error = "AFH stage metadata could not be loaded." });
-        }
-    }
+                return Ok(stage);
+            },
+            $"Failed to load AFH stage '{keyword}'.",
+            "AFH stage metadata could not be loaded.");
 
     /// <summary>
     /// Get all stage keywords.
@@ -117,18 +99,10 @@ public class AfhEditorController(ILogger<AfhEditorController> logger) : Controll
     [HttpGet("stage-keywords")]
     [Produces("application/json")]
     public ActionResult<IEnumerable<string>> GetStageKeywords()
-    {
-        try
-        {
-            var keywords = AfhEditorAnalysisService.GetAllStageKeywords();
-            return Ok(keywords.OrderBy(k => k));
-        }
-        catch (Exception ex)
-        {
-            logger.LogWarning(ex, "Failed to load AFH stage keywords.");
-            return StatusCode(500, new { error = "AFH stage keywords could not be loaded." });
-        }
-    }
+        => ExecuteSafe<IEnumerable<string>>(
+            () => Ok(AfhEditorAnalysisService.GetAllStageKeywords().OrderBy(k => k)),
+            "Failed to load AFH stage keywords.",
+            "AFH stage keywords could not be loaded.");
 }
 
 /// <summary>

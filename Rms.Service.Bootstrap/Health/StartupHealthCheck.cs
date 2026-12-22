@@ -37,6 +37,7 @@ public class StartupHealthCheck : IHealthCheck
         set => _isReady = value;
     }
 
+    /// <inheritdoc />
     public Task<HealthCheckResult> CheckHealthAsync(
         HealthCheckContext context, CancellationToken cancellationToken = default)
     {

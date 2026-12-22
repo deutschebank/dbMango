@@ -19,19 +19,24 @@
 
 namespace Rms.Risk.Mango.Language.Ast;
 
+/// <summary>AFH WHERE stage containing a match expression.</summary>
 public class AstStageWhere : AstStage
 {
+    /// <summary>Creates an empty WHERE stage.</summary>
     public AstStageWhere()
     {
     }
 
+    /// <summary>Creates a WHERE stage from its match expression.</summary>
     public AstStageWhere(AstExpression expression)
     {
         Add(expression);
     }
 
+    /// <summary>First match expression in the stage.</summary>
     public AstExpression Expression => Children.OfType<AstExpression>().First();
 
+    /// <inheritdoc />
     public override void Append(StringBuilder sb, int indent)
     {
         sb.AppendLine($"{Spaces(indent)}WHERE");
@@ -40,5 +45,6 @@ public class AstStageWhere : AstStage
         sb.AppendLine();
     }
 
+    /// <inheritdoc />
     public override JsonNode? AsJson() => ApplyOptions(new JsonObject([ new("$match", Expression.AsJson())]));
 }

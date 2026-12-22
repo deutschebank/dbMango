@@ -22,6 +22,8 @@ using MongoDB.Driver;
 
 namespace Rms.Risk.Mango.Pivot.Core.MongoDb;
 
+/// <summary>Creates a typed MongoDB document service.</summary>
+/// <typeparam name="T">Document type.</typeparam>
 public delegate IMongoDbService<T> DbDocumentMongoDbServiceFactory<T>(MongoDbConfigRecord config, MongoDbSettings settings, string collectionName, string? database = null, string? url = null, string? databaseInstance = null) where T : IMongoDbDocumentBase;
 
 
@@ -40,27 +42,23 @@ public class DbDocumentMongoDbService<T> : MongoDbServiceBase<T> where T: class,
     {
     }
 
+    /// <summary>Creates a typed document service using the configured database instance.</summary>
     public static IMongoDbService<T> DefaultFactory(MongoDbConfigRecord config, MongoDbSettings settings, string collectionName, string? database = null, string? url = null, string? databaseInstance = null) 
         => new DbDocumentMongoDbService<T>(config, settings, collectionName, databaseInstance);
 
-    protected override int ProcessDuplicates(HashSet<string> duplicateIds, List<T> dataList)
-    {
-        //upset the duplicate bson items
-        var replaced = 0;
-
-        //extract all the items in the datalist with the duplicate ids
-        foreach (var item in dataList.Where(x => duplicateIds.Contains(x.Id)))
-        {
-            Collection.ReplaceOne(x => x.Id == item.Id, item); //TODO figure out how to call the base impl
-            replaced += 1;
-        }
-
-        return replaced;
-    }
+    /// <inheritdoc />
+    protected override int ProcessDuplicates(HashSet<string> duplicateIds, List<T> dataList) =>
+        ReplaceDuplicates(
+            duplicateIds,
+            dataList,
+            x => x.Id,
+            (_, id) => Builders<T>.Filter.Eq(x => x.Id, id));
 }
 
+/// <summary>Dependency injection registration for typed document services.</summary>
 public static class DbDocumentMongoDbServiceExtensions
 {
+    /// <summary>Registers the default factory for a document type.</summary>
     public static IServiceCollection AddMongoDbService<T>(this IServiceCollection services) where T : class, IMongoDbDocumentBase
     {
         services.AddSingleton<DbDocumentMongoDbServiceFactory<T>>(DbDocumentMongoDbService<T>.DefaultFactory);

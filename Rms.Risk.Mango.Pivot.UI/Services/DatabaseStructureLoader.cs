@@ -19,35 +19,57 @@
 ﻿using MongoDB.Bson;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
+using Rms.Risk.Mango.Pivot.Core;
 using Rms.Risk.Mango.Pivot.Core.MongoDb;
 
 namespace Rms.Risk.Mango.Pivot.UI.Services;
 
+/// <summary>Loads, compares, and synchronizes MongoDB collection and index structure.</summary>
 public static class DatabaseStructureLoader
 {
+    /// <summary>Audit collection excluded from structure snapshots.</summary>
     public const string AuditCollection = "dbMango-Audit";
 
+    /// <summary>Supported index key types and sort directions.</summary>
     [JsonConverter(typeof(StringEnumConverter))]
     public enum FieldSorting
     {
-        Asc, Desc, Hashed,Text
+        /// <summary>Ascending index key.</summary>
+        Asc,
+        /// <summary>Descending index key.</summary>
+        Desc,
+        /// <summary>Hashed index key.</summary>
+        Hashed,
+        /// <summary>Text index key.</summary>
+        Text
     }
 
+    /// <summary>Controls which structure changes are applied.</summary>
     public class SyncStructureOptions
     {
+        /// <summary>Report changes without executing commands.</summary>
         public bool DryRun            { get; set; } = true;
+        /// <summary>Allow creation of missing collections.</summary>
         public bool CreateCollections { get; set; } = true;
+        /// <summary>Allow creation of missing or changed indexes.</summary>
         public bool CreateIndexes     { get; set; } = true;
+        /// <summary>Allow removal of collections absent from the target.</summary>
         public bool RemoveCollections { get; set; } = true;
+        /// <summary>Allow removal of indexes absent from the target.</summary>
         public bool RemoveIndexes     { get; set; } = true;
     }
 
+    /// <summary>Snapshot of a collection's sharding state and indexes.</summary>
     public class CollectionStructure
     {
+        /// <summary>Collection name.</summary>
         public string               Name      { get; set; } = string.Empty;
+        /// <summary>Whether the collection is sharded.</summary>
         public bool                 IsSharded { get; set; }
+        /// <summary>Indexes defined on the collection.</summary>
         public List<IndexStructure> Indexes   { get; init; } = [];
 
+        /// <inheritdoc />
         public override string ToString()
         {
             var indexStr = string.Join(", ", Indexes.Select(i => i.ToString()));
@@ -55,13 +77,19 @@ public static class DatabaseStructureLoader
         }
     }
 
+    /// <summary>Snapshot of an index's keys and supported options.</summary>
     public class IndexStructure
     {
+        /// <summary>Index name.</summary>
         public string Name                  { get; set; } = string.Empty;
+        /// <summary>Ordered index fields and their types or sort directions.</summary>
         public List<KeyValuePair<string, FieldSorting>> Key { get; set; } = [];
+        /// <summary>Whether the index enforces uniqueness.</summary>
         public bool Unique                  { get; set; }
+        /// <summary>Time-to-live in seconds, if configured.</summary>
         public int? ExpireAfterSeconds      { get; set; }
 
+        /// <inheritdoc />
         public override string ToString()
         {
             var keyStr = string.Join(", ", Key.Select(kv => $"{kv.Key}: {kv.Value}"));
@@ -102,6 +130,7 @@ public static class DatabaseStructureLoader
         }
     }
 
+    /// <summary>Reads index definitions for a collection from the database.</summary>
     public static async Task<IndexStructure[]> LoadIndexes( IMongoDbDatabaseAdminService admin, string coll, CancellationToken token)
     {
         var res = await admin.RunCommand(new()
@@ -148,6 +177,7 @@ public static class DatabaseStructureLoader
         return indexes.ToArray();
     }
 
+    /// <summary>Loads non-audit collections, their indexes, and sharding state.</summary>
     public static async Task<List<CollectionStructure>> LoadCollections(IMongoDbDatabaseAdminService db, IMongoDbDatabaseAdminService admin, CancellationToken token)
     {
         var command = new BsonDocument
@@ -188,31 +218,47 @@ public static class DatabaseStructureLoader
             ;
     }
 
+    /// <summary>Kind of collection or index structure change.</summary>
     public enum DiffType
     {
-        Add, Remove, Modify
+        /// <summary>Add a missing object.</summary>
+        Add,
+        /// <summary>Remove an existing object.</summary>
+        Remove,
+        /// <summary>Modify an existing object.</summary>
+        Modify
     }
 
+    /// <summary>Collection structure annotated with the required change.</summary>
     public class CollectionStructureDiff : CollectionStructure
     {
+        /// <summary>Required collection change.</summary>
         public DiffType Type { get; set; } = DiffType.Add;
     }
 
+    /// <summary>Index structure annotated with the required change.</summary>
     public class IndexStructureDiff : IndexStructure
     {
+        /// <summary>Required index change.</summary>
         public DiffType Type { get; set; } = DiffType.Add;
     }
 
 
 
+    /// <summary>Collection, index, and sharding changes needed to reach a target structure.</summary>
     public class StructureDifference
     {
+        /// <summary>Collections or indexes to remove.</summary>
         public List<CollectionStructureDiff> ToRemove      { get; } = [];
+        /// <summary>Collections or indexes to add or modify.</summary>
         public List<CollectionStructureDiff> ToAdd         { get; } = [];
+        /// <summary>Collections that need sharding.</summary>
         public List<string>                  ToBeSharded   { get; } = [];
+        /// <summary>Collections that need to be unsharded.</summary>
         public List<string>                  ToBeUnSharded { get; } = [];
     }
 
+    /// <summary>Compares current and target structures and returns the required changes.</summary>
     public static StructureDifference GetStructureDifference(List<CollectionStructure> currentCollections, List<CollectionStructure> targetCollections)
     {
         var difference = new StructureDifference();
@@ -389,11 +435,13 @@ public static class DatabaseStructureLoader
                current.ExpireAfterSeconds == target.ExpireAfterSeconds;
     }
 
+    /// <summary>Deserializes collection structures from JSON.</summary>
     public static List<CollectionStructure> ParseCollections(string json)
     {
         return JsonUtils.FromJson<List<CollectionStructure>>(json) ?? new List<CollectionStructure>();
     }
 
+    /// <summary>Applies or previews enabled collection and index changes, returning per-operation results.</summary>
     public static async Task<List<(bool Success, string Message)>> SyncStructure(IMongoDbDatabaseAdminService admin, StructureDifference difference, SyncStructureOptions? options = null)
     {
         options ??= new ()
@@ -517,6 +565,7 @@ public static class DatabaseStructureLoader
         return progress;
     }
 
+    /// <summary>Creates the specified indexes on a collection.</summary>
     public static async Task CreateIndexes(
         IMongoDbDatabaseAdminService admin, 
         string      collection,

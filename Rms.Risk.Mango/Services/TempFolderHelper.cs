@@ -18,6 +18,7 @@
  */
 namespace Rms.Risk.Mango.Services;
 
+/// <summary>Locates temporary storage and generates available temporary file paths.</summary>
 public static class TempFolderHelper
 {
     private static          string? _tempFolder;
@@ -61,6 +62,7 @@ public static class TempFolderHelper
 
     private static long _counter;
 
+    /// <summary>Generates an unused temporary file path containing the supplied key.</summary>
     public static string GetTempFileName(string key = "tmp")
     {
         var folder = GetTempFolder();

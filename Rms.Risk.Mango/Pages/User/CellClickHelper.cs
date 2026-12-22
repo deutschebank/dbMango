@@ -29,6 +29,13 @@ using System.Collections;
 
 namespace Rms.Risk.Mango.Pages.User;
 
+/// <summary>Opens pivot cell documents and handles authorized edits or deletion.</summary>
+/// <param name="auth">Authorization service.</param>
+/// <param name="schemaLoader">Collection schema loader.</param>
+/// <param name="userSession">Current user session.</param>
+/// <param name="modal">Dialog service.</param>
+/// <param name="invokeAsync">Dispatcher for UI updates.</param>
+/// <param name="showError">Callback for reporting document errors.</param>
 public class CellClickHelper(
     IAuthorizationService         auth,
     ISchemaLoader                 schemaLoader,
@@ -38,8 +45,10 @@ public class CellClickHelper(
     Func<BsonValue, string, Task> showError
     )
 {
+    /// <summary>Gets or sets the operation timeout in seconds.</summary>
     public string Timeout { get; set; } = "20";
 
+    /// <summary>Displays the clicked row as a document and applies permitted changes.</summary>
     public async Task<bool> OnCellClick(string collection, List<BsonDocument>  resultBson, IPivotedData data, int row, string columnName)
     {
         try
@@ -51,7 +60,7 @@ public class CellClickHelper(
 
             var id = TableControl.GetValue(data, "_id", row);
             var r = id == null ? null : resultBson.FirstOrDefault(x => x["_id"].ToString() == id.ToString());
-            var title = ToBsonValue(id).ToString() ?? "Document";
+            var title = BsonJsonHelper.ToBsonValue(id).ToString() ?? "Document";
 
             if (r == null)
             {
@@ -113,50 +122,15 @@ public class CellClickHelper(
         foreach (var (header, col) in data.Headers.Select((h, i) => (h, i)))
         {
             var value = data.Get(col, row);
-            bson[header] = ToBsonValue(value);
+            bson[header] = BsonJsonHelper.ToBsonValue(value);
         }
 
         return bson;
     }
 
-    private static BsonValue ToBsonValue(object? value)
-    {
-        if (value == null)
-            return BsonNull.Value;
-
-        if (value is BsonValue bsonValue)
-            return bsonValue;
-
-        if (value is IDictionary dictionary)
-        {
-            var doc = new BsonDocument();
-            foreach (DictionaryEntry entry in dictionary)
-            {
-                var key = entry.Key.ToString();
-                if (string.IsNullOrWhiteSpace(key))
-                    continue;
-
-                doc[key] = ToBsonValue(entry.Value);
-            }
-            return doc;
-        }
-
-        if (value is IEnumerable enumerable and not string)
-        {
-            var arr = new BsonArray();
-            foreach (var item in enumerable)
-            {
-                arr.Add(ToBsonValue(item));
-            }
-            return arr;
-        }
-
-        return BsonValue.Create(value);
-    }
-
     private async Task OnDelete(string collection, BsonValue id)
     {
-        var ticket = await Shell.CanExecuteCommand(userSession, invokeAsync, modal);
+        var ticket = await ElevatedExecutionService.CanExecuteCommandAsync(userSession, invokeAsync, modal);
         if (string.IsNullOrWhiteSpace(ticket))
             return;
 
@@ -198,7 +172,7 @@ public class CellClickHelper(
 
     private async Task OnUpdate(string collection, BsonValue id, BsonDocument newBson)
     {
-        var ticket = await Shell.CanExecuteCommand(userSession, invokeAsync, modal);
+        var ticket = await ElevatedExecutionService.CanExecuteCommandAsync(userSession, invokeAsync, modal);
         if (string.IsNullOrWhiteSpace(ticket))
             return;
 
@@ -248,4 +222,3 @@ public class CellClickHelper(
     }
 
 }
-

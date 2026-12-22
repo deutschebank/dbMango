@@ -18,6 +18,10 @@
  */
 ﻿namespace Rms.Risk.Mango.Interfaces;
 
+/// <summary>Describes a link in a named menu.</summary>
+/// <param name="Menu">The menu containing the link.</param>
+/// <param name="Title">The displayed link title.</param>
+/// <param name="Url">The link destination.</param>
 public record MenuItem
 (
     string Menu,
@@ -51,4 +55,3 @@ public interface IMenuService
     /// <returns>A list of menu names.</returns>
     public List<string> GetMenus();
 }
-

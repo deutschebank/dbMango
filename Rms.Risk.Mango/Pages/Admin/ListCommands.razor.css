@@ -1,0 +1,8 @@
+.catalogue-header, .catalogue-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.catalogue-header { margin-top: 20px; }
+.catalogue-table { max-width: 100%; overflow: auto; }
+.catalogue-table ::deep td { overflow-wrap: anywhere; min-width: 90px; }
+@media (max-width: 767px) {
+    .catalogue-header { align-items: flex-start; }
+    .catalogue-actions .btn { min-height: 44px; }
+}

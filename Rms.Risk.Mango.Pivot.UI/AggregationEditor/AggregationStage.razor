@@ -1,0 +1,105 @@
+﻿@using Rms.Risk.Mango.Pivot.Core.Models
+@*
+ *                                dbMango
+ *
+ * Copyright 2025 Deutsche Bank AG
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *@
+<article class="ae-stage @(Editor.IsSelected(Stage.Id) ? "ae-selected" : "") @(!Stage.Enabled ? "ae-disabled" : "")" data-ae-stage="@Stage.Id">
+    <div class="ae-stage-header">
+        <span class="ae-grip" data-ae-handle="@Stage.Id" title="Drag stage">::</span>
+        <button type="button" class="btn btn-secondary btn-sm" @onclick="() => Editor.Select(Stage.Id)">
+            <strong>@(Index + 1). @Editor.AfhName(Stage)</strong> <code class="ae-json-name">@Editor.JsonName(Stage)</code>
+        </button>
+        <label><input type="checkbox" checked="@Stage.Enabled" disabled="@Editor.ReadOnly" @onchange="() => Editor.Toggle(Stage.Id)" /> @(Stage.Enabled ? "On" : "Off / bypassed")</label>
+        <button type="button" class="btn btn-secondary btn-sm" disabled="@Editor.ReadOnly" @onclick="() => Editor.MoveRelative(Stage.Id, -1)" title="Move up" aria-label="Move up">
+            <span class="ui-icon-font icon-arrow-up-sm" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="btn btn-secondary btn-sm" disabled="@Editor.ReadOnly" @onclick="() => Editor.MoveRelative(Stage.Id, 1)" title="Move down" aria-label="Move down">
+            <span class="ui-icon-font icon-arrow-down-sm" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="btn btn-secondary btn-sm" disabled="@Editor.ReadOnly" @onclick="() => Editor.Duplicate(Stage.Id)" title="Duplicate" aria-label="Duplicate">
+            <span class="ui-icon-font icon-duplicate-document-sm" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="btn btn-secondary btn-sm" disabled="@Editor.ReadOnly" @onclick="() => Editor.Delete(Stage.Id)" title="Delete" aria-label="Delete">
+            <span class="ui-icon-font icon-trash-sm" aria-hidden="true"></span>
+        </button>
+    </div>
+    @if (Editor.IsSelected(Stage.Id))
+    {
+        <AggregationStageSource Stage="Stage" Collection="@Editor.Collection" Syntax="@Editor.SelectedSyntax"
+                                ReadOnly="@Editor.ReadOnly" Active="@Editor.Active" Changed="Editor.Replace" Register="Editor.RegisterSource" />
+        <details class="ae-help">
+            <summary>Move to another container</summary>
+            <select aria-label="Move selected stage to" class="form-control form-control-sm" @bind="_destination">
+                <option value="">Root pipeline</option>
+                @foreach (var destination in Editor.Destinations)
+                {
+                    <option value="@destination.Key">@destination.Value</option>
+                }
+            </select>
+            <button type="button" class="btn btn-secondary btn-sm" disabled="@Editor.ReadOnly" @onclick="MoveTo">Move to container end</button>
+        </details>
+    }
+    else
+    {
+        <pre class="ae-stage-source" @onclick="() => Editor.Select(Stage.Id)">@Editor.StageText(Stage)</pre>
+    }
+    @foreach (var pipeline in Stage.Pipelines)
+    {
+        <details class="ae-nested" open>
+            <summary>@Editor.Name(Stage) / @pipeline.Key</summary>
+            <div class="ae-drop" data-ae-owner="@Stage.Id" data-ae-branch="@pipeline.Key" data-ae-index="0">+ Insert in branch</div>
+            @for (var i = 0; i < pipeline.Value.Count; i++)
+            {
+                var index = i;
+                <AggregationStage @key="pipeline.Value[index].Id" Stage="pipeline.Value[index]" Index="index" />
+                <div class="ae-drop" data-ae-owner="@Stage.Id" data-ae-branch="@pipeline.Key" data-ae-index="@(index + 1)">+ Insert in branch</div>
+            }
+        </details>
+    }
+    @if (Stage.Enabled)
+    {
+        <button type="button" class="btn btn-secondary btn-sm ae-output-toggle" aria-expanded="@Editor.Expanded(Stage.Id)" @onclick="() => Editor.Expand(Stage.Id)">
+            @(Editor.Expanded(Stage.Id) ? "Hide output" : "Show output") / @Editor.Status(Stage.Id)
+        </button>
+        @if (Editor.Expanded(Stage.Id))
+        {
+            <div class="ae-output" role="region" aria-label="Stage example documents">
+                @if (Editor.Result(Stage.Id) is { } result)
+                {
+                    <p>@result.Documents.Count shown @(result.HasMore ? "/ more available" : "/ no more returned")</p>
+                    @if (result.ContextNote != null) { <p>@result.ContextNote</p> }
+                    @foreach (var doc in result.Documents)
+                    {
+                        <AggregationDocumentPreview Node="doc" InitiallyOpen="true" />
+                    }
+                }
+                else { <p>@Editor.Status(Stage.Id)</p> }
+            </div>
+        }
+    }
+    else { <p class="ae-muted">Bypassed. Previous enabled output passes through unchanged.</p> }
+</article>
+@code {
+    /// <summary>Owning editor.</summary>
+    [CascadingParameter] public AggregationEditor Editor { get; set; } = null!;
+    /// <summary>Stage to render.</summary>
+    [Parameter, EditorRequired] public AggregationEditorStage Stage { get; set; } = null!;
+    /// <summary>Position inside the containing pipeline.</summary>
+    [Parameter] public int Index { get; set; }
+    private string _destination = "";
+    private Task MoveTo() => Editor.MoveTo(_destination);
+}

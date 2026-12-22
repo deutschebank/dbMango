@@ -18,8 +18,10 @@
  */
 ﻿namespace Rms.Risk.Mango.Services.Logging;
 
+/// <summary>Configures forwarding of log4net events to Microsoft logging.</summary>
 public static class Log4NetHelper
 {
+    /// <summary>Installs a log4net appender backed by the registered logger factory.</summary>
     public static void AddLog4NetRedirection(this IServiceCollection services)
     {
         var loggerFactory = services.BuildServiceProvider().GetRequiredService<ILoggerFactory>();

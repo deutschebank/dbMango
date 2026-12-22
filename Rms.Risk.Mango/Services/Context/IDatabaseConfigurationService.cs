@@ -20,10 +20,15 @@
 
 namespace Rms.Risk.Mango.Services.Context;
 
+/// <summary>Provides and updates named database configurations.</summary>
 public interface IDatabaseConfigurationService
 {
+    /// <summary>Gets the currently loaded database configurations.</summary>
     Dictionary<string, DatabasesConfig.DatabaseConfig> Databases { get; }
+    /// <summary>Reloads database configurations from storage.</summary>
     Task                                               Reload();
+    /// <summary>Creates or updates a named configuration on behalf of a user.</summary>
     Task                                               Update(string name, DatabasesConfig.DatabaseConfig c, string email);
+    /// <summary>Deletes a named configuration on behalf of a user.</summary>
     Task                                               Delete(string name, string                         email);
 }

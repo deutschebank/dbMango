@@ -1,0 +1,169 @@
+﻿@using Rms.Risk.Mango.Pivot.Core.Models
+@*
+ *                                dbMango
+ *
+ * Copyright 2025 Deutsche Bank AG
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *@
+<div class="ae-dialog">
+    @if (_error != null) { <p role="alert" class="text-warning">@_error</p> }
+    @if (_sourceConflict)
+    {
+        <button type="button" class="btn btn-warning" @onclick="UseRetainedDraft">Use retained visual draft</button>
+        <button type="button" class="btn btn-warning" @onclick="ReplaceFromText">Import current query (discard retained disabled stages)</button>
+    }
+    <button type="button" class="btn btn-secondary mb-2" @onclick="Switch">@(_visual ? "Text Editor" : "Visual Editor")</button>
+    <div class="ae-dialog-viewport @(_visual ? "" : "d-none")">
+        <AggregationEditor @ref="_editor" Value="_draft" ValueChanged="Changed" Context="Context"
+                           ReadOnly="@(_importFailed || _sourceConflict)" ReadOnlyReason="Resolve the source error or conflict before editing stages."
+                           Active="@(_visual && !_importFailed && !_sourceConflict)" />
+    </div>
+    @if (!_visual)
+    {
+        <div class="ae-dialog-viewport ae-dialog-text">
+            <label>Query template (@_textSyntax)</label>
+            <div class="ae-dialog-code">
+                <FormCodeEditor @ref="_textEditor" Text="@_text" TextChanged="TextChanged" ImmediateChanges="true"
+                                MediaType="@(_textSyntax == AggregationSyntax.Afh ? "text/x-afh" : "application/json")" />
+            </div>
+        </div>
+        @if (_error != null)
+        {
+            <button type="button" class="btn btn-warning" @onclick="ReplaceFromText">Replace draft from text (discard retained disabled stages)</button>
+        }
+    }
+    <div class="modal-footer">
+        <button type="button" class="btn btn-primary" @onclick="Apply">Use changes</button>
+        <button type="button" class="btn btn-secondary" @onclick="Cancel">Cancel</button>
+    </div>
+</div>
+@code {
+    /// <summary>Modal instance owning the draft.</summary>
+    [CascadingParameter] public BlazoredModalInstance Modal { get; set; } = null!;
+    /// <summary>Query template to edit.</summary>
+    [Parameter] public string Text { get; set; } = "";
+    /// <summary>Syntax of the query being imported.</summary>
+    [Parameter] public AggregationSyntax Syntax { get; set; }
+    /// <summary>Unprefixed execution collection.</summary>
+    [Parameter] public string Collection { get; set; } = "";
+    /// <summary>Optional saved disabled-stage state.</summary>
+    [Parameter] public AggregationEditorState? State { get; set; }
+    /// <summary>Authorized host callbacks.</summary>
+    [Parameter] public AggregationEditorContext? Context { get; set; }
+    private AggregationEditorState _draft = new();
+    private string _text = "";
+    private AggregationSyntax _textSyntax;
+    private AggregationSyntax SelectedSyntax => _visual ? _editor?.SelectedSyntax ?? AggregationSyntax.Afh : _textSyntax;
+    private bool _visual = true;
+    private bool _importFailed, _sourceConflict;
+    private string? _error;
+    private AggregationEditor? _editor;
+    private FormCodeEditor? _textEditor;
+    private void TextChanged(string text) => _text = text;
+    private async Task CaptureText()
+    {
+        if (!_visual && _textEditor != null) _text = await _textEditor.GetText();
+    }
+    protected override void OnInitialized()
+    {
+        _text = Text;
+        _textSyntax = Syntax;
+        if (State != null && State.ExportedText != Text && AggregationDocument.All(State.Stages).Any(s => !s.Enabled))
+        {
+            _draft = State.Clone();
+            _sourceConflict = true;
+            _error = "Text conflicts with retained disabled stages. Restore the original text or explicitly replace the draft from text.";
+            return;
+        }
+        try { _draft = AggregationDocument.Read(Text, Syntax, Collection, State); }
+        catch (Exception ex)
+        {
+            _error = "Cannot import query: " + ex.Message + " Use Text Editor to repair the source.";
+            _importFailed = true;
+            _draft = new() { Collection = Collection, Syntax = Syntax, ExportedText = Text };
+        }
+    }
+    private void Changed(AggregationEditorState state)
+    {
+        _draft = state;
+        _textSyntax = SelectedSyntax;
+        _text = AggregationDocument.Export(_draft, _textSyntax, true);
+        _error = null;
+    }
+    private async Task Switch()
+    {
+        try
+        {
+            if (_visual)
+            {
+                if (_editor != null && !await _editor.ApplyStageSource()) throw new InvalidOperationException("Repair the selected stage source before switching editors.");
+                if (_editor?.HasUnexportedChanges == true) throw new InvalidOperationException("Resolve the visual draft's export error before switching.");
+                if (!_importFailed && !_sourceConflict)
+                {
+                    _textSyntax = SelectedSyntax;
+                    _text = AggregationDocument.Export(_draft, _textSyntax, true);
+                }
+            }
+            else
+            {
+                await CaptureText();
+                if (_text != _draft.ExportedText && AggregationDocument.All(_draft.Stages).Any(s => !s.Enabled))
+                    throw new InvalidOperationException("The text changed while disabled stages are retained. Apply text changes separately or return to the original text to preserve those stages.");
+                if (_sourceConflict) throw new InvalidOperationException("Choose the retained visual draft or explicitly import the current query.");
+                if (_importFailed || _text != _draft.ExportedText) _draft = AggregationDocument.Read(_text, _textSyntax, Collection);
+                _importFailed = false;
+            }
+            _visual = !_visual; _error = null;
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+    private async Task ReplaceFromText()
+    {
+        try { await CaptureText(); _draft = AggregationDocument.Read(_text, _textSyntax, Collection); _visual = true; _importFailed = _sourceConflict = false; _error = null; }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+    private void UseRetainedDraft()
+    {
+        try { _textSyntax = SelectedSyntax; _text = AggregationDocument.Export(_draft, _textSyntax, true); _sourceConflict = false; _visual = true; _error = null; }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+    private async Task Apply()
+    {
+        try
+        {
+            await CaptureText();
+            if (_visual && _editor != null && !await _editor.ApplyStageSource())
+                throw new InvalidOperationException("Repair the selected stage source before applying changes.");
+            await Modal.CloseAsync(ModalResult.Ok(PrepareResult()));
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+    private AggregationEditorState PrepareResult()
+    {
+        if (_sourceConflict || (_visual && _importFailed)) throw new InvalidOperationException("Resolve the query source error or conflict before applying changes.");
+        if (_visual && _editor?.HasUnexportedChanges == true)
+            throw new InvalidOperationException("Resolve the visual draft's export error before applying changes.");
+        if (!_visual)
+        {
+            if (_text != _draft.ExportedText && AggregationDocument.All(_draft.Stages).Any(s => !s.Enabled))
+                throw new InvalidOperationException("Text changes conflict with retained disabled stages. Revert the text or edit the visual draft.");
+            _draft = AggregationDocument.Read(_text, _textSyntax, Collection, _importFailed ? null : _draft);
+            _importFailed = false;
+        }
+        AggregationDocument.Export(_draft, SelectedSyntax, true);
+        return _draft.Clone();
+    }
+    private Task Cancel() => Modal.CancelAsync();
+}

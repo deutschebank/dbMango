@@ -1,6 +1,5 @@
-﻿@using System.Diagnostics
-
-@inject IJSRuntime JsRuntime
+﻿@inject IJSRuntime JsRuntime
+@implements IAsyncDisposable
 
 @*
  *                                dbMango
@@ -46,59 +45,22 @@
     }
     else
     {
-        <div class="form-group @Class">
-            <div class="flex-stack-horizontal form-mw">
-                <label for="@_id" class="input-group-text w-100">@Name</label>
-            </div>
-            <div class="input-group mr-sm-2">
-                @if (Icon != null)
-                {
-                    <div class="input-group-prepend">
-                        <div class="input-group-text">
-                            <div class="">
-                                <span class="ui-icon-font ui-icon-sm @Icon"></span>
-                            </div>
-                        </div>
-                    </div>
-                }
-                <div>
-                    <div class="@(_initialized ? "" : "d-none")">
-                        <textarea id="@_id" class="" @bind-value="Text" @bind-value:event="oninput"></textarea>
-                    </div>
-
-                    <div class="d-none" @ref="_scriptEditorReference"></div>
+        <FormFieldLayout FieldId="@_id" Name="@Name" Icon="@Icon" Class="@Class">
+            <div>
+                <div class="@(_initialized ? "" : "d-none")">
+                    <textarea id="@_id" class="" @bind-value="Text" @bind-value:event="oninput"></textarea>
                 </div>
+
+                <div class="d-none" @ref="_scriptEditorReference"></div>
             </div>
-        </div>
+        </FormFieldLayout>
     }
 </div>
 
 @code {
     private string _id = $"h{Random.Shared.Next():X8}";
 
-    [Parameter]
-    public string Text
-    {
-        get;
-        set
-        {
-            if (field == value)
-                return;
-            field = value;
-            
-            if (_noUpdate)
-                return;
-
-            try
-            {
-                JsRuntime.InvokeVoidAsync("DashboardUtils.CodeEditor_SetValue", _scriptEditorReference, value);
-            }
-            catch (Exception)
-            {
-                // ignore
-            }
-        }
-    } = "";
+    [Parameter] public string Text { get; set; } = "";
 
     [Parameter] public EventCallback<string> TextChanged { get; set; }
     [Parameter] public string                MediaType   { get; set; } = "text/plain";
@@ -106,97 +68,162 @@
     [Parameter] public string                Name        { get; set; } = "";
     [Parameter] public string?               Icon        { get; set; }
 
-    [Parameter]
-    public bool Readonly
-    {
-        get;
-        set
-        {
-            field = value;
-            SetReadonlyMode();
-        }
-    } = false;
+    [Parameter] public bool Readonly { get; set; }
+    /// <summary>Reports user changes immediately instead of using the host's typing debounce.</summary>
+    [Parameter] public bool ImmediateChanges { get; set; }
+    /// <summary>Reveals a UTF-16, LF-normalized text range after synchronization; change Request to reveal the same range again.</summary>
+    [Parameter] public (int Start, int Length, long Request)? RevealRange { get; set; }
+    /// <summary>Moves keyboard focus and the page viewport to an explicitly revealed range.</summary>
+    [Parameter] public bool FocusOnReveal { get; set; }
 
 
     private ElementReference                       _scriptEditorReference;
     private DotNetObjectReference<FormCodeEditor>? _objRef          = null;
     private bool                                   _initialized     = false;
     private bool                                   _refreshRequired = false;
-    private bool                                   _noUpdate        = false;
+    private string?                                _appliedText;
+    private bool                                   _appliedReadonly;
+    private string?                                _appliedMediaType;
+    private bool                                   _disposed;
+    private IJSObjectReference?                     _module, _binding;
+    private (int Start, int Length, long Request)?   _revealedRange;
 
+    /// <summary>Reads current text immediately, including edits awaiting the change callback.</summary>
+    public async Task<string> GetText()
+    {
+        if (!_initialized) return Text;
+        try
+        {
+            if (_appliedText != Text)
+            {
+                await InvokeEditorAsync("DashboardUtils.CodeEditor_SetValue", _scriptEditorReference, Text);
+                _appliedText = Text;
+            }
+            return await JsRuntime.InvokeAsync<string>("DashboardUtils.CodeEditor_GetValue", _scriptEditorReference)
+                ?? throw new InvalidOperationException("The code editor has not initialized.");
+        }
+        catch (JSException ex) { throw new InvalidOperationException("Cannot read code editor text.", ex); }
+    }
     public Task InsertAtCursor(string text) 
-        => JsRuntime.InvokeVoidAsync("DashboardUtils.CodeEditor_InsertTextAtCursor", _scriptEditorReference, text).AsTask();
+        => InvokeEditorAsync("DashboardUtils.CodeEditor_InsertTextAtCursor", _scriptEditorReference, text).AsTask();
 
     public Task Refresh()
-        => JsRuntime.InvokeVoidAsync("DashboardUtils.CodeEditor_Refresh", _scriptEditorReference).AsTask();
+        => InvokeEditorAsync("DashboardUtils.CodeEditor_Refresh", _scriptEditorReference).AsTask();
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (_disposed) return;
         if (firstRender)
         {
             _objRef = DotNetObjectReference.Create(this);
 
-            await JsRuntime.InvokeVoidAsync( "DashboardUtils.LoadCodeEditor",
-                                                _id,
-                                                MediaType,
-                                                _scriptEditorReference,
-                                                _objRef,
-                                                "UpdateScriptField",
-                                                Readonly );
+            var initialReadonly = Readonly;
+            var initialMediaType = MediaType;
+            try
+            {
+                _module = await JsRuntime.InvokeAsync<IJSObjectReference>("import", "./_content/Rms.Risk.Mango.Pivot.UI/js/formCodeEditor.js");
+                if (_disposed) { await DisposeAsync(); return; }
+                _binding = await _module.InvokeAsync<IJSObjectReference>("create", _id, initialMediaType,
+                    _scriptEditorReference, _objRef, "UpdateScriptField", initialReadonly, ImmediateChanges);
+            }
+            catch (JSException ex) { throw new InvalidOperationException("Code editor initialization failed.", ex); }
+            _appliedReadonly = initialReadonly;
+            _appliedMediaType = initialMediaType;
             _initialized = true;
+            if (_disposed) { await DisposeAsync(); return; }
             _refreshRequired = true;
 
             await InvokeAsync(StateHasChanged);
 
-            var sw = Stopwatch.StartNew();
-
-            await JsRuntime.InvokeVoidAsync("DashboardUtils.CodeEditor_SetValue", _scriptEditorReference, Text);
-
-            sw.Stop();
             return;
         }
+
+        if (!_initialized)
+            return;
 
         if (_refreshRequired)
         {
             _refreshRequired = false;
-            await JsRuntime.InvokeVoidAsync("DashboardUtils.CodeEditor_Refresh", _scriptEditorReference);
-            await JsRuntime.InvokeVoidAsync("DashboardUtils.CodeEditor_SetValue", _scriptEditorReference, Text);
+            await InvokeEditorAsync("DashboardUtils.CodeEditor_Refresh", _scriptEditorReference);
+            var text = Text;
+            await InvokeEditorAsync("DashboardUtils.CodeEditor_SetValue", _scriptEditorReference, text);
+            _appliedText = text;
+        }
+
+        if (_appliedText != Text)
+        {
+            var text = Text;
+            await InvokeEditorAsync("DashboardUtils.CodeEditor_SetValue", _scriptEditorReference, text);
+            _appliedText = text;
+        }
+
+        if (_appliedReadonly != Readonly)
+        {
+            var readOnly = Readonly;
+            await InvokeEditorAsync("DashboardUtils.CodeEditor_SetParam", _scriptEditorReference, "readOnly", readOnly);
+            _appliedReadonly = readOnly;
+        }
+        if (_appliedMediaType != MediaType)
+        {
+            await InvokeEditorAsync("DashboardUtils.CodeEditor_SetParam", _scriptEditorReference, "mode", MediaType);
+            _appliedMediaType = MediaType;
+        }
+        if (RevealRange is { } range && _revealedRange != range)
+        {
+            try
+            {
+                if (_binding == null) throw new InvalidOperationException("The code editor has not initialized.");
+                await _binding.InvokeVoidAsync("reveal", range.Start, range.Length, FocusOnReveal);
+                _revealedRange = range;
+            }
+            catch (JSException ex) { throw new InvalidOperationException("Cannot reveal selected code editor text.", ex); }
         }
     }
-    private async void SetReadonlyMode()
+
+    private async ValueTask InvokeEditorAsync(string identifier, params object?[] args)
     {
         try
         {
-            if (_objRef == null)
-            {
-                return;
-            }
-
-            await JsRuntime.InvokeVoidAsync("DashboardUtils.CodeEditor_SetParam", _scriptEditorReference, "readOnly", Readonly);
+            await JsRuntime.InvokeVoidAsync(identifier, args);
         }
-        catch (Exception)
+        catch (JSException ex)
         {
-            // ignore
+            throw new InvalidOperationException($"Code editor operation '{identifier}' failed.", ex);
         }
     }
 
     [JSInvokable("UpdateScriptField")]
     public async Task UpdateScriptField(string codeValue)
     {
+        if (_disposed) return;
         if (Text == codeValue)
             return;
 
-        try
-        {
-            _noUpdate = true;
-            Text      = codeValue;
-        }
-        finally
-        {
-            _noUpdate = false;
-        }
-
+        Text = codeValue;
+        _appliedText = codeValue;
         await TextChanged.InvokeAsync(codeValue);
     }
 
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        try
+        {
+            if (_binding != null)
+            {
+                await _binding.InvokeVoidAsync("dispose");
+                await _binding.DisposeAsync();
+                _binding = null;
+            }
+            if (_module != null)
+            {
+                await _module.DisposeAsync();
+                _module = null;
+            }
+        }
+        catch (JSException ex) { throw new InvalidOperationException("Code editor cleanup failed.", ex); }
+        catch (JSDisconnectedException) { }
+        finally { _initialized = false; _objRef?.Dispose(); }
+    }
 }

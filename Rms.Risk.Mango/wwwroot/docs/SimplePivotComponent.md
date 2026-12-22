@@ -1,5 +1,13 @@
 # SimplePivotComponent  
 
+## Optional table grouping
+
+The optional `ITableGroupingAdapter? Grouping` parameter is forwarded to the underlying Pivot table.
+Retain the supplied instance to update settings or invoke expansion commands. Without a supplied adapter,
+`PivotDefinition.EnableGrouping` enables automatic grouping using ordered `GroupingFields`, or string keys
+when that list is empty. Field edits update the definition; query keys and pipelines remain unchanged.
+See [TableControl grouping](TableControl.md#optional-grouping).
+
 The `SimplePivotComponent` is a Blazor component designed to render and manage a pivot table. It provides functionality for dynamic updates, filtering, and transposing pivot data.  
 
 ## Features  

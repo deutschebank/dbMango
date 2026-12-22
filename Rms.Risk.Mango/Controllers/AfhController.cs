@@ -25,11 +25,14 @@ using Rms.Risk.Mango.Language;
 
 namespace Rms.Risk.Mango.Controllers
 {
+    /// <summary>Provides conversion and formatting endpoints for Aggregation for Humans.</summary>
+    /// <param name="logger">Logger for invalid conversion requests.</param>
     [AllowAnonymous]
     [Route("api/[controller]")]
     [ApiController]
-    public class AfhController(ILogger<AfhController> logger) : ControllerBase
+    public class AfhController(ILogger<AfhController> logger) : ApiControllerBase(logger)
     {
+        /// <summary>Converts a MongoDB aggregation array to AFH script.</summary>
         [AllowAnonymous]
         [HttpPost("from-json-to-script")]
         [RequestSizeLimit(1_000_000)]
@@ -38,19 +41,13 @@ namespace Rms.Risk.Mango.Controllers
         [ProducesResponseType(200)]
         [Consumes("application/json")]
         public ActionResult<string> FromJsonToScript([FromBody] JsonArray json)
-        {
-            try
-            {
-                var ast = LanguageParser.ParseAggregationJsonToAST("<collection name here>", json);
-                return ast.AsText();
-            }
-            catch (Exception ex)
-            {
-                logger.LogWarning(ex, "AFH JSON to script conversion failed.");
-                return BadRequest(new { error = "Invalid AFH JSON input." });
-            }
-        }
+            => ExecuteSafe<string>(
+                () => LanguageParser.ParseAggregationJsonToAST("<collection name here>", json).AsText(),
+                "AFH JSON to script conversion failed.",
+                "Invalid AFH JSON input.",
+                StatusCodes.Status400BadRequest);
 
+        /// <summary>Converts an AFH script in the request body to a JSON pipeline.</summary>
         [AllowAnonymous]
         [HttpPost("from-script-to-json")]
         [RequestSizeLimit(1_000_000)]
@@ -59,25 +56,21 @@ namespace Rms.Risk.Mango.Controllers
         [ProducesResponseType(200)]
         public async Task<ActionResult<JsonArray>> FromScriptToJson()
         {
-            string script;
-            using (StreamReader reader = new(Request.Body, Encoding.UTF8))
-            {
-                script = await reader.ReadToEndAsync();
-            }
+            var script = await ReadRequestBodyAsync();
 
-            try
-            {
-                var ast = LanguageParser.ParseScriptToAST(script);
-                var json = ast.AsJson();
-                return (JsonArray)json!;
-            }
-            catch (Exception ex)
-            {
-                logger.LogWarning(ex, "AFH script to JSON conversion failed.");
-                return BadRequest(new { error = "Invalid AFH script input." });
-            }
+            return ExecuteSafe<JsonArray>(
+                () =>
+                {
+                    var ast  = LanguageParser.ParseScriptToAST(script);
+                    var json = ast.AsJson();
+                    return (JsonArray)json!;
+                },
+                "AFH script to JSON conversion failed.",
+                "Invalid AFH script input.",
+                StatusCodes.Status400BadRequest);
         }
 
+        /// <summary>Formats an AFH script in the request body.</summary>
         [AllowAnonymous]
         [HttpPost("format")]
         [RequestSizeLimit(1_000_000)]
@@ -87,22 +80,13 @@ namespace Rms.Risk.Mango.Controllers
         [ProducesResponseType(200)]
         public async Task<ActionResult<string>> Format()
         {
-            string script;
-            using (StreamReader reader = new(Request.Body, Encoding.UTF8))
-            {
-                script = await reader.ReadToEndAsync();
-            }
+            var script = await ReadRequestBodyAsync();
 
-            try
-            {
-                var ast = LanguageParser.ParseScriptToAST(script);
-                return ast.AsText();
-            }
-            catch (Exception ex)
-            {
-                logger.LogWarning(ex, "AFH formatting failed.");
-                return BadRequest(new { error = "Invalid AFH script input." });
-            }
+            return ExecuteSafe<string>(
+                () => LanguageParser.ParseScriptToAST(script).AsText(),
+                "AFH formatting failed.",
+                "Invalid AFH script input.",
+                StatusCodes.Status400BadRequest);
         }
     }
 }

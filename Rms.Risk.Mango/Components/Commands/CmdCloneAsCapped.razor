@@ -25,13 +25,7 @@
 {
     <div class="@Class">
         <div class="form-row">
-            <JFormCommand CommandTemplate="@CommandTemplate" Template="@_template" CommandChanged="@OnCommandChanged" />
-        </div>
-        <div class="form-row">
-            <FormJson Value="@(Parameters?.CommandJson)" Class="cmd-json" />
-        </div>
-        <div class="form-row">
-            <FormCodeEditor Readonly="true" Text="@Result" MediaType="application/x-json" />
+            <JFormCommand CommandTemplate="@EffectiveCommandTemplate" Template="@_template" CommandChanged="@OnCommandChanged" />
         </div>
     </div>
 }

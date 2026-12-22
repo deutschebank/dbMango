@@ -45,6 +45,7 @@ public class DocumentationService : IDocumentationService
 
     private readonly ConcurrentDictionary<string, string?> _documentationCache = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Creates a documentation service with the configured source and HTTP client factory.</summary>
     public DocumentationService(
         IOptions<DbMangoSettings> dbMangoSettings, 
         IHttpClientFactory factory
@@ -60,6 +61,7 @@ public class DocumentationService : IDocumentationService
         }
     }
 
+    /// <inheritdoc />
     public async Task<string?> TryGetHint(string commandName, CancellationToken token = default)
     {
         try
@@ -90,6 +92,7 @@ public class DocumentationService : IDocumentationService
         return null;
     }
 
+    /// <inheritdoc />
     public async Task<string?> TryGetMarkdown(string commandName, CancellationToken token = default)
     {
         try

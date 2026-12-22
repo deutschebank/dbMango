@@ -1,7 +1,6 @@
 ﻿@page "/user/pivot"
 @page "/user/pivot/{DatabaseStr}/{DatabaseInstanceStr}"
 @page "/user/pivot/{DatabaseStr}/{DatabaseInstanceStr}/{Collection}/{PivotName}"
-@* @page "/user/pivot/{DatabaseStr}/{DatabaseInstanceStr}/{Collection}/{PivotName}/{Parameters}" *@
 
 @attribute [Authorize]
 
@@ -9,6 +8,7 @@
 @inject IJSRuntime                  JsRuntime
 @inject NavigationManager           NavigationManager
 @inject ISchemaLoader               SchemaLoader
+@inject IAuthorizationService       Authorization
 
 @*
  *                                dbMango
@@ -46,6 +46,7 @@ else
                         @bind-Rows="_state.Rows"
                         PivotType="@IPivotTableDataSource.PivotType.All"
                         GetExtraFilter="@GetExtraFilter"
+                        CreateAggregationEditorContext="@((collection, definition, filter) => AggregationEditorHost.Create(UserSession, Authorization, collection, definition, filter))"
                         CurrentPivotChanged="@OnCurrentPivotChanged">
             <ExtraFilter>
 
@@ -272,7 +273,19 @@ else
         if (_currentUrl == url)
             return;
 
-        JsRuntime.InvokeAsync<string>("DashboardUtils.ChangeUrl", url);
+        _ = ChangeUrlAsync();
+
+        async Task ChangeUrlAsync()
+        {
+            try
+            {
+                await JsRuntime.InvokeVoidAsync("DashboardUtils.ChangeUrl", url);
+            }
+            catch (Exception)
+            {
+                // URL synchronization is best effort.
+            }
+        }
         _currentUrl = url;
     }
 

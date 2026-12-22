@@ -18,21 +18,26 @@
  */
 namespace Rms.Risk.Mango.Language.Ast;
 
+/// <summary>AFH stage containing a raw MongoDB pipeline stage.</summary>
 public class AstStageDo : AstStage
 {
+    /// <summary>Creates an empty raw stage.</summary>
     public AstStageDo()
     {
 
     }
 
+    /// <summary>Creates a raw stage with a copy of the supplied JSON.</summary>
     public AstStageDo(JsonNode json)
     {
-        Json = json;
+        Json = json.DeepClone();
     }
 
 
+    /// <summary>JSON stage represented by this node, if set.</summary>
     public JsonNode? Json { get; set; }
 
+    /// <inheritdoc />
     public override void Append(StringBuilder sb, int indent)
     {
         if ( Json == null )
@@ -46,7 +51,8 @@ public class AstStageDo : AstStage
         sb.AppendLine();
     }
 
-    public override JsonNode? AsJson() => Json;
+    /// <inheritdoc />
+    public override JsonNode? AsJson() => Json?.DeepClone();
 
     private static JsonSerializerOptions PrettyPrint = new()
     {

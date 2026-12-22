@@ -18,11 +18,13 @@
  */
 namespace Rms.Risk.Mango.Pivot.Core.Models;
 
+/// <summary>Exposes pivot rows as a two-dimensional transposed table.</summary>
 public class TransposedPivotData : NotifyPropertyChangedBase, IPivotedData
 {
     private readonly IPivotedData  _data;
     private          IPivotedData? _transposedData;
 
+    /// <summary>Creates a transposed view using the specified header and value fields.</summary>
     public TransposedPivotData( IPivotedData data,       string columnHeaderColumn, string [] rowHeaderColumns,
                                 string       dataColumn, CancellationToken token )
     {
@@ -34,9 +36,11 @@ public class TransposedPivotData : NotifyPropertyChangedBase, IPivotedData
         Id                  = $"{data.Id}-Transposed";
     }
 
+    /// <inheritdoc />
     public string Id { get; set; }
 
     private string [] _rowHeaderColumns;
+    /// <summary>Gets or sets source fields used as row headers and refreshes the view when changed.</summary>
     public string [] RowHeaderColumn
     {
         get => _rowHeaderColumns;
@@ -51,6 +55,7 @@ public class TransposedPivotData : NotifyPropertyChangedBase, IPivotedData
     }
         
     private string _columnHeaderColumn;
+    /// <summary>Gets or sets the source field used for column headers.</summary>
     public string ColumnHeaderColumn
     {
         get => _columnHeaderColumn;
@@ -65,6 +70,7 @@ public class TransposedPivotData : NotifyPropertyChangedBase, IPivotedData
     }
 
     private string _dataColumn;
+    /// <summary>Gets or sets the source field used for cell values.</summary>
     public string DataColumn
     {
         get => _dataColumn;
@@ -80,22 +86,16 @@ public class TransposedPivotData : NotifyPropertyChangedBase, IPivotedData
 
 #region IPivotedData
 
+    /// <inheritdoc />
     public IReadOnlyCollection<string> Headers => _transposedData?.Headers ?? _data.Headers;
+    /// <inheritdoc />
     public int                         Count   => _transposedData?.Count ?? _data.Count;
 
-    public Dictionary<string, int> GetColumnPositions()
-    {
-        var dict = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+    /// <inheritdoc />
+    public Dictionary<string, int> GetColumnPositions() =>
+        PivotColumnIndexBuilder.Build(Headers, ignoreCase: true);
 
-        // this is safer than calling ToDictionary as it handles duplicate headers
-        foreach ( var (key, pos) in Headers.Select((x, i) => (Key: x, Value: i)) )
-        {
-            dict.TryAdd(key, pos);
-        }
-
-        return dict;
-    }
-
+    /// <inheritdoc />
     public object? Get( int col, int row )
     {
         if ( _transposedData != null )
@@ -113,11 +113,13 @@ public class TransposedPivotData : NotifyPropertyChangedBase, IPivotedData
         return _data.Get( col, row );
     }
 
+    /// <inheritdoc />
     public Type GetColumnType( int col ) =>
         _transposedData != null 
             ? _transposedData.GetColumnType( col ) 
             : _data.GetColumnType( col );
 
+    /// <inheritdoc />
     public IPivotedData Filter(Func<int, bool> filter)
     {
         var data = _data.Filter(filter);

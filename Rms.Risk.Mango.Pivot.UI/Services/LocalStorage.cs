@@ -17,11 +17,14 @@
  * limitations under the License.
  */
 ﻿using Microsoft.JSInterop;
+using Rms.Risk.Mango.Pivot.Core;
 
 namespace Rms.Risk.Mango.Pivot.UI.Services;
 
+/// <summary>Best-effort browser local-storage access using JavaScript interop.</summary>
 public static class LocalStorage
 {
+    /// <summary>Reads an item, returning null when it is missing or JavaScript access fails.</summary>
     public static async Task<string?> LoadFromLocalStorage(this IJSRuntime runtime, string dataName, CancellationToken token = default)
     {
         try
@@ -35,6 +38,7 @@ public static class LocalStorage
         }
     }
 
+    /// <summary>Reads and deserializes a JSON item, returning null for an absent or blank value.</summary>
     public static async Task<T?> LoadFromLocalStorage<T>(this IJSRuntime runtime, string dataName, CancellationToken token = default)
         where T : class
     {
@@ -46,6 +50,7 @@ public static class LocalStorage
     }
 
 
+    /// <summary>Writes an item, ignoring JavaScript interop failures.</summary>
     public static async Task SaveToLocalStorage(this IJSRuntime runtime, string dataName, string data, CancellationToken token = default)
     {
         try
@@ -58,6 +63,7 @@ public static class LocalStorage
         }
     }
 
+    /// <summary>Serializes and writes an item, or writes an empty string for null.</summary>
     public static async Task SaveToLocalStorage<T>(this IJSRuntime runtime, string dataName, T? data, CancellationToken token = default)
     {
         if ( data == null )

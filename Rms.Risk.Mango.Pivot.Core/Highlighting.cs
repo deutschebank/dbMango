@@ -20,18 +20,26 @@ using MongoDB.Bson.Serialization.Attributes;
 
 namespace Rms.Risk.Mango.Pivot.Core;
 
+/// <summary>Pivot value highlighting mode and bounds.</summary>
 [BsonIgnoreExtraElements]
 public class Highlighting
 {
+    /// <summary>Available value highlighting modes.</summary>
     public enum HighlightingMode
     {
+        /// <summary>Do not highlight values.</summary>
         Off     = 0,
+        /// <summary>Use breaks-based highlighting.</summary>
         Breaks  = 1,
+        /// <summary>Display a heat map.</summary>
         HeatMap = 2
     }
 
+    /// <summary>Gets or sets the highlighting mode.</summary>
     public HighlightingMode Mode { get; set; } = HighlightingMode.Off;
 
+    /// <summary>Gets or sets the lower bound.</summary>
     public double MinBound { get; set; } = double.MinValue;
+    /// <summary>Gets or sets the upper bound.</summary>
     public double MaxBound { get; set; } = double.MaxValue;
 }

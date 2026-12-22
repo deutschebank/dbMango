@@ -1,6 +1,6 @@
-﻿@inject IJSRuntime JsRuntime
+﻿@inject IBrowserInteropService BrowserInterop
 
-@if (Exception != null)
+@if (Exception != null || !string.IsNullOrWhiteSpace(ErrorText))
 
 @*
  *                                dbMango
@@ -32,7 +32,7 @@
             .ex-body {
                 color: lightgray;
                 font-family: monospace;
-                white-space: pre;
+                white-space: pre-wrap;
             }
 
             .ex-expander {
@@ -46,35 +46,49 @@
             }
         </style>
 
-        <div class="ex-header">@Exception.Message</div>
-        <div class="ex-expander" @onclick="OnClick">Stack trace</div>
-        <div class="@ExpandedClass">
-            <FormMarkdown Class="ex-body" Text="@(Exception.ToMarkdown())"/>
+        @if (Exception != null)
+        {
+            <div class="ex-header">@Exception.Message</div>
+            <div class="ex-expander" @onclick="OnClick">Stack trace</div>
+            <div class="@ExpandedClass">
+                <FormMarkdown Class="ex-body" Text="@(Exception.ToMarkdown())" />
+                <FormButton Name="" OnClick="OnCopy" Icon="icon-duplicate-document" />
+            </div>
+        }
+        else
+        {
+            <div class="ex-body">@ErrorText</div>
             <FormButton Name="" OnClick="OnCopy" Icon="icon-duplicate-document" />
-        </div>
+        }
     </div>
 }
 
 @code {
     [CascadingParameter] public IModalService Modal     { get; set; } = null!;
     [Parameter]          public Exception?    Exception { get; set; }
+    [Parameter]          public string?       ErrorText { get; set; }
 
-    private bool   _expanded = false;
+    private bool   _expanded;
     private string ExpandedClass => _expanded ? "" : "hidden";
 
     private void OnClick()
     {
         _expanded = !_expanded;
-        StateHasChanged();
     }
 
     private async Task OnCopy()
     {
-        if (Exception == null )
+        var text = Exception?.ToString() ?? ErrorText;
+        if (string.IsNullOrWhiteSpace(text))
             return;
-        await JsRuntime.InvokeVoidAsync("DashboardUtils.CopyToClipboard", Exception.ToString());
+
+        var copied = await BrowserInterop.CopyToClipboardAsync(text);
+        if (!copied)
+        {
+            await ModalDialogUtils.ShowInfoDialog(Modal, "Error copying to clipboard", "Could not copy error details to the clipboard.");
+            return;
+        }
+
         await ModalDialogUtils.ShowInfoDialog(Modal, "Success", "Copied to the clipboard.");
-
     }
-
 }

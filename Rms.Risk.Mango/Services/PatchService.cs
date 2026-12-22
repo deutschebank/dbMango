@@ -26,11 +26,16 @@ using Rms.Risk.Mango.Services.Context;
 namespace Rms.Risk.Mango.Services;
 
 // ReSharper disable InconsistentNaming
+/// <summary>Stores patch definitions in MongoDB and validates command restrictions.</summary>
+/// <param name="_userSession">Current user session.</param>
+/// <param name="_auth">Authorization service for database access.</param>
+/// <param name="_databaseConfigurationService">Configured databases.</param>
 public class PatchService(IUserSession _userSession, IAuthorizationService _auth, IDatabaseConfigurationService _databaseConfigurationService) : IPatchService
 // ReSharper restore InconsistentNaming
 {
     private const string PatchCollectionName = "dbMango-Patches";
 
+    /// <inheritdoc />
     public async Task<List<PatchRecord>> LoadPatches(bool activeOnly)
     {
         var patches = new List<PatchRecord>();
@@ -56,6 +61,7 @@ public class PatchService(IUserSession _userSession, IAuthorizationService _auth
         return patches;
     }
 
+    /// <inheritdoc />
     public async Task SavePatch(PatchRecord rec)
     {
         CheckCRUDCommands(rec);
@@ -82,6 +88,7 @@ $@"{{
         _ = await service.RunCommand(doc, cts.Token);
     }
 
+    /// <inheritdoc />
     public async Task DeletePatch(PatchRecord rec)
     {
             var service = _userSession.MongoDbAdmin;
@@ -104,6 +111,7 @@ $@"{{
             _ = await service.RunCommand(doc, cts.Token);
     }
 
+    /// <inheritdoc />
     public async Task<List<DatabaseRec>> LoadDatabasesList(string accessLevel)
     {
         var databases = new List<DatabaseRec>();
@@ -135,6 +143,7 @@ $@"{{
 
     private readonly HashSet<string> _crudCommands =  new () { "find", "insert", "update", "delete", "aggregate" };
 
+    /// <inheritdoc />
     public void CheckCRUDCommands(PatchRecord rec)
     {
         if ( !rec.OnlyCRUDCommands )
@@ -153,6 +162,7 @@ $@"{{
         }
     }
 
+    /// <inheritdoc />
     public bool IsCRUDCommand(BsonDocument bson)
     {
         var command =  bson.ElementAt(0).Name.ToLowerInvariant();

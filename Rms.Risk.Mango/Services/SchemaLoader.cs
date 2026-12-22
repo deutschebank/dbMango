@@ -22,6 +22,9 @@ using Rms.Risk.Mango.Interfaces;
 
 namespace Rms.Risk.Mango.Services;
 
+/// <summary>Loads collection schemas from metadata or infers them from documents.</summary>
+/// <param name="_userSession">Current database session.</param>
+/// <param name="_logger">Schema loading logger.</param>
 public class SchemaLoader(
     // ReSharper disable InconsistentNaming
     IUserSession _userSession,
@@ -36,6 +39,7 @@ public class SchemaLoader(
 
     private sealed record CacheEntry(BsonDocument Schema, DateTimeOffset ExpiresAt);
 
+    /// <inheritdoc />
     public async Task<BsonDocument?> LoadSchema(string collection, CancellationToken token = default)
     {
         using var timeoutCts = token == CancellationToken.None
@@ -79,7 +83,8 @@ public class SchemaLoader(
     {
         try
         {
-            var metaCollection = collection + "-Meta";
+            // A -Meta collection holds its own schema document; don't look for -Meta-Meta.
+            var metaCollection = collection.EndsWith("-Meta", StringComparison.Ordinal) ? collection : collection + "-Meta";
 
             var admin = _userSession.MongoDbAdmin;
 
@@ -128,4 +133,3 @@ public class SchemaLoader(
     private string GetCacheKey() =>
         string.Join("|", _userSession.Database, _userSession.DatabaseInstance, _userSession.Collection);
 }
-

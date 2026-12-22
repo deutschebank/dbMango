@@ -1,0 +1,42 @@
+﻿@*
+ *                                dbMango
+ *
+ * Copyright 2025 Deutsche Bank AG
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *@
+<details class="collection-command-links mr-1">
+    <summary class="btn btn-secondary dropdown-toggle">
+        <span class="ui-icon-font icon-cog-outline-sm" />
+        <span class="p-1">Collection actions</span>
+    </summary>
+    <div class="collection-command-menu">
+        @foreach (var (title, command) in Actions)
+        {
+            <a href="@CommandCatalog.Link("admin/commands", UserSession.Database, UserSession.DatabaseInstance, Collection, command)" target="_blank" rel="noopener noreferrer">@title</a>
+        }
+    </div>
+</details>
+
+@code {
+    [Inject] private IUserSession UserSession { get; set; } = null!;
+    /// <summary>Collection used by contextual command links.</summary>
+    [Parameter] public string Collection { get; set; } = "";
+    private static readonly (string Title, string Command)[] Actions =
+    [
+        ("Collection statistics", "collStats"), ("Indexes", "listIndexes"),
+        ("Validate collection", "validate"), ("Distinct values", "distinct"),
+        ("Rename collection", "renameCollection"), ("Drop collection", "drop")
+    ];
+}

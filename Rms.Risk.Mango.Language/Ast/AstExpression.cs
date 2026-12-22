@@ -18,6 +18,7 @@
  */
 namespace Rms.Risk.Mango.Language.Ast;
 
+/// <summary>Base node for AFH expressions.</summary>
 public abstract class AstExpression : AstNodeBase
 {
 

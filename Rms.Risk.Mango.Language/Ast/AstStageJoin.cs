@@ -18,18 +18,22 @@
  */
 namespace Rms.Risk.Mango.Language.Ast;
 
+/// <summary>Represents a lookup stage joining another collection or pipeline.</summary>
 public class AstStageJoin : AstStage
 {
+    /// <summary>Creates an initially empty join stage.</summary>
     public AstStageJoin()
     {
 
     }
 
+    /// <summary>Creates a join with its collection, output field, conditions, variables and optional pipeline.</summary>
     public AstStageJoin(string collection, string asField, IEnumerable<AstEquivalence> on, IEnumerable<AstLet> let, AstPipeline? pipeline = null)
     {
         Init(collection, asField, on, let, pipeline);
     }
 
+    /// <summary>Sets the collection and output field and adds conditions, variables and an optional pipeline.</summary>
     public void Init(string collection, string asField, IEnumerable<AstEquivalence> on, IEnumerable<AstLet> let, AstPipeline? pipeline = null)
     {
         Collection = collection.Trim('\"');
@@ -42,18 +46,26 @@ public class AstStageJoin : AstStage
             Add(pipeline);
     }
 
+    /// <summary>Gets the foreign collection name.</summary>
     public string Collection { get; private set;} = "";
+    /// <summary>Gets the field receiving matched documents.</summary>
     public string AsField { get; private set; } = "";
 
+    /// <summary>Gets the join field equivalences.</summary>
     public IReadOnlyList<AstEquivalence> On => Children.OfType<AstEquivalence>().ToList();
+    /// <summary>Gets variables passed to the joined pipeline.</summary>
     public IReadOnlyList<AstLet> Let => Children.OfType<AstLet>().ToList();
+    /// <summary>Gets the optional joined pipeline.</summary>
     public AstPipeline? Pipeline => Children.OfType<AstPipeline>().FirstOrDefault();
 
+    /// <inheritdoc />
     public override void Append(StringBuilder sb, int indent)
     {
-        sb.Append($"{Spaces(indent)}JOIN \"{Collection}\" AS ");
+        sb.Append($"{Spaces(indent)}JOIN ");
+        if (!string.IsNullOrEmpty(Collection)) sb.Append($"{JsonSerializer.Serialize(Collection)} ");
+        sb.Append("AS ");
         AppendField(sb, AsField);
-        sb.AppendLine($" ON");
+        sb.AppendLine(On.Count > 0 ? " ON" : "");
             
         var first = true;
         foreach (var field in On)
@@ -65,14 +77,15 @@ public class AstStageJoin : AstStage
 
             field.Append(sb, indent + 1);
         }
-        sb.AppendLine();
+        if (On.Count > 0) sb.AppendLine();
 
         if ( Let.Count > 0 )
         {
             sb.AppendLine($"{Spaces(indent+1)}LET");
-            foreach (var field in Let)
+            for (var index = 0; index < Let.Count; index++)
             {
-                field.Append(sb, indent + 2);
+                if (index > 0) sb.AppendLine(",");
+                Let[index].Append(sb, indent + 2);
             }
             sb.AppendLine();
         }
@@ -83,26 +96,26 @@ public class AstStageJoin : AstStage
             Pipeline.Append(sb, indent + 2);
             sb.AppendLine($"{Spaces(indent + 1)}}}");
         }
+        if (Options is { Count: > 0 })
+        {
+            sb.Append(Spaces(indent));
+            AppendOptions(sb);
+            sb.AppendLine();
+        }
     }    
 
+    /// <inheritdoc />
     public override JsonNode? AsJson()
     {
-        var eqv = On.First();
-
-        var stage = new JsonObject
+        var body = new JsonObject();
+        if (!string.IsNullOrEmpty(Collection)) body["from"] = Collection;
+        if (On.FirstOrDefault() is { } eqv)
         {
-            {
-                "$lookup",
-                new JsonObject
-                {
-                    {"from", Collection},
-                    {"localField", JsonValue.Create(eqv.Left.Name)},
-                    {"foreignField", JsonValue.Create(eqv.Right.Name)}
-                }
-            }
-        };
+            body["localField"] = eqv.Left.Name;
+            body["foreignField"] = eqv.Right.Name;
+        }
+        var stage = new JsonObject { ["$lookup"] = body };
 
-        var body = (JsonObject)stage.ElementAt(0).Value!;
 
         if (!string.IsNullOrWhiteSpace(AsField))
         {

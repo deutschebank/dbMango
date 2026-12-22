@@ -18,17 +18,23 @@
  */
 namespace Rms.Risk.Mango.Language.Ast;
 
+/// <summary>Base node for a named or unnamed assignment.</summary>
 public abstract class AstLet : AstNodeBase
 {
+    /// <summary>Creates an assignment with an optional target name.</summary>
     public AstLet(string? name = null)
     {
         Name = name;
     }
 
+    /// <summary>Gets the normalized target name, if specified.</summary>
     public          string? Name { get; internal set{ field = PreprocessFieldName(value); } }
+    /// <summary>Adds this assignment to a JSON object.</summary>
     public abstract void    AddToJson(JsonObject res, bool simplifyTargetNames = false);
+    /// <summary>Adds this assignment to a JSON array.</summary>
     public abstract void    AddToJson(JsonArray res, bool simplifyTargetNames = false);
 
+    /// <summary>Creates a JSON object from the supplied assignments.</summary>
     public static JsonObject AsJson(IEnumerable<AstLet> lets, bool simplifyTargetNames = false)
     {
         var res = new JsonObject();
@@ -39,6 +45,7 @@ public abstract class AstLet : AstNodeBase
         return res;
     }
 
+    /// <summary>Throws because assignments must be serialized using <see cref="AddToJson(JsonObject, bool)"/>.</summary>
     public sealed override JsonNode? AsJson()
         => throw new NotImplementedException("Use AddToJson instead");
 }

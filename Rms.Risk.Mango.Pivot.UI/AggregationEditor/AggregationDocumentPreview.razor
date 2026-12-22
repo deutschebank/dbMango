@@ -1,0 +1,51 @@
+﻿@*
+ *                                dbMango
+ *
+ * Copyright 2025 Deutsche Bank AG
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *@
+<div class="ae-document" role="region" aria-label="Example document">
+    @if (Node.Children.Count > 0)
+    {
+        <details open="@InitiallyOpen">
+            <summary><strong>@Node.Name</strong> <span>@Node.Value</span></summary>
+            <div class="ae-children">
+                @foreach (var child in Node.Children.Take(_shown))
+                {
+                    <AggregationDocumentPreview Node="child" />
+                }
+                @if (Node.Children.Count > _shown)
+                {
+                    <button type="button" class="btn btn-secondary btn-sm" @onclick="() => _shown += 50">Show next 50 entries</button>
+                }
+            </div>
+        </details>
+    }
+    else
+    {
+        <div class="ae-leaf"><strong>@Node.Name</strong>: <span>@Node.Value</span></div>
+    }
+    @if (Node.Truncated)
+    {
+        <small class="ae-elision">Truncated for display; query and stored documents are unchanged.</small>
+    }
+</div>
+@code {
+    /// <summary>Bounded display tree.</summary>
+    [Parameter, EditorRequired] public AggregationPreviewNode Node { get; set; } = null!;
+    /// <summary>Whether to show the first level initially.</summary>
+    [Parameter] public bool InitiallyOpen { get; set; }
+    private int _shown = 50;
+}

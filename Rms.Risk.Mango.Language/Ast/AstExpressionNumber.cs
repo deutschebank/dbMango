@@ -18,47 +18,66 @@
  */
 namespace Rms.Risk.Mango.Language.Ast;
 
+/// <summary>Represents an integer or floating-point numeric expression.</summary>
 public class AstExpressionNumber : AstExpression
 {
+    private readonly string? _literal;
+
+    /// <summary>Parses an invariant-culture numeric literal and retains its original spelling.</summary>
     public AstExpressionNumber(string value)
     {
-        var d = double.Parse(value);
-        if ( d == Math.Floor(d) )
+        _literal = value;
+        if (long.TryParse(value, System.Globalization.NumberStyles.Integer,
+            System.Globalization.CultureInfo.InvariantCulture, out var integer))
         {
-            LongValue = (long)d;
+            LongValue = integer;
             IsLong = true;
         }
         else
-            DoubleValue = d;
+            DoubleValue = double.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
     }
 
 
+    /// <summary>Creates an integer expression.</summary>
     public AstExpressionNumber(long value)
     {
         LongValue = value;
         IsLong = true;
     }
 
+    /// <summary>Creates a floating-point expression.</summary>
     public AstExpressionNumber(double value)
     {
         DoubleValue = value;
     }
 
+    /// <summary>Gets whether the parsed value is stored as an integer.</summary>
     public bool IsLong { get;}
 
+    /// <summary>Gets the integer value when <see cref="IsLong"/> is true.</summary>
     public long LongValue { get; }
+    /// <summary>Gets the floating-point value when <see cref="IsLong"/> is false.</summary>
     public double DoubleValue { get; }
 
+    /// <inheritdoc />
     public override void Append(StringBuilder sb, int indent)
     {
+        if (_literal != null)
+        {
+            sb.Append(_literal);
+            return;
+        }
         if (IsLong)
-            sb.Append(LongValue);
+            sb.Append(LongValue.ToString(System.Globalization.CultureInfo.InvariantCulture));
         else
-            sb.Append(DoubleValue);
+            sb.Append(DoubleValue.ToString("R", System.Globalization.CultureInfo.InvariantCulture));
     }
 
+    /// <inheritdoc />
     public override JsonNode? AsJson()
     {
+        if (_literal != null)
+            return JsonNode.Parse(_literal);
         if (IsLong)
             return JsonValue.Create(LongValue);
         else

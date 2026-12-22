@@ -2,15 +2,22 @@
 @page "/admin/commands/{DatabaseStr}/{CollectionStr}"
 @page "/admin/commands/{DatabaseStr}/{DatabaseInstanceStr}/{CollectionStr}"
 @attribute [Authorize]
+@implements IDisposable
+@implements IAsyncDisposable
 
 @using System.Reflection
 @using Rms.Risk.Mango.Components.Commands
+@using Rms.Risk.Mango.Pivot.Core.MongoDb
+@using Microsoft.Extensions.Options
 
 @inject NavigationManager           NavigationManager
 @inject IUserSession                UserSession
 @inject IJSRuntime                  JsRuntime
 @inject AuthenticationStateProvider AuthProvider;
 @inject IAuthorizationService       AuthService;
+@inject ICommandListService         CommandListService
+@inject ILogger<AdminCommands>      Logger
+@inject IOptions<DbMangoSettings>    Settings
 
 @*
  *                                dbMango
@@ -31,99 +38,120 @@
  * limitations under the License.
  *@
 
-<style>
-    .js-field {
-        height: 300px;
-        position: relative;
-    }
-
-    .res-field {
-        width: 100vw;
-        height: calc(100vh - (150px + 300px));
-        overflow: auto;
-    }
-
-    pre {
-        width: 100%;
-        height: 100%;
-        font-size: 10pt;
-        background-color: #1d2a3b;
-        color: #FFFFFF;
-    }
-
-    .nav-tabs {
-        border-bottom: 0 none #415369;
-        border-right: 1px solid #415369;
-        margin-right: 12px;
-    }
-
-    .nav-tabs .nav-link.active {
-        color: white;
-        background-color: #415369;
-    }
-
-    .CodeMirror {
-        width: 600px !important;
-        height: 300px !important;
-        max-height: 300px !important;
-    }
-
-    .tab-group {
-        color: yellow;
-    }
-    .res-json {
-        max-width: 80vw;
-        max-height: 80vh;
-        overflow: auto;
-        margin-left: 10px;
-        margin-right: 10px;
-    }
-
-    .cmd-json {
-        min-width: 410px;
-    }
-</style>
-
-<h3 class="mt-3">Commands</h3>
-
 <AuthorizedOnly Policy="ReadAccess" Resource="@UserSession.Database">
-    <EditForm EditContext="EditContext">
-
-        <div class="form-row">
-            <FormItemSelect Enabled="@IsReady" Class="mr-2" Name="Collection" @bind-Value="SelectedCollection" Values="@Collections" Icon="icon-folder-outline-sm"/>
-            <FormItemSelect Enabled="@IsReady" Class="mr-2" Name="Shard (if needed)" @bind-Value="Shard" Values="Shards" />
-            <FormItemText Enabled="@IsReady" Class="mr-2" Name="Timeout (sec)" @bind-Value="Timeout" InputType="number" Icon="icon-clock-sm" />
-            <div class="form-group">
-                <label>&nbsp;</label>
-                <FormButton Enabled="@IsReadyToRun" Name="Run" Icon="icon-running-man-sm" OnClick="Execute" IsPrimary="true" />
+    <div class="command-workspace" @ref="_workspace">
+        <h3 class="mt-3">Commands</h3>
+        <div class="command-context mb-3">
+            <span class="text-muted">@Database / @DatabaseInstance</span>
+            <div class="command-context-actions">
+                <span class="text-muted">MongoDB @(_serverVersion ?? "version unknown")</span>
+                <a href="admin/list-commands">Full server catalogue</a>
+                <FormButton Name="Refresh availability" Icon="icon-reload-sm" Enabled="@IsReady" OnClick="RefreshCapabilities" />
             </div>
         </div>
-
-    </EditForm>
-
-    <TabControl Class="row flex-stack-horizontal px-3" Vertical="true" @bind-ActivePage="SelectedCommand" TabGroupClass="tab-group" PersistAllTabs="true">
-        @foreach (var (group, controls) in _userAvailableCommands)
-        {
-            <TabPage Text="@group" IsSelectable="false"/>
-            @foreach (var (name, _, control) in controls)
-            {
-                var parameters = new Dictionary<string, object>()
+        <div class="command-layout">
+            <aside class="command-navigation" aria-label="Command tasks">
+                <FormItemText Name="Find a task" Icon="icon-search-sm" Placeholder="Task or MongoDB command..." @bind-Value="_search" ImmediateChanges="true" />
+                @{ RenderFragment navigation = @<div>
+                    @foreach (var (group, controls) in _userAvailableCommands)
+                    {
+                        var visible = controls.Where(c => Matches(c.Name)).ToList();
+                        if (visible.Count == 0) continue;
+                        <h3>@group</h3>
+                        @foreach (var (name, _, _) in visible)
+                        {
+                            <button class="command-nav-item @(SelectedCommand == name ? "selected" : "")"
+                                    title="@($"{name} ({CommandCatalog.CommandName(name)})")"
+                                    aria-current="@(SelectedCommand == name ? "page" : null)"
+                                    disabled="@(!IsReady)" @onclick="() => SelectedCommand = name">
+                                <span>@name</span><small>@CommandCatalog.CommandName(name)</small>
+                            </button>
+                        }
+                    }
+                    <h3>Existing pages</h3>
+                    @foreach (var (title, page) in ExistingDestinations)
+                    {
+                        if (!title.Contains(_search, StringComparison.OrdinalIgnoreCase)) continue;
+                        <a class="command-nav-item" title="@title" href="@CommandCatalog.Link(page, Database, DatabaseInstance, SelectedCollection)">
+                            <span>@title</span><small>Open page</small>
+                        </a>
+                    }
+                </div>; }
+                <div class="command-desktop-navigation">@navigation</div>
+                <details class="command-mobile-navigation" open="@(!string.IsNullOrEmpty(_search))">
+                    <summary>Choose a task · @SelectedCommand</summary>
+                    @navigation
+                </details>
+            </aside>
+            <main class="command-task">
+                @if (SelectedControl is { } selected)
                 {
-                    ["Collection"] = SelectedCollection,
-                    ["Parameters"] = _commandParams[name]
-                };
-
-                <TabPage Text="@name">
-                    <DynamicComponent Type="@control" Parameters="@parameters"/>
-                </TabPage>
-            }
-        }
-    </TabControl>
-
-    @if (!string.IsNullOrWhiteSpace(Error))
-    {
-        <pre class="wf-converter-syntax-error">@Error</pre>
-    }
+                    <div class="command-heading">
+                        <div><p class="command-group-name">@selected.Group</p><h3>@SelectedCommand</h3></div>
+                        <code>@CommandCatalog.CommandName(SelectedCommand)</code>
+                    </div>
+                    <p class="text-muted">@Description</p>
+                    <div class="command-badges">
+                        <span class="command-badge">@Availability</span>
+                        <span class="command-badge">@CommandType access</span>
+                        <span class="command-badge">@TargetLabel</span>
+                    </div>
+                    <EditForm EditContext="EditContext">
+                        <div class="command-targets">
+                            @if (NeedsCollection)
+                            {
+                                <FormItemSelect Enabled="@IsReady" Name="Collection" @bind-Value="SelectedCollection" Values="@Collections" Icon="icon-folder-outline-sm" />
+                            }
+                            @if (RequiredConnectionType == CmdBase.CommandParams.DatabaseConnectionType.Shard)
+                            {
+                                <FormItemSelect Enabled="@IsReady" Name="Member / shard" Icon="icon-wrench-outline-sm" @bind-Value="Shard" Values="Shards" />
+                            }
+                            <FormItemText Enabled="@IsReady" Name="Request timeout (seconds)" Icon="icon-clock-sm" @bind-Value="Timeout" InputType="number" />
+                        </div>
+                    </EditForm>
+                    <fieldset @key="_loadedContext" class="command-editors" disabled="@(!IsReady)">
+                        @foreach (var (group, controls) in _userAvailableCommands)
+                        {
+                            @foreach (var (name, _, control) in controls)
+                            {
+                                if (!_visited.Contains(name)) continue;
+                                var parameters = new Dictionary<string, object> { ["Collection"] = SelectedCollection, ["Parameters"] = _commandParams[name] };
+                                <div @key="name" hidden="@(name != SelectedCommand)">
+                                    <DynamicComponent @ref="_components[name]" Type="@control" Parameters="@parameters" />
+                                </div>
+                            }
+                        }
+                    </fieldset>
+                    <details class="command-disclosure">
+                        <summary>Exact command preview</summary>
+                        <FormJson Value="@CommandJson" />
+                    </details>
+                    @if (CommandType != CmdType.Read || GuidedDefinition is { Scope: CommandScope.Member or CommandScope.Router })
+                    {
+                        <div class="command-warning">Review the target and impact before executing. A timeout or disconnect does not prove that the server stopped or rolled back this operation.</div>
+                    }
+                    @if (_status != null) { <p role="status">@_status</p> }
+                    @if (_discoveryError != null)
+                    {
+                        <p class="text-warning" role="alert">@_discoveryError</p>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(Error))
+                    {
+                        <div class="command-error" role="alert">@Error</div>
+                    }
+                    <div class="command-actionbar">
+                        <FormButton Name="@SelectedCommand" Icon="icon-running-man-sm" Enabled="@IsReadyToRun" OnClick="Execute" IsPrimary="true" />
+                        <span class="text-muted">@(IsReady ? "Nothing executes when selecting a task." : "Request in progress...")</span>
+                    </div>
+                    <CommandResults @key="SelectedCommand" Command="@(CommandCatalog.CommandName(SelectedCommand) ?? "")" Results="@Result" />
+                }
+                else
+                {
+                    <p role="status">No command tasks are available with your current permissions.</p>
+                }
+            </main>
+        </div>
+    </div>
 </AuthorizedOnly>
 
 @code {
@@ -132,6 +160,69 @@
     [Parameter] public string? DatabaseStr   { get; set; }
     [Parameter] public string? DatabaseInstanceStr { get; set; }
     [Parameter] public string? CollectionStr { get; set; }
+    [SupplyParameterFromQuery(Name = "command")] public string? RequestedCommand { get; set; }
+
+    private string _search = "";
+    private string? _serverVersion, _discoveryError, _status;
+    private bool? _isRouter;
+    private HashSet<string>? _serverCommands;
+    private readonly HashSet<string> _visited = ["Statistics"];
+    private readonly Dictionary<string, DynamicComponent> _components = new(StringComparer.Ordinal);
+    private readonly CancellationTokenSource _lifetime = new();
+    private ElementReference _workspace;
+    private IJSObjectReference? _viewportModule, _viewport;
+    private bool _viewportPending;
+    private string? _loadedContext;
+    private string ContextIdentity => Database + "\0" + DatabaseInstance;
+    private static readonly (string Title, string Page)[] ExistingDestinations =
+    [
+        ("Find / count / explain", "user/find"), ("Insert documents", "user/insert"),
+        ("Update documents", "user/update"), ("Delete documents", "user/delete"),
+        ("Aggregation", "user/aggregate"), ("Users management", "admin/users"), ("Roles management", "admin/roles")
+    ];
+    private GuidedCommand? GuidedDefinition => _commandParams.GetValueOrDefault(SelectedCommand)?.Guided;
+    private bool NeedsCollection => _commandParams.GetValueOrDefault(SelectedCommand)?.RequiresCollection ?? false;
+    private string Description => GuidedDefinition?.Description ?? "Configure the command below. Availability is checked against the selected MongoDB connection.";
+    private string TargetLabel => GuidedDefinition?.Scope switch
+    {
+        CommandScope.Admin or CommandScope.Router => "admin database",
+        CommandScope.Member => "Explicit member target",
+        _ => RequiredConnectionType.ToString()
+    };
+    private bool Matches(string name) => name.Contains(_search, StringComparison.OrdinalIgnoreCase)
+        || (CommandCatalog.CommandName(name)?.Contains(_search, StringComparison.OrdinalIgnoreCase) ?? false);
+    private (string Group, Type Control)? SelectedControl
+    {
+        get
+        {
+            foreach (var (group, controls) in _userAvailableCommands)
+                foreach (var (name, _, control) in controls)
+                    if (name == SelectedCommand) return (group, control);
+            return null;
+        }
+    }
+
+    private string Availability
+    {
+        get
+        {
+            if (_serverCommands == null) return "Availability unknown - refresh required";
+            var name = CommandCatalog.CommandName(SelectedCommand);
+            if (name == null || !_serverCommands.Contains(name)) return "Not advertised by this server";
+            if (GuidedDefinition?.MinimumVersion is { } minimum
+                && (!Version.TryParse(_serverVersion?.Split('-')[0], out var version) || version < Version.Parse(minimum)))
+                return $"This form requires a confirmed MongoDB {minimum} or later";
+            if (GuidedDefinition is { ChangesState: true, Scope: CommandScope.Member or CommandScope.Router }
+                && !Settings.Value.EnableExpertCommandTasks)
+                return "Expert operations are disabled by deployment policy";
+            if (GuidedDefinition?.Scope == CommandScope.Router && _isRouter != true) return "Requires a confirmed mongos connection";
+            if (GuidedDefinition?.Scope == CommandScope.Member && string.IsNullOrWhiteSpace(Shard) && _isRouter != false)
+                return "Select an explicit member connection";
+            return "Available on this connection";
+        }
+    }
+
+    private bool Supported => Availability == "Available on this connection";
 
     private IReadOnlyCollection<string> Collections { get; set; } = [];
 
@@ -143,8 +234,9 @@
             if (UserSession.Collection == value)
                 return;
             UserSession.Collection = value;
-            SyncUrl();
             Error = "";
+            _status = null;
+            SyncUrl();
             InvokeAsync(StateHasChanged);
         }
     }
@@ -182,6 +274,9 @@
                 return;
             field = value;
             Error = "";
+            _status = null;
+            _visited.Add(value);
+            SyncUrl();
             InvokeAsync(StateHasChanged);
         }
     } = "Statistics";
@@ -200,7 +295,7 @@
     private string Error   { get; set; } = "";
     private bool   IsReady { get; set; }
 
-    private bool IsReadyToRun => IsReady && CanExecute && !string.IsNullOrWhiteSpace(CommandJson);
+    private bool IsReadyToRun => IsReady && SelectedControl != null && IsCommandAuthorized && Supported && CanExecute && !string.IsNullOrWhiteSpace(CommandJson);
 
     private EditContext? _editContext;
     private EditContext  EditContext => _editContext!;
@@ -221,6 +316,16 @@
     private bool _isWrite;
     private bool _isRead;
     private bool _isAdmin;
+    private long _authorizationVersion;
+    private bool _disposed;
+
+    private bool IsCommandAuthorized => CommandType switch
+    {
+        CmdType.Read => _isRead,
+        CmdType.Write => _isWrite,
+        CmdType.Admin => _isAdmin,
+        _ => false
+    };
 
     private string                      Shard  { get; set; } = "";
     private IReadOnlyCollection<string> Shards => _shardConnectionStrings.Keys.OrderBy(x => x).ToList();
@@ -239,26 +344,51 @@
                 var attr = x.GetCustomAttribute(typeof(MongoCommandAttribute)) as MongoCommandAttribute;
                 return (Type: x, Attr: attr);
             })
-           .Where(x => x.Attr != null)
+           .Where(x => x.Attr != null && x.Attr.Group != "Documents" && x.Attr.Name != "Create timeseries")
            .GroupBy(x => x.Attr!.Group)
            .Select(x => (Group: x.Key, Commands: x.OrderBy(y => y.Attr!.Name).Select(y => (y.Attr!.Name, CommandType: y.Attr.Type, Control: y.Type) ).ToList()))
-           .Where(x => _groupsOrder.Contains(x.Group))
-           .OrderBy(x => Array.IndexOf(_groupsOrder, x.Group))
+           .OrderBy(x => Array.IndexOf(_groupsOrder, x.Group) is var order && order >= 0 ? order : int.MaxValue)
            .ToList()
         ;
 
+        foreach (var group in CommandCatalog.Guided.GroupBy(x => x.Group))
+        {
+            var controls = group.Select(x => (x.Title,
+                x.Scope == CommandScope.Database && !x.ChangesState || x.Command == "distinct" ? CmdType.Read : CmdType.Admin,
+                typeof(CmdGuided))).ToList();
+            var existing = types.FindIndex(x => x.Group == group.Key);
+            if (existing < 0) types.Add((group.Key, controls));
+            else types[existing].Commands.AddRange(controls);
+        }
         _availableCommands = types;
     }
 
     protected override void OnInitialized()
     {
+        AuthProvider.AuthenticationStateChanged += AuthenticationStateChanged;
+        UserSession.DatabaseChanged += SessionContextChanged;
         _editContext  = new(this);
 
         _commandParams = new(
             _availableCommands
                .SelectMany(x => x.Controls)
-               .Select(x => new KeyValuePair<string, CmdBase.CommandParams>(x.Name, new (x.Name, x.CommandType, OnChanged))
-                )
+               .Select(x =>
+               {
+                   var guided = CommandCatalog.Guided.FirstOrDefault(g => g.Title == x.Name);
+                   return new KeyValuePair<string, CmdBase.CommandParams>(x.Name, new(x.Name, x.CommandType, OnChanged)
+                   {
+                       Guided = guided,
+                       RequiresCollection = guided == null ? CommandCatalog.NeedsCollection(x.Name)
+                           : guided.Scope == CommandScope.Collection || guided.Command == "renameCollection" || CommandCatalog.NamespaceCommands.Contains(guided.Command),
+                       RequiredConnectionType = guided?.Scope switch
+                       {
+                           CommandScope.Admin or CommandScope.Router => CmdBase.CommandParams.DatabaseConnectionType.Admin,
+                           CommandScope.Member => CmdBase.CommandParams.DatabaseConnectionType.Shard,
+                           _ => CmdBase.CommandParams.DatabaseConnectionType.Cluster
+                       },
+                       NeedConfirmation = guided?.ChangesState ?? true
+                   });
+               })
             );
     }
 
@@ -269,6 +399,7 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        await EnsureViewportFit();
         if (!firstRender)
             return;
 
@@ -289,25 +420,71 @@
             SelectedCollection = CollectionStr;
 
         SyncUrl();
-        await Authorize();
-        SelectAvailableCommands();
+        await RefreshAuthorization(AuthProvider.GetAuthenticationStateAsync(),
+            Interlocked.Increment(ref _authorizationVersion));
 
-        _ = Task.Run(async () =>
+        try
         {
-            try
+            await Task.WhenAll(LoadCollections(), LoadShards(), DiscoverCommands());
+            if (!string.IsNullOrWhiteSpace(RequestedCommand))
             {
-                await Task.WhenAll( LoadCollections(), LoadShards() );
-
-                IsReady = true;
-                await InvokeAsync(StateHasChanged);
+                var match = _commandParams.Keys.FirstOrDefault(x => x == RequestedCommand || CommandCatalog.CommandName(x) == RequestedCommand);
+                if (match != null) SelectedCommand = match;
+                else Error = "This command does not have a guided task here. Open the full server catalogue for coverage details.";
             }
-            catch (Exception e)
-            {
-                await Display(e);
-            }
-        });
+        }
+        catch (Exception e) { await Display(e); }
+        finally { IsReady = true; }
+        _loadedContext = ContextIdentity;
         SyncUrl();
         StateHasChanged();
+    }
+
+    protected override Task OnParametersSetAsync()
+    {
+        if (_loadedContext != null)
+        {
+            if (!string.IsNullOrWhiteSpace(DatabaseStr)) Database = DatabaseStr;
+            if (!string.IsNullOrWhiteSpace(DatabaseInstanceStr)) DatabaseInstance = DatabaseInstanceStr;
+            if (!string.IsNullOrWhiteSpace(CollectionStr)) SelectedCollection = CollectionStr;
+            if (!string.IsNullOrWhiteSpace(RequestedCommand))
+            {
+                var match = _commandParams.Keys.FirstOrDefault(x => x == RequestedCommand || CommandCatalog.CommandName(x) == RequestedCommand);
+                if (match != null) SelectedCommand = match;
+            }
+        }
+        return Task.CompletedTask;
+    }
+
+    private void SessionContextChanged()
+    {
+        if (_loadedContext == null || _disposed) return;
+        _ = InvokeAsync(async () =>
+        {
+            if (_loadedContext == ContextIdentity) return;
+            _loadedContext = ContextIdentity;
+            var identity = ContextIdentity;
+            IsReady = false;
+            _serverCommands = null;
+            Error = "";
+            _status = null;
+            Collections = [];
+            _shardConnectionStrings.Clear();
+            foreach (var parameters in _commandParams.Values)
+            {
+                parameters.CommandJson = "";
+                parameters.CanExecute = false;
+                parameters.Result = [];
+            }
+            StateHasChanged();
+            try
+            {
+                await RefreshAuthorization(AuthProvider.GetAuthenticationStateAsync(), Interlocked.Increment(ref _authorizationVersion));
+                await Task.WhenAll(LoadCollections(), LoadShards(), DiscoverCommands());
+            }
+            catch (Exception ex) { if (!_disposed) await Display(ex); }
+            finally { if (!_disposed && identity == ContextIdentity) { IsReady = true; StateHasChanged(); } }
+        });
     }
 
     private void SelectAvailableCommands()
@@ -330,9 +507,32 @@
            .ToList();
     }
 
-    private async Task Authorize()
+    private void AuthenticationStateChanged(Task<AuthenticationState> state)
     {
-        var user = (await AuthProvider.GetAuthenticationStateAsync()).User;
+        var version = Interlocked.Increment(ref _authorizationVersion);
+        _ = InvokeAsync(async () =>
+        {
+            try
+            {
+                await RefreshAuthorization(state, version);
+            }
+            catch (Exception ex)
+            {
+                await DispatchExceptionAsync(ex);
+            }
+        });
+    }
+
+    private async Task RefreshAuthorization(Task<AuthenticationState> state, long version)
+    {
+        if (_disposed || version != Interlocked.Read(ref _authorizationVersion))
+            return;
+
+        _isRead = _isWrite = _isAdmin = false;
+        SelectAvailableCommands();
+        StateHasChanged();
+
+        var user = (await state).User;
 
         var readTask  = AuthService.AuthorizeAsync(user, UserSession.Database, "ReadAccess");
         var writeTask = AuthService.AuthorizeAsync(user, UserSession.Database, "WriteAccess");
@@ -340,23 +540,90 @@
 
         var results = await Task.WhenAll(readTask, writeTask, adminTask);
 
+        if (_disposed || version != Interlocked.Read(ref _authorizationVersion))
+            return;
+
         _isRead  = results[0].Succeeded;
         _isWrite = results[1].Succeeded;
         _isAdmin = results[2].Succeeded;
+        SelectAvailableCommands();
+        var commands = _userAvailableCommands.SelectMany(group => group.Controls).ToList();
+        if (commands.Count > 0 && commands.All(command => command.Name != SelectedCommand))
+            SelectedCommand = commands[0].Name;
+        StateHasChanged();
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+        AuthProvider.AuthenticationStateChanged -= AuthenticationStateChanged;
+        UserSession.DatabaseChanged -= SessionContextChanged;
+        Interlocked.Increment(ref _authorizationVersion);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Dispose();
+
+        if (_viewport != null)
+        {
+            try { await _viewport.InvokeVoidAsync("dispose"); }
+            catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or ObjectDisposedException) { }
+            try { await _viewport.DisposeAsync(); }
+            catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or ObjectDisposedException) { }
+            _viewport = null;
+        }
+
+        if (_viewportModule != null)
+        {
+            try { await _viewportModule.DisposeAsync(); }
+            catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or ObjectDisposedException) { }
+            _viewportModule = null;
+        }
+    }
+
+    private async Task EnsureViewportFit()
+    {
+        if (_disposed || _viewport != null || _viewportPending || string.IsNullOrEmpty(_workspace.Id))
+            return;
+
+        _viewportPending = true;
+        try
+        {
+            _viewportModule = await JsRuntime.InvokeAsync<IJSObjectReference>("import", "./scripts/schemaStudio.js");
+            if (_disposed) return;
+            _viewport = await _viewportModule.InvokeAsync<IJSObjectReference>("fitViewport", _workspace);
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or ObjectDisposedException)
+        {
+            Logger.LogDebug(ex, "Unable to fit command workspace to the viewport");
+        }
+        finally
+        {
+            _viewportPending = false;
+        }
     }
 
     private async Task LoadCollections()
     {
+        var identity = ContextIdentity;
         var admin = UserSession.MongoDbAdmin;
 
-        Collections = await admin.ListCollections();
+        var collections = await admin.ListCollections(_lifetime.Token);
+        if (identity != ContextIdentity || _disposed) return;
+        Collections = collections;
         if (!Collections.Contains(SelectedCollection))
             SelectedCollection = Collections.FirstOrDefault() ?? "";
     }
 
     private async Task LoadShards()
     {
+        var identity = ContextIdentity;
         var shards = await Shell.LoadShards(UserSession);
+        if (identity != ContextIdentity || _disposed) return;
         _shardConnectionStrings.Clear();
         foreach (var shard in shards)
         {
@@ -366,7 +633,8 @@
 
     private Task Display(Exception e)
     {
-        Error = e.ToString();
+        Logger.LogError(e, "Command workspace request failed for {Database}/{Instance}", Database, DatabaseInstance);
+        Error = e.Message;
         return InvokeAsync(StateHasChanged);
     }
 
@@ -376,67 +644,169 @@
         return InvokeAsync(StateHasChanged);
     }
 
-    private async Task<List<BsonDocument>> RunCommand(BsonDocument doc, CancellationToken token)
+    private IMongoDbDatabaseAdminService ResolveService()
     {
-        var service = RequiredConnectionType switch
+        return RequiredConnectionType switch
         {
             CmdBase.CommandParams.DatabaseConnectionType.Admin   => UserSession.MongoDbAdminForAdminDatabase,
             CmdBase.CommandParams.DatabaseConnectionType.Cluster => UserSession.MongoDbAdmin,
-            CmdBase.CommandParams.DatabaseConnectionType.Shard   => _shardConnectionStrings.Count == 0 
-                ? UserSession.MongoDbAdmin 
-                : UserSession.GetShardConnection(_shardConnectionStrings[Shard ?? throw new("Shard is not selected")].Host, _shardConnectionStrings[Shard].Port),
+            CmdBase.CommandParams.DatabaseConnectionType.Shard   => string.IsNullOrWhiteSpace(Shard)
+                ? _isRouter == false ? GuidedDefinition?.Scope == CommandScope.Member
+                    ? UserSession.MongoDbAdminForAdminDatabase : UserSession.MongoDbAdmin
+                    : throw new InvalidOperationException("Select an explicit member connection.")
+                : _shardConnectionStrings.TryGetValue(Shard, out var target)
+                    ? UserSession.GetShardConnection(target.Host, target.Port, GuidedDefinition?.Scope == CommandScope.Member ? "admin" : DatabaseInstance)
+                    : throw new InvalidOperationException("The selected member is no longer available."),
             _                                                    => throw new($"Unknown connection type {RequiredConnectionType}")
         };
 
-        var result = await service.RunCommand(doc, token);
-        return [result];
     }
     private void SyncUrl()
     {
-        var url = NavigationManager.BaseUri + $"admin/commands/{Database}";
-        if ( !string.IsNullOrWhiteSpace(DatabaseInstance) )
-            url += $"/{DatabaseInstance}";
-        url += $"/{SelectedCollection}";
+        var url = NavigationManager.BaseUri + CommandCatalog.Link("admin/commands", Database, DatabaseInstance, SelectedCollection,
+            SelectedCommand);
 
-        JsRuntime.InvokeAsync<string>("DashboardUtils.ChangeUrl", url);
+        _ = ChangeUrlAsync();
+
+        async Task ChangeUrlAsync()
+        {
+            try
+            {
+                await JsRuntime.InvokeVoidAsync("DashboardUtils.ChangeUrl", url);
+            }
+            catch (Exception)
+            {
+                // URL synchronization is best effort.
+            }
+        }
     }
 
     private Task<string?> CanExecuteCommand()
         => Shell.CanExecuteCommand(UserSession, InvokeAsync, Modal);
 
+    private async Task RefreshCapabilities()
+    {
+        IsReady = false;
+        try { await DiscoverCommands(); }
+        finally { if (!_disposed) IsReady = true; }
+    }
+
+    private async Task DiscoverCommands()
+    {
+        var identity = ContextIdentity;
+        _serverCommands = null;
+        _serverVersion = null;
+        _isRouter = null;
+        _discoveryError = null;
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        cts.CancelAfter(TimeSpan.FromSeconds(10));
+        try
+        {
+            var admin = _isAdmin ? UserSession.MongoDbAdminForAdminDatabase : UserSession.MongoDbAdmin;
+            var commands = await CommandListService.GetCommands(admin, cts.Token);
+            if (identity != ContextIdentity || _disposed) return;
+            _serverCommands = commands.Select(x => x.Name).ToHashSet(StringComparer.Ordinal);
+            try
+            {
+                var info = await admin.RunCommand(new BsonDocument("buildInfo", 1), cts.Token);
+                if (identity != ContextIdentity || _disposed) return;
+                _serverVersion = info.GetValue("version", BsonNull.Value) is { IsString: true } version ? version.AsString : null;
+                var helloName = _serverCommands.Contains("hello") ? "hello" : "isMaster";
+                var hello = await admin.RunCommand(new BsonDocument(helloName, 1), cts.Token);
+                if (identity != ContextIdentity || _disposed) return;
+                _isRouter = hello.GetValue("msg", "").ToString() == "isdbgrid";
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                if (identity != ContextIdentity || _disposed) return;
+                Logger.LogWarning(ex, "Unable to discover command version/topology");
+                _discoveryError = "Version or topology could not be confirmed. Operations that require those facts remain disabled.";
+            }
+        }
+        catch (Exception ex)
+        {
+            if (_disposed || identity != ContextIdentity) return;
+            Logger.LogWarning(ex, "Command discovery failed");
+            _discoveryError = "Command availability could not be loaded: " + ex.Message + " Refresh availability to retry.";
+        }
+    }
 
     private async Task Execute()
     {
         Error = "";
-        if (string.IsNullOrWhiteSpace(CommandJson))
-            return;
-
-        if (NeedConfirmation)
+        _status = null;
+        if (_components.TryGetValue(SelectedCommand, out var component) && component.Instance is CmdGuided guidedForm)
         {
-            var res = await ModalDialogUtils.ShowConfirmationDialog(Modal, "Confirmation", $"Are you sure executing command \"{CommandName}\"? Some command's effects are irreversible!");
-            if (!res.Confirmed)
-                return;
+            try { await guidedForm.Flush(); }
+            catch (InvalidOperationException ex) { Error = ex.Message; return; }
         }
-
-        var ticket =  CommandType == CmdType.Read ? "N/A" : await CanExecuteCommand();
-        if (string.IsNullOrWhiteSpace(ticket))
-            return;
-
-        var cts = new CancellationTokenSource(TimeSpan.FromSeconds(int.Parse(Timeout)));
-
+        if (!IsReadyToRun) { Error = "This command is not currently available or authorized. Check its inputs and connection."; return; }
+        if (!int.TryParse(Timeout, out var seconds) || seconds is < 1 or > 3600)
+        { Error = "Request timeout must be a whole number between 1 and 3600 seconds."; return; }
+        var target = (Database, DatabaseInstance, SelectedCollection, Shard, SelectedCommand);
+        var parameters = _commandParams[SelectedCommand];
+        var json = CommandJson;
+        var type = CommandType;
+        var guided = GuidedDefinition;
+        var submitted = false;
+        IsReady = false;
         try
         {
-            IsReady = false;
-            await InvokeAsync(StateHasChanged);
-
-            var doc = BsonDocument.Parse(CommandJson);
+            var service = ResolveService();
+            if (NeedConfirmation)
+            {
+                var message = $"{SelectedCommand} on {Database}/{DatabaseInstance}/{SelectedCollection}. Target: {service.Database}; member: {(string.IsNullOrEmpty(Shard) ? "configured connection" : Shard)}. {Description}";
+                if (guided?.Destructive == true)
+                {
+                    var expected = NeedsCollection ? SelectedCollection : DatabaseInstance;
+                    var confirmation = await ModalDialogUtils.ShowConfirmationDialogWithInput(Modal, "Confirm high-impact operation",
+                        message + $" Type \"{expected}\" to confirm.", "Target name:", "");
+                    if (confirmation != expected) return;
+                }
+                else
+                {
+                    var confirmation = await ModalDialogUtils.ShowConfirmationDialog(Modal, "Review command", message);
+                    if (!confirmation.Confirmed) return;
+                }
+            }
+            var ticket = guided?.ChangesState != true && MongoDbCommandHelper.IsReadOnlyCommand(CommandCatalog.CommandName(target.SelectedCommand))
+                ? "N/A" : await CanExecuteCommand();
+            if (string.IsNullOrWhiteSpace(ticket)) return;
+            if (target != (Database, DatabaseInstance, SelectedCollection, Shard, SelectedCommand) || json != parameters.CommandJson)
+                throw new InvalidOperationException("The context or command changed during review. Review it again.");
+            var policy = type switch { CmdType.Read => "ReadAccess", CmdType.Write => "WriteAccess", _ => "AdminAccess" };
+            if (!(await AuthService.AuthorizeAsync((await AuthProvider.GetAuthenticationStateAsync()).User, Database, policy)).Succeeded)
+                throw new UnauthorizedAccessException("Your command access is no longer granted.");
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+            cts.CancelAfter(TimeSpan.FromSeconds(seconds));
+            var advertised = await CommandListService.GetCommands(service, cts.Token);
+            var doc = BsonDocument.Parse(json);
+            if (doc.GetElement(0).Name != CommandCatalog.CommandName(target.SelectedCommand))
+                throw new InvalidOperationException("The generated command identity does not match the reviewed task.");
+            if (!advertised.Any(x => x.Name == doc.GetElement(0).Name))
+                throw new InvalidOperationException("This target no longer advertises the command. Refresh availability.");
+            if (guided == null && NeedsCollection && doc.GetElement(0).Value is BsonString name
+                && name.AsString != SelectedCollection && name.AsString != DatabaseInstance + "." + SelectedCollection)
+                throw new InvalidOperationException("The command namespace does not match the selected collection.");
             Shell.UpdateComment(doc, ticket, UserSession.User.GetEmail());
-
-            var res = await RunCommand(doc, cts.Token);
-            await Display(res);
+            parameters.Result = [];
+            submitted = true;
+            StateHasChanged();
+            var response = await service.RunCommand(doc, cts.Token);
+            parameters.Result = [response];
+            if (response.Contains("writeConcernError") || response.GetValue("writeErrors", new BsonArray()) is BsonArray { Count: > 0 })
+                throw new InvalidOperationException("The server reported a partial or write-concern failure. Inspect the response before retrying.");
+        }
+        catch (MongoDB.Driver.MongoCommandException e) when (submitted && e.Result != null)
+        {
+            parameters.Result = [e.Result];
+            Logger.LogError(e, "MongoDB command failed for {Database}/{Instance}", Database, DatabaseInstance);
+            Error = e.Result.GetValue("errmsg", e.Message).ToString() ?? e.Message;
+            _status = "The server reported a command error. Review the response before retrying.";
         }
         catch (Exception e)
         {
+            if (submitted) _status = "A response could not be confirmed cleanly. The operation may have taken effect; verify server state before retrying.";
             await Display(e);
         }
         finally

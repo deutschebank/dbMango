@@ -35,6 +35,7 @@ public sealed class EnumerablePivotData<T> : IPivotedData, ISourceRowProvider
     private readonly Type[]                  _columnTypes;
     private readonly Dictionary<string, int> _columnPositions;
 
+    /// <summary>Creates a pivot view of the supplied items with an optional identifier.</summary>
     public EnumerablePivotData(IEnumerable<T> items, string id = "")
     {
         _items = items as IReadOnlyList<T> ?? items.ToList();
@@ -42,9 +43,7 @@ public sealed class EnumerablePivotData<T> : IPivotedData, ISourceRowProvider
 
         (_headers, _accessors, _columnTypes) = BuildColumns(_items);
 
-        _columnPositions = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        for (var i = 0; i < _headers.Length; i++)
-            _columnPositions.TryAdd(_headers[i], i);
+        _columnPositions = PivotColumnIndexBuilder.Build(_headers, ignoreCase: true);
     }
 
     private EnumerablePivotData(
@@ -63,15 +62,20 @@ public sealed class EnumerablePivotData<T> : IPivotedData, ISourceRowProvider
         Id               = id;
     }
 
+    /// <inheritdoc />
     public string Id { get; }
 
+    /// <inheritdoc />
     public IReadOnlyCollection<string> Headers => _headers;
 
+    /// <inheritdoc />
     public int Count => _items.Count;
 
+    /// <inheritdoc />
     public Dictionary<string, int> GetColumnPositions() =>
         new(_columnPositions, StringComparer.OrdinalIgnoreCase);
 
+    /// <inheritdoc />
     public object? Get(int col, int row)
     {
         if (col < 0 || col >= _accessors.Length || row < 0 || row >= _items.Count)
@@ -80,12 +84,15 @@ public sealed class EnumerablePivotData<T> : IPivotedData, ISourceRowProvider
         return _accessors[col](_items[row]);
     }
 
+    /// <inheritdoc />
     public Type GetColumnType(int col) =>
         col >= 0 && col < _columnTypes.Length ? _columnTypes[col] : typeof(string);
 
+    /// <inheritdoc />
     public object? GetSourceRow(int row) =>
         row >= 0 && row < _items.Count ? _items[row] : null;
 
+    /// <inheritdoc />
     public IPivotedData Filter(Func<int, bool> filter)
     {
         var filtered = new List<T>();

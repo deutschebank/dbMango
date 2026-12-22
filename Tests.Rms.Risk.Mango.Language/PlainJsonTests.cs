@@ -19,7 +19,7 @@
 ﻿namespace Tests.Rms.Risk.Mango.Language;
 
 [TestFixture]
-public class PlainJsonTests
+internal class PlainJsonTests
 {
     [Test]
     public void JsonQuotes()
